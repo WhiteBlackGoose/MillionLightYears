@@ -16,17 +16,25 @@ float sunShadow(vec3 p,vec3 n){if(uShOn<.5)return 1.;float s=1.;vec3 c=(uShM[0]*
 export class Shadows {
   constructor() {
     this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'void main(){vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p;}', fragmentShader: 'void main(){vec4 e=vec4(1.,255.,65025.,16581375.)*gl_FragCoord.z;e=fract(e);e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}' });
-    this.c = DEF.map(([r, n, every], i) => { const rt = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); shU['uSh' + i].value = rt.texture; const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0, r * 4); cam.layers.set(i === 2 ? 2 : 1); if (i === 1) cam.layers.enable(3); return { rt, cam, r, every, org: V(), m: new THREE.Matrix4() }; }); this.f = 0; this.off = V();
+    this.c = DEF.map(([r, n, every], i) => { const rt = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); shU['uSh' + i].value = rt.texture; const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0, r * 4); cam.layers.set(i === 2 ? 2 : 1); if (i === 1) cam.layers.enable(3); return { rt, cam, r, every, org: V(), spin: new THREE.Quaternion(), m: new THREE.Matrix4() }; }); this.f = 0; this.off = V();
   }
   // camP: camera position relative to the body (metres), dir: to the sun
-  update(renderer, scene, dir, camP, on) {
+  update(renderer, scene, dir, camP, on, terrain, props, economy=false) {
     shU.uShOn.value = on ? 1 : 0; if (!on) { this.f = 0; return; } const ov = scene.overrideMaterial, ac = renderer.autoClear, cc = new THREE.Color(); renderer.getClearColor(cc); const ca = renderer.getClearAlpha();
+    // Cache the map in the rotating body's frame. A stationary walker can
+    // travel hundreds of metres per second in the inertial frame.
+    const local = camP.clone().applyQuaternion(terrain.qi);
+    if (this.body !== terrain) { this.body = terrain; this.f = 0; }
+    if (!this.f || local.distanceTo(this.anchor) > 4000) this.anchor = local.clone();
     const upv = Math.abs(dir.y) < .95 ? V(0, 1, 0) : V(1, 0, 0);
-    this.c.forEach((c, i) => { if (this.f === 0 || (this.f + i * 2) % c.every === 0) { c.org.copy(camP); const tx = c.r * 2 / c.rt.width; c.cam.position.copy(dir).multiplyScalar(c.r * 2); c.cam.up.copy(upv); c.cam.lookAt(0, 0, 0); c.cam.updateMatrixWorld(); // snap to texels so edges stay still
-          const o = camP.clone().applyQuaternion(c.cam.quaternion.clone().invert()), sx = ((o.x % tx) + tx) % tx, sy = ((o.y % tx) + tx) % tx; const s = V(-sx, -sy, 0).applyQuaternion(c.cam.quaternion); c.cam.position.add(s); c.cam.updateMatrixWorld(); c.cam.matrixWorldInverse.copy(c.cam.matrixWorld).invert();
+    this.c.forEach((c, i) => { if (this.f === 0 || (this.f + i * 2) % (economy && i>0 ? c.every*2 : c.every) === 0) { c.org.copy(local); c.spin.copy(terrain.q); const tx = c.r * 2 / c.rt.width; c.cam.position.copy(dir).multiplyScalar(c.r * 2); c.cam.up.copy(upv); c.cam.lookAt(0, 0, 0); c.cam.updateMatrixWorld(); // snap to texels so edges stay still
+          const o = local.clone().sub(this.anchor).applyQuaternion(terrain.q).applyQuaternion(c.cam.quaternion.clone().invert()), sx = ((o.x % tx) + tx) % tx, sy = ((o.y % tx) + tx) % tx; const s = V(-sx, -sy, 0).applyQuaternion(c.cam.quaternion); c.cam.position.add(s); c.cam.updateMatrixWorld(); c.cam.matrixWorldInverse.copy(c.cam.matrixWorld).invert();
           c.m.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(c.cam.projectionMatrix).multiply(c.cam.matrixWorldInverse);
-          scene.overrideMaterial = this.mat; renderer.setClearColor('#fff', 1); renderer.autoClear = true; renderer.setRenderTarget(c.rt); renderer.render(scene, c.cam); }
-      this.off.copy(camP).sub(c.org); shU.uShM.value[i].copy(c.m).multiply(new THREE.Matrix4().makeTranslation(this.off.x, this.off.y, this.off.z)); });
+          scene.overrideMaterial = this.mat; renderer.setClearColor('#fff', 1); renderer.autoClear = true; renderer.setRenderTarget(c.rt); if(i<2) props?.filterView(c.cam); renderer.render(scene, c.cam); }
+      this.off.copy(local).sub(c.org).applyQuaternion(c.spin);
+      const rotation = c.spin.clone().multiply(terrain.qi);
+      const toCached = new THREE.Matrix4().makeRotationFromQuaternion(rotation).setPosition(this.off);
+      shU.uShM.value[i].copy(c.m).multiply(toCached); });
     this.f++; scene.overrideMaterial = ov; renderer.setClearColor(cc, ca); renderer.autoClear = ac; renderer.setRenderTarget(null);
   }
 }

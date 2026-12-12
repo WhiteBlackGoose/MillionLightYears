@@ -54,6 +54,22 @@ function rocky(r, type, R, pos, sun, name, o = {}) {
     if (b.T !== undefined && ['terran', 'ocean', 'exotic', 'fungal', 'glow', 'painted', 'salt'].includes(type) && !o.earth && r() < .22) { b.T = r.range(-95, -25); b.frozen = true; b.snowLine = r.range(.1, .6); b.weather = ['snow', 'blizzard', 'clear', 'diamond']; if (b.plants && r() < .6) b.plants = false; } else if (b.T > 55 && b.plants && r() < .7) b.plants = false; }
   if (atm) { const ct = r(); Object.assign(atm, { cStretch: ct < .25 ? r.range(2.5, 6) : 1, cWarp: r.range(.3, 1.5), cThick: H * r.range(.12, .55), cSoft: r.range(.05, .22), cVort: r() < .6 ? r.range(1, 4) : 0, cBase: hsl(r() < .6 ? .6 : r(), r.range(.05, .4), r.range(.25, .6)), cV: [0, 1, 2].map(() => r.dir()) }); }
   b.ring = !o.earth && type !== 'asteroid' && R > 1.5e6 && r() < .1; b.up = V(r.gauss() * .3, 1, r.gauss() * .3).normalize(); b.seed = seed % 50;
+  // Keep the system RNG sequence stable so existing courses still work.
+  if (!(o.earth && type === 'terran')) {
+    const families = [
+      ['lava', 'sulfur', 'carbon', 'toxic'],
+      ['ice', 'metal', 'salt', 'crystal'],
+      ['fungal', 'glow', 'exotic', 'ocean'],
+      ['mesa', 'desert', 'painted', 'terran']
+    ];
+    const family = families.findIndex(group => group.includes(type));
+    P.volcanic=!!b.lava;
+    P.vents=!!(b.lava || type==='ice' || type==='ocean' || type==='terran' || type==='toxic' || type==='sulfur');
+    P.province = 1 + (family < 0 ? seed % 4 : family);
+    P.scale = Math.min(R * .31, 310 + seed % 360);
+    b.mineral = [V(1,.105,.018), V(.08,.72,1), V(.22,1,.52), V(1,.37,.09)][P.province - 1];
+    if (family < 0) b.mineral.set(...new THREE.Color().setHSL(seed % 101 / 101, .84, .58).toArray());
+  }
   b.pal = pal; b.atm = atm; b.hs = hMaxBase * 1.3; b.hMax = type === 'asteroid' ? R * .8 : hMaxBase * 3; b.hMin = type === 'asteroid' ? -R * .6 : -hMaxBase * 2.5; b.seaName = P.sea ? (b.lava ? 'lava' : 'sea') : '';
   b.grav = (b.g / 9.81).toFixed(2); if (!atm) b.weather = []; return b;
 }

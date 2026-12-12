@@ -11,6 +11,15 @@ export class Audio {
     this.osc = CH.title.map((h, i) => [-1, 1].map(s => { const o = x.createOscillator(); o.type = i ? 'triangle' : 'sawtooth'; o.frequency.value = h; o.detune.value = s * (5 + i * 2); o.connect(f); o.start(); return o; }));
     const nb = x.createBuffer(1, x.sampleRate * 2, x.sampleRate), nd = nb.getChannelData(0); for (let i = 0, l = 0; i < nd.length; i++) nd[i] = (l = l * .96 + (Math.random() * 2 - 1) * .04) * 6; this.noise = nb;
     const n = x.createBufferSource(); n.buffer = nb; n.loop = true; this.ef = x.createBiquadFilter(); this.ef.frequency.value = 180; this.eg = x.createGain(); this.eg.gain.value = 0; n.connect(this.ef).connect(this.eg).connect(out); n.start();
+    // Separate suit feed so short manoeuvres remain audible at zero ship speed.
+    const hiss=x.createBufferSource(), filter=x.createBiquadFilter(), motor=x.createOscillator();
+    hiss.buffer=nb; hiss.loop=true; filter.type='bandpass'; filter.Q.value=.72;
+    const jet=x.createGain(), hum=x.createGain();
+    jet.gain.value=hum.gain.value=0;
+    hiss.connect(filter).connect(jet).connect(out);
+    motor.type='triangle'; motor.connect(hum).connect(out);
+    hiss.start(); motor.start();
+    this.surface={filter,jet,motor,hum};
     this.next = x.currentTime + 4;
   }
   chord(k) { if (!this.x) return; (CH[k] || CH.star).forEach((h, i) => this.osc[i].forEach(o => o.frequency.setTargetAtTime(h, this.x.currentTime, 1.2))); this.k = k; }
@@ -22,5 +31,13 @@ export class Audio {
   warp() { this.tone(60, 3, .25, 'sawtooth', 900); this.boom(.5, 2500); }
   update(speed, muf) { if (!this.x || !isFinite(speed)) return; const t = this.x.currentTime; this.eg.gain.setTargetAtTime(Math.min(.3, speed / 3800), t, .12); this.ef.frequency.setTargetAtTime(120 + Math.min(1600, speed * .5), t, .2); this.f.Q.setTargetAtTime(muf ? 6 : .6, t, .5);
     if (t > this.next) { this.next = t + 9 + Math.random() * 16; const c = CH[this.k] || CH.title; this.tone(c[Math.random() * c.length | 0] * (Math.random() < .5 ? 4 : 2), 5, .011); } }
+  propulsion(level,rover) {
+    if (!this.surface) return;
+    const {filter,jet,motor,hum}=this.surface, t=this.x.currentTime;
+    filter.frequency.setTargetAtTime(420+level*1860,t,.045);
+    jet.gain.setTargetAtTime(.42*level,t,.055);
+    motor.frequency.setTargetAtTime(64+level*94+rover*66,t,.08);
+    hum.gain.setTargetAtTime(.07*level+.055*rover,t,.06);
+  }
   mute() { if (!this.x) return; this.m = !this.m; this.out.gain.setTargetAtTime(this.m ? 0 : .5, this.x.currentTime, .1); return this.m; }
 }

@@ -1,3 +1,4 @@
+import {GroundEdits} from './ground-edits.js';
 import * as THREE from 'three';
 import { mat, REL, PROXY, shared } from './core.js';
 import { NOISE, noiseTexture, premul, V } from './glsl.js';
@@ -12,7 +13,7 @@ let idx; { const M = N + 2, a = []; for (let j = 0; j < M - 1; j++) for (let i =
 
 // ---------- atmosphere
 export const ATM = /* glsl */`
-uniform vec3 uCamP,uTau,uSunDir,uSunCol,uFogC;uniform float uRk,uHk,uTop,uMie,uFog,uHasAtm,uFlash;
+uniform bool uEconomy;uniform vec3 uCamP,uTau,uSunDir,uSunCol,uFogC;uniform float uRk,uHk,uTop,uMie,uFog,uHasAtm,uFlash;
 vec2 sph(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 p=o-b*d;float q=r*r-dot(p,p);if(q<0.)return vec2(1.,-1.);q=sqrt(q);return vec2(-b-q,-b+q);}
 vec3 sunT(vec3 p){float l=length(p),h=max(l-uRk,0.),mu=dot(p/l,uSunDir);float dip=sqrt(2.*h/uRk);return exp(-(uTau+uMie)*exp(-h/uHk)/(max(mu+dip*.4,0.)+.035))*smoothstep(-.05,.07,mu+dip);}
 vec3 scatter(vec3 o,vec3 d,float t0,float t1,int n,out vec3 T){float c=dot(d,uSunDir);float pr=.0597*(1.+c*c),pm=.0796*(1.-.58)/pow(max(1.58-1.52*c,.02),1.5);vec3 tau=vec3(0),L=vec3(0);float pv=t0;
@@ -32,17 +33,23 @@ float cloudD(vec3 n,float det){vec3 p=vortex(uRotI*n);vec3 q=p*uCF*vec3(1.,uCSt,
 const ONE = new THREE.Vector3(1, 1, 1);
 export class Terrain {
   constructor(b) { // b: { P, pos, R, pal, atm, sunDir, sunCol, ... }
-    this.b = b; this.q = new THREE.Quaternion(); this.qi = new THREE.Quaternion(); this.hf = makeHeight(b.P); this.group = new THREE.Group(); this.roots = []; this.frame = 0; this.count = 0;
+    this.b = b; this.q = new THREE.Quaternion(); this.qi = new THREE.Quaternion(); b.changes??={cuts:[],objects:{}};
+    this.edits=new GroundEdits(b,makeHeight(b.P));
+    this.hf=this.edits.height.bind(this.edits);
+    this.waves=[]; this.group = new THREE.Group(); this.roots = []; this.frame = 0; this.count = 0;
     this.maxL = Math.max(1, Math.ceil(Math.log2(b.R * 1.5708 / (N - 1) / 1.1)));
     const a = b.atm, p = b.pal;
-    this.u = { uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
-      uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uLamp: { value: V() }, uLampI: { value: 0 },
+    this.u = { uDive:{value:0}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
+      uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4()},uField:{value:new THREE.Vector4()}, uLamp: { value: V() }, uLampI: { value: 0 },
       ...detailU, ...shU, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
-    this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`attribute vec4 aux;attribute vec3 tile;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
-      void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;vP=p;vN=mat3(modelMatrix)*normal;vT=tile;vA=aux;vec3 q=aberr(p);vW=q;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*q,1.);vLW=gl_Position.w;}`,
+    this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive;uniform vec3 uCamP;attribute vec4 aux;attribute vec3 tile;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
+      void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;float sink=uDive>0.?min(0.,aux.x):0.;
+      vec3 shift=normalize(uCamP+p*.001)*sink;
+      p+=shift;vP=p;vN=mat3(modelMatrix)*normal;vT=tile+shift;vA=aux;vec3 q=aberr(p);vW=q;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*q,1.);vLW=gl_Position.w;}`,
       fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + /* glsl */`
-      uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform vec4 uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;
+      uniform float uDive;uniform vec3 uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;
       void main(){float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),Vw=-vP/D;
+       if(uDive>0. && vA.x<0.) N=normalize(cross(dFdx(vP),dFdy(vP)));
        float f1=smoothstep(90000.,12000.,D),f2=smoothstep(16000.,2500.,D),f3=smoothstep(1800.,300.,D),f4=smoothstep(260.,45.,D),f5=smoothstep(45.,8.,D);
        vec3 ub=uRotI*up;vec4 m0=texture(uDA,ub*5.),m1=texture(uDA,ub*23.+m0.rgb*.15),a1=texture(uDA,vT/512.),a2=texture(uDA,vT/128.+a1.r*.05),a3=vec4(.5,.35,.3,.5),a4=a3,a5=a3,b2=texture(uDB,vT/128.),b3=vec4(.5,.5,.5,.45),b4=b3,b5=b3;vec3 gx=dFdx(vT),gy=dFdy(vT);
        if(f3>0.){a3=textureGrad(uDA,vT/32.,gx/32.,gy/32.);b3=textureGrad(uDB,vT/32.,gx/32.,gy/32.);}if(f4>0.){a4=textureGrad(uDA,vT/8.,gx/8.,gy/8.);b4=textureGrad(uDB,vT/8.,gx/8.,gy/8.);}if(f5>0.){a5=textureGrad(uDA,vT/2.,gx/2.,gy/2.);b5=textureGrad(uDB,vT/2.,gx/2.,gy/2.);}
@@ -76,23 +83,61 @@ export class Terrain {
        if(uSea>.5){float beach=smoothstep(uHs*.004+7.,0.,vA.x+det*4.)*step(0.,vA.x)*(1.-uLava);alb=mix(alb,mix(uC2,vec3(.72,.62,.46),.5)*(.85+.3*a4.a),beach*.85*(1.-rk));float wet=smoothstep(3.5,0.,vA.x)*step(0.,vA.x);alb*=1.-.45*wet*(1.-uLava);gloss=mix(gloss,.6,wet);}
        alb=clamp(alb,0.,1.2);
        gr-=up*dot(gr,up);vec3 Nb=normalize(N-gr*(.55+.55*rk)*(1.-snow*.6));
-       float water=uSea*smoothstep(.0,-1.2,vA.x),spec=0.;vec3 emi=vec3(0);
+       float water=uDive>0.?0.:uSea*smoothstep(.0,-1.2,vA.x),spec=0.;vec3 emi=vec3(0);
+       // Polished outcrop with a luminous core. The mesh field follows the
+       // actual geology, texture coordinates remain continuous across tiles.
+       alb=mix(alb,vec3(.048,.031,.023),clamp(-vA.z,0.,1.)*.89);
+       float ore=vA.z*(1.-water)*(1.-snow*.8);
+       float band=smoothstep(.08,.68,ore+(a2.r-.5)*.24*f2);
+       float fissure=1.-smoothstep(.012,.09,abs(a2.b+.15*(a3.r-.5)*f3));
+       float pulse=.82+.18*sin(uTime*.72+a1.r*13.);
+       alb=mix(alb,vec3(.025,.018,.042)+uMineral*(.11+.42*mh),band*.88);
+       gloss=mix(gloss,.84,band);
+       emi+=uMineral*band*pulse*(.055+fissure*f2*1.35+.24*smoothstep(.68,.92,ore));
+       if(uLava>.5){
+         float melt=smoothstep(.72,.94,ore+.12*sin(uTime*.86+a3.r*9.));
+         emi+=uGlow*melt*(.55+1.6*smoothstep(.12,.58,a2.g));
+         alb=mix(alb,vec3(.034,.016,.009),melt);
+       }
        vec3 sT=uHasAtm>.5?sunT(pk):vec3(smoothstep(-.015,.03,dot(up,uSunDir)));float day=smoothstep(-.18,.3,dot(up,uSunDir));
        vec3 skyc=uHasAtm>.5?(uTau*.9+uMie*.5)/(.35+dot(uTau,vec3(.33))+uMie)*day*.38:vec3(0);
        vec3 H=normalize(uSunDir+Vw);
        if(water>.01){float tm=uTime;vec3 wn=(texture(uDB,vT/64.+vec3(tm*.008,0,tm*.005)).rgb-.5)*.16*f3+(texture(uDB,vT/16.-vec3(tm*.03,0,tm*.02)).rgb-.5)*.16*f4+(texture(uDB,vT/256.+tm*.002).rgb-.5)*.10*f2;
+        vec3 swell=sin(vT.yzx*1.4726216+tm*1.7)+.52*sin(vT.zxy*3.043418-tm*2.2);
+        wn+=.065*f3*(swell-up*dot(up,swell));
+        for(int i=0;i<6;i++){
+          vec4 wave=uRipples[i];
+          if(wave.w<0.) break;
+          vec3 dp=vP-wave.xyz;
+          float d=length(dp),front=d-wave.w*9.;
+          float pulse=exp(-abs(front)*.56)*(1.-smoothstep(.2,3.,wave.w));
+          wn+=dp/max(.1,d)*cos(front*3.1)*pulse*.85;
+          emi+=vec3(.68,.89,1.)*pulse*smoothstep(.15,.95,sin(front*3.1+a3.r*2.));
+        }
         vec3 Wn=normalize(up+wn);float depth=-vA.x;
         if(uLava>.5){vec4 l=texture(uDA,vT/128.+vec3(0,tm*.004,0)),l2=texture(uDA,vT/32.+vec3(tm*.01,0,0)+l.r*.1);float crust=smoothstep(.02,.2,mix(m1.b,l.b,f2)+(l2.r-.5)*.2*f3);float c=mix(m1.g,l.g,f1);alb=mix(alb,mix(vec3(.02,.012,.01),vec3(.05,.035,.03),l2.r),water);emi+=uGlow*((1.-crust)*1.5+pow(max(c,0.),3.)*.35)*water*(.75+.25*sin(tm*.7+a1.r*20.));gr*=1.-water;}
         else if(uFrozen>.5){vec4 i1=texture(uDA,vT/128.),i2=texture(uDA,vT/32.);float ck=smoothstep(.07,0.,i1.b)*f2+smoothstep(.06,0.,i2.b)*.6*f3+smoothstep(.05,0.,m1.b)*.6;vec3 ice=mix(vec3(.62,.75,.84),mix(uWater*2.,vec3(.35,.55,.68),.6),smoothstep(.35,.7,i1.r));ice=mix(ice,vec3(.9,.94,.97),smoothstep(.5,.7,i2.g+i1.g*.4));ice*=1.-.6*clamp(ck,0.,1.);alb=mix(alb,ice,water);Nb=normalize(mix(Nb,normalize(up-gr*.35),water));gloss=mix(gloss,.65,water);water=0.;}
         else{vec3 wc=mix(uWater*1.1+.004,uWater*.14,smoothstep(0.,uHs*.05+22.,depth));float fr=.03+.97*pow(1.-max(dot(Wn,Vw),0.),5.);
+         wc+=vec3(.015,.16,.135)*exp(-max(depth,0.)/19.)*(.6+a2.r*.4);
+         wc*=1.-.72*smoothstep(85.,450.,depth);
          spec=water*pow(max(dot(Wn,H),0.),mix(140.,420.,f2))*1.1;
          float foam=smoothstep(2.4,0.,depth)*smoothstep(.42,.62,a3.r*f3+.5*(1.-f3)+.08*sin(tm*.9+vA.x*3.+a2.r*8.));
-         alb=mix(alb,mix(wc,vec3(.92),foam*.75*f2),water);Nb=normalize(mix(Nb,Wn,water));emi+=skyc*fr*water*(1.-foam)*1.1;gloss*=1.-water;}}
+         alb=mix(alb,mix(wc,vec3(.92),foam*.75*f2),water);Nb=normalize(mix(Nb,Wn,water));emi+=(skyc+vec3(.055,.085,.12))*fr*water*(1.-foam)*1.35;
+         emi+=uSunCol*sT*water*pow(max(dot(Wn,H),0.),220.)*.72;gloss*=1.-water;}}
        float cs=1.;if(uCov>.01)cs=1.-.7*cloudD(normalize(up+uSunDir*.0012),0.)*smoothstep(0.,.1,dot(up,uSunDir));
        cs*=mix(1.,sunShadow(vP,N),smoothstep(6000.,4200.,D));
        float nl=max(dot(Nb,uSunDir),0.),ao=mix(1.,.5+.65*mh,f3);
        vec3 lit=uSunCol*sT*nl*cs*1.65+(skyc*(.55+.45*dot(Nb,up))*mix(.6,1.,cs)+vec3(.010,.012,.018))*ao;
        lit+=uLampI*(1.-.92*day)*vec3(1.,.85,.65)/(1.+dot(vP-uLamp,vP-uLamp)/500.)*max(dot(Nb,normalize(uLamp+up*6.-vP)),0.)*1.6;
+       if(uImpact.w>.001){
+         vec3 delta=uImpact.xyz-vP;
+         lit+=vec3(9.,3.2,.56)*uImpact.w*pow(max(0.,1.-length(delta)/17.),2.);
+       }
+       if(uField.w>0. && D<25.){
+         vec3 delta=uField.xyz-vP;
+         float field=max(0.,1.-dot(delta,delta)/36.);
+         lit+=vec3(.09,.82,1.65)*field*field*uField.w*max(0.,dot(Nb,normalize(delta)));
+       }
        lit+=uFlash*vec3(.6,.65,.9);
        if(uLava>.5&&water<.5)lit+=uGlow*smoothstep(uHs*.05+40.,0.,vA.x)*.12;
        float nh=max(dot(Nb,H),0.);vec3 sp=uSunCol*sT*cs*step(0.,dot(up,uSunDir)+.05)*gloss*(1.-water)*(pow(nh,mix(12.,160.,gloss))*(.3+gloss))*mix(vec3(1.),alb*2.2,uM2.y);
@@ -102,18 +147,42 @@ export class Terrain {
        float vein=uM2.x*(1.-water)*(pow(a2.g*f2+(1.-f2)*m1.g*.7,4.)*1.6+pow(a3.g,5.)*f3*1.2);c+=uGlow*vein*(.25+.75*(1.-day));
        if(uHasAtm>.5){float t1=D*.001;vec2 a=sph(uCamP,-Vw,uTop);float t0=max(a.x,0.);vec3 T;if(a.y>t0&&t1>t0){vec3 L=scatter(uCamP,-Vw,t0,t1,D<6000.?2:D<60000.?4:6,T);c=c*T+L;}
         float fg=1.-exp(-pow(D*uFog,1.2));c=mix(c,uFogC,fg);}
+       if(uDive>0.){
+         float wave=sin(uTime*1.7+a3.g*18.+a2.r*13.);
+         c=c*vec3(.32,.83,.97)*exp(-uDive*.008)+alb*(.6+.17*wave)/(1.+D*D*.005);
+         c=mix(c,vec3(.006,.078,.11)*exp(-uDive*.006),1.-exp(-D*.024));
+       }
        gl_FragColor=vec4(doppler(max(c,0.),-Vw),1.);gl_FragDepth=logd(vLW);}` });
     if (a) this.makeAir(a);
   }
   makeAir(a) {
     const b = this.b, geo = new THREE.IcosahedronGeometry(1, 12), px = { uOff: { value: V() }, uScale: { value: (b.R + a.top) * 1.02 } }; this.px = px;
-    const u = { ...this.u, ...px };
-    const air = new THREE.Mesh(geo, mat({ ...premul, side: THREE.BackSide, uniforms: u, vertexShader: PROXY.replace(/}\s*$/, 'gl_Position.z=gl_Position.w*.99998;}'), fragmentShader: NOISE + REL + ATM + /* glsl */`varying vec3 vP;
+    this.sunRadius={value:0};
+    const u = { ...this.u, ...px, uSunRadius:this.sunRadius };
+    const air = new THREE.Mesh(geo, mat({ ...premul, side: THREE.BackSide, uniforms: u, vertexShader: PROXY.replace(/}\s*$/, 'gl_Position.z=gl_Position.w*.99998;}'), fragmentShader: NOISE + REL + ATM + /* glsl */`varying vec3 vP;uniform float uSunRadius;
       void main(){vec3 d=unab(normalize(vP));vec2 a=sph(uCamP,d,uTop);if(a.y<=0.||a.x>a.y)discard;vec2 g=sph(uCamP,d,uRk*.998);float t0=max(a.x,0.),t1=a.y;bool hit=g.y>0.&&g.x>0.;if(hit)discard;
-       vec3 T;vec3 L=scatter(uCamP,d,t0,t1,14,T);
+       vec3 T;vec3 L=scatter(uCamP,d,t0,t1,uEconomy?9:14,T);
        vec3 up=normalize(uCamP);float alt=length(uCamP)-uRk;float mu=dot(d,uSunDir);if(!hit)L+=uSunCol*sunT(uCamP)*pow(max(mu,0.),400.)*uMie*3.*exp(-alt/uHk);
        float fg=uFog>0.?1.-exp(-uFog*900./max(dot(d,up),.02)):0.;L=mix(L,uFogC,fg);
-       float lum=dot(L,vec3(.3,.5,.2));float hide=1.-exp(-lum*22.);float tr=dot(T,vec3(.333))*(1.-hide)*(1.-fg);
+       float lum=dot(L,vec3(.3,.5,.2));float hide=1.-exp(-lum*22.);// Keep direct sunlight subject to extinction, without the faint-star fade.
+       float tr=dot(T,vec3(.333))*(1.-hide*(1.-smoothstep(.998,.9999,mu)))*(1.-fg);
+       // Resolve a direct stellar disc in the sky pass even when the distant
+       // star mesh falls below its orbital visibility threshold.
+       if(uSunRadius>0.){
+         float angle=length(d-uSunDir);
+         float radius=max(uSunRadius,.0038);
+         float aa=max(fwidth(angle),.00005);
+         float disc=1.-smoothstep(radius-aa,radius+aa,angle);
+         float halo=exp(-angle/(radius*2.6));
+         // Reserve highlight range for the photosphere before tone mapping.
+         float peak=max(L.r,max(L.g,L.b));
+         L/=1.+1.65*peak;
+         tr*=1.-disc;
+         vec3 direct=pow(max(T,vec3(0.)),vec3(.62))*mix(uSunCol,vec3(1.),.36);
+         L+=direct*(disc*26.+halo*.32)*(1.-fg)*smoothstep(-.012,.003,dot(up,d)+sqrt(max(0.,2.*alt/uRk)));
+       }
+       // Depth of the far atmosphere boundary. Terrain shades its own air.
+       gl_FragDepth=logd(t1*1000.*max(dot(normalize(vP),uFwd),1e-6));
        L+=uFlash*vec3(.25,.28,.4)*exp(-alt/uHk);
        gl_FragColor=vec4(doppler(L,d),1.-tr);}` })); air.renderOrder = 10; air.frustumCulled = false; this.group.add(air);
     if (a.cloud > .02) { const cl = new THREE.Mesh(geo, mat({ ...premul, side: THREE.BackSide, uniforms: { ...u, uCA: { value: (b.R + a.cloudH) / 1e3 }, uCB: { value: (b.R + a.cloudH + a.cThick) / 1e3 } }, vertexShader: PROXY, fragmentShader: NOISE + REL + 'precision highp sampler3D;\n' + ATM + CLOUD + /* glsl */`varying vec3 vP;uniform float uCA,uCB;uniform vec3 uCBase,uCTint;
@@ -125,7 +194,7 @@ export class Terrain {
        bool gh=G.y>0.&&G.x>0.&&G.x<G.y;if(B.y<=0.||B.x>B.y)discard;float t0,t1;
        if(alt<uCA){if(gh)discard;t0=A.y;t1=B.y;}else if(alt>uCB){t0=B.x;t1=(A.x>0.&&A.x<A.y)?A.x:B.y;if(t0<0.)discard;}else{t0=0.;t1=(A.x>0.&&A.x<A.y)?A.x:B.y;}
        float far=smoothstep(uRk*.02,uRk*.25,t0);t1=min(t1,t0+th*mix(22.,60.,far));float span=t1-t0;if(span<=0.)discard;
-       int NS=far>.6?8:16;float dt=span/float(NS),t=t0+dt*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+       int NS=uEconomy?(far>.6?5:9):(far>.6?8:16);float dt=span/float(NS),t=t0+dt*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
        float mu=dot(d,uSunDir),hg=.0796*((1.-.36)/pow(1.36-1.2*mu,1.5)*.7+(1.-.0625)/pow(1.0625+.5*mu,1.5)*.6);
        vec3 col=vec3(0);float tr=1.,tw=0.,ta=0.;vec3 sunA=vec3(0);bool have=false;vec3 amb=(uTau*.6+uMie*.3+.04)/(.5+dot(uTau,vec3(.33))+uMie);float cov=0.;
        float sig=3.2/th*mix(1.,2.,far);
@@ -152,26 +221,50 @@ export class Terrain {
     this.pr = (this.pr || 0) + (this.pt - (this.pr || 0)) * Math.min(1, dt * 5); return this.pr;
   }
   node(f, l, x, y) { const n = 1 << l, o = faceDir(f, -1 + (x + .5) * 2 / n, -1 + (y + .5) * 2 / n, [0, 0, 0]); return { f, l, x, y, dir: V(o[0], o[1], o[2]), size: this.b.R * 1.5708 / n, state: 0, kids: null, mesh: null, used: 0 }; }
-  request(nd, pr) { if (nd.state) return; queue.push({ node: nd, pr, P: this.b.P, done: d => { if (this.dead) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3)); g.setAttribute('aux', new THREE.BufferAttribute(d.aux, 4)); g.setAttribute('tile', new THREE.BufferAttribute(d.tile, 3)); g.setIndex(idx); const m = nd.mesh = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.layers.enable(2); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.visible = false; this.group.add(m); nd.state = 2; nd.used = this.frame; nd.hmax = d.hmax; nd.hmin = d.hmin; this.count++; } }); }
+  request(nd, pr) { if (nd.state) return; queue.push({ node: nd, pr, P: this.b.P, done: d => { if (this.dead) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3)); g.setAttribute('aux', new THREE.BufferAttribute(d.aux, 4)); g.setAttribute('tile', new THREE.BufferAttribute(d.tile, 3)); g.setIndex(idx); const m = nd.mesh = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.layers.enable(2); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.visible = false; this.group.add(m); nd.state = 2; nd.used = this.frame; nd.bottom=d.bottom;nd.top=d.top;nd.hmax = d.hmax; nd.hmin = d.hmin; this.edits.patch(nd); this.count++; } }); }
   // cam: camera position relative to body centre (metres, double)
   setSpin(q) { this.q.copy(q); this.qi.copy(q).invert(); this.u.uRotI.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(this.qi)); }
   update(cam, fwd, pxPerRad, cosFov, inv) {
+    const now=shared.uTime.value;
+    this.waves=this.waves.filter(w=>now-w.start<3);
+    this.u.uRipples.value.forEach((v,i)=>{
+      const w=this.waves[i];
+      if(!w){v.w=-1;return;}
+      const p=w.p.clone().applyQuaternion(this.q).sub(cam);
+      v.set(p.x,p.y,p.z,now-w.start);
+    });
     this.frame++; const d = cam.length(); this.u.uCamP.value.copy(cam).multiplyScalar(.001); if (this.px) this.px.uOff.value.copy(cam).multiplyScalar(-1); const camW = cam; cam = cam.clone().applyQuaternion(this.qi); fwd = fwd.clone().applyQuaternion(this.qi);
     if (!this.roots.length) for (let f = 0; f < 6; f++) this.roots.push(this.node(f, 0, 0, 0));
     const R = this.b.R, hz = Math.acos(Math.min(1, (R + Math.min(0, this.b.hMin || 0)) / Math.max(d, R))) + Math.acos(R / (R + this.b.hMax)), cd = cam.clone().divideScalar(d), t = V(); let ready = true, tris = 0;
+    const light=this.b.sunDir.clone().applyQuaternion(this.qi);
+    const surface=d-R<6000 && light.dot(cd)>-.05;
     const visit = nd => {
       nd.used = this.frame; if (nd.state !== 2) { this.request(nd, 10); ready = false; return; }
-      const ang = Math.acos(Math.max(-1, Math.min(1, cd.dot(nd.dir)))), half = nd.size * .75 / R; if (ang - half > hz && nd.l > 0) return;
-      t.copy(nd.dir).multiplyScalar(R + (nd.hmax + nd.hmin) / 2).sub(cam); const cd2 = t.length(), rad = nd.size * .75 + (nd.hmax - nd.hmin) / 2, dd = Math.max(cd2 - rad, nd.size * .03, 1);
-      if (nd.l > 0 && cd2 > rad * 1.3 && cosFov > -1) { const c = t.dot(fwd) / cd2, s = rad / cd2; if (Math.acos(Math.max(-1, Math.min(1, c))) - Math.asin(Math.min(1, s)) > cosFov) return; }
-      const px = nd.size / dd * pxPerRad;
+      const ang = Math.acos(Math.max(-1, Math.min(1, cd.dot(nd.dir)))), half = nd.size * .75 / R; if (!this.u.uDive.value && ang - half > hz && nd.l > 0) return;
+      const low=this.u.uDive.value?nd.bottom:nd.hmin,high=this.u.uDive.value?nd.top:nd.hmax;
+      t.copy(nd.dir).multiplyScalar(R + (high + low) / 2).sub(cam); const cd2 = t.length(), rad = nd.size * .75 + (high - low) / 2, dd = Math.max(cd2 - rad, nd.size * .03, 1);
+      // Terrain also feeds the far shadow map. Keep upstream terrain in
+      // that pass as the camera turns, at roughly the shadow texel density.
+      const offscreen=nd.l>0 && cd2>rad*1.3 && cosFov>-1 &&
+        Math.acos(THREE.MathUtils.clamp(t.dot(fwd)/cd2,-1,1))-Math.asin(rad/cd2)>cosFov;
+      if(offscreen) {
+        const along=t.dot(light);
+        if(!surface || along < -rad || along>10400+rad ||
+          cd2*cd2-along*along>(rad+650)**2) return;
+      }
+      const distance=dd;
+      if(this.u.uDive.value && dd>175) return;
+      const px=offscreen ? (nd.size>N*8 ? 441 : 0) : nd.size/distance*pxPerRad;
       if (px > 440 && nd.l < this.maxL) { if (!nd.kids) nd.kids = [0, 1, 2, 3].map(i => this.node(nd.f, nd.l + 1, nd.x * 2 + (i & 1), nd.y * 2 + (i >> 1))); let ok = true; for (const k of nd.kids) { k.used = this.frame; if (k.state !== 2) { ok = false; this.request(k, px / (1 + nd.l * .02)); } } if (ok) { for (const k of nd.kids) visit(k); return; } }
-      this.show(nd, camW); tris++;
+      if(offscreen) nd.mesh.layers.disable(0);
+      else nd.mesh.layers.enable(0);
+      this.show(nd, camW);
+      if(!offscreen) tris++;
     };
     for (const m of this.vis || []) m.visible = false; this.vis = []; for (const r of this.roots) visit(r);
     this.ready = ready; this.drawn = tris; if (this.frame % 120 === 0) { for (const r of this.roots) this.prune(r); }
   }
-  show(nd, cam) { const m = nd.mesh, R = this.b.R; m.matrixWorld.compose(nd.dir.clone().multiplyScalar(R).applyQuaternion(this.q).sub(cam), this.q, ONE); m.visible = true; this.vis.push(m); }
+  show(nd, cam) { const m = nd.mesh, R = this.b.R; m.matrixWorld.compose(nd.dir.clone().multiplyScalar(R).applyQuaternion(this.q).sub(cam), this.q, ONE); m.frustumCulled=!this.u.uDive.value && shared.uBeta.value<.001; m.visible = true; this.vis.push(m); }
   drop(nd) { if (nd.mesh) { this.group.remove(nd.mesh); const g = nd.mesh.geometry; g.setIndex(null); g.dispose(); nd.mesh = null; this.count--; } nd.state = 0; if (nd.kids) { nd.kids.forEach(k => this.drop(k)); nd.kids = null; } }
   prune(nd) { if (!nd.kids) return; if (nd.kids.every(k => this.frame - k.used > 400 && k.state !== 1)) { nd.kids.forEach(k => this.drop(k)); nd.kids = null; } else nd.kids.forEach(k => this.prune(k)); }
   height(dir) { dir = dir.clone().applyQuaternion(this.qi); const h = this.hf(dir.x, dir.y, dir.z, 2); return this.b.P.sea ? Math.max(0, h) : h; }

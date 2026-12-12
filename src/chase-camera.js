@@ -1,0 +1,70 @@
+import { MathUtils, Vector3 } from 'three';
+
+// Exact critically damped step for a fixed target over one frame.
+function follow(axis,target,frequency,dt) {
+  const offset=axis.value-target;
+  const travel=(axis.speed+offset*frequency)*dt;
+  const decay=Math.exp(-frequency*dt);
+  axis.value=target+(offset+travel)*decay;
+  axis.speed=(axis.speed-frequency*travel)*decay;
+  return axis.value;
+}
+
+export function chaseView(walk,body,up,forward,contacts,dt) {
+  const pivot=walk.pos.clone().sub(body.pos).addScaledVector(up,-.32);
+  let pitch=walk.pitch-.14, rise=0;
+  if(walk.rover) {
+    // Radial height stays stable while the planet rotates and the ship moves.
+    // Only the automatic response is filtered. Mouse input stays immediate.
+    const height=pivot.length()-body.R;
+    const rig=walk.chase ??= {
+      height:{value:height,speed:0},grade:{value:0,speed:0}
+    };
+    const slope=Math.atan2(-walk.hoverUp.dot(forward),walk.hoverUp.dot(up));
+    const grade=follow(rig.grade,slope,6,dt);
+    const weight=MathUtils.smoothstep(Math.abs(grade),.015,.42);
+    pitch=MathUtils.clamp(walk.pitch-.24+grade*(.38+.44*weight),-1.47,1.47);
+    const filtered=follow(rig.height,height,12,dt);
+    // Allow relative motion in frame, but stay close during a big landing.
+    rise=.9*Math.tanh((filtered-height)/.9);
+    rig.height.value=height+rise;
+  } else walk.chase=null;
+
+  // Orbit only the view. Steering and suspension keep the original heading.
+  const orbit=walk.orbit;
+  if(orbit) {
+    if(!orbit.held) {
+      const decay=Math.exp(-10*dt);
+      orbit.yaw*=decay;
+      orbit.pitch*=decay;
+      if(Math.abs(orbit.yaw)+Math.abs(orbit.pitch)<.0001) walk.orbit=null;
+    }
+    forward=forward.clone().applyAxisAngle(up,orbit.yaw);
+    pitch=MathUtils.clamp(pitch+orbit.pitch,-1.47,1.47);
+  }
+  const look=forward.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up,Math.sin(pitch));
+  const length=walk.rover ? 6.1 : 4.5;
+  // Sweep from the actual rider, including the vertical camera offset.
+  const arm=look.clone().negate().addScaledVector(up,rise/length);
+  const probe=new Vector3(), dir=new Vector3();
+  function clear(distance) {
+    probe.copy(pivot).addScaledVector(arm,distance);
+    dir.copy(probe).normalize();
+    return probe.length()>=body.R+(walk.diving?body.terrain.raw(dir):body.terrain.height(dir))+.24 && !contacts.collide(probe,.23,.1);
+  }
+  let reach=0;
+  for(let i=1;i<=20;i++) {
+    let next=length*i/20;
+    if(clear(next)) {reach=next;continue;}
+    // Refine the contact to avoid zooming in 30 cm steps against a slope.
+    if(walk.rover) for(let j=0;j<5;j++) {
+      const mid=(reach+next)*.5;
+      if(clear(mid)) reach=mid;
+      else next=mid;
+    }
+    break;
+  }
+  const old=walk.boom ?? reach;
+  walk.boom=walk.rover ? Math.min(reach,MathUtils.damp(old,reach,5,dt)) : Math.min(reach,old+dt*7);
+  return {position:pivot.addScaledVector(arm,walk.boom).add(body.pos),look};
+}

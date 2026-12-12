@@ -13,7 +13,9 @@ export function makeStar(b) {
    void main(){vec3 d=unab(normalize(vP));vec2 h=hit(uCamL,d,1.);float t=h.x;if(h.y<0.||h.x>h.y)discard;if(t<0.)t=0.;vec3 p=normalize(uCamL+d*t);float pol=pow(abs(dot(p,uPole)),60.);float sc=cos(uSpin),sn=sin(uSpin);p.xz=mat2(sc,sn,-sn,sc)*p.xz;float mu=max(-dot(p,d),0.),tm=uTime*.04;
     float near=smoothstep(1.5,.1,t);float w=fbm(p*3.+tm,3);float g=ridge(p*13.+w*2.+vec3(0,tm*3.,0),3)+near*(ridge(p*60.+w*4.+tm*4.,3)-.3)*.9;float big=fbm(p*4.5+w*3.-tm,4);float spot=smoothstep(.2,.42,fbm(p*2.2+31.,3));
     float f=smoothstep(.28,.95,g)*.75+.4+big*.9;f*=1.-spot*.75;vec3 hot=mix(uC,vec3(1),.18),c=mix(uC*uC*uC*.25,hot*1.9,clamp(f*f*.9,0.,1.4));c*=.45+.75*pow(mu,.6);c+=uC*pow(1.-mu,3.)*2.2;c+=vec3(.6,.85,1.)*pol*7.;
-    gl_FragColor=vec4(doppler(c*.75,d),1.);gl_FragDepth=logd(t*uR*dot(normalize(vP),uFwd));}`, { depthWrite: true });
+    // Resolve the photosphere only on a close approach.
+    vec3 disk=mix(vec3(1.),uC,.48)*(14.+4.*mu);
+    gl_FragColor=vec4(doppler(mix(c*.75,disk,smoothstep(4.,22.,t)),d),1.);gl_FragDepth=logd(t*uR*dot(normalize(vP),uFwd));}`, { depthWrite: true });
   const cor = new THREE.Mesh(quad, mat({ ...add, uniforms: { uOff: off, uScale: { value: b.R * 7 }, uC: { value: col } }, vertexShader: SPRITE, fragmentShader: NOISE + REL + /* glsl */`varying vec2 vUv;varying float vLW;uniform float uTime;uniform vec3 uC;
    void main(){float r=length(vUv)*7.;if(r>7.)discard;vec2 d=vUv/max(length(vUv),1e-4);float n=fbm(vec3(d*3.2,r*.35-uTime*.12),4),ray=fbm(vec3(d*9.,uTime*.06),3);float k=max(r-.97,0.);float a=exp(-k*(2.4-n*2.4-ray*1.2))*.6+.12/(1.+k*k*3.)+.08/(1.+k*9.);
     float prom=smoothstep(.12,.42,fbm(vec3(d*5.+2.,uTime*.03),3))*exp(-k*k*28.)*(.6+.8*ridge(vec3(d*14.,r*9.-uTime*.5),3));a*=smoothstep(7.,2.5,r);

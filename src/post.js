@@ -4,9 +4,9 @@ const VS = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(
 const mk = (u, fs, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, ...o });
 export class Post {
   constructor(renderer) {
-    this.r = renderer; this.scale = .85; this.cam = new THREE.Camera(); this.mesh = new THREE.Mesh(tri); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh);
+    this.r = renderer; this.scale = .88; this.economy=false; this.cam = new THREE.Camera(); this.mesh = new THREE.Mesh(tri); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh);
     const opt = { type: THREE.HalfFloatType };
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: 2 });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: Math.min(2,renderer.capabilities.maxSamples) });
     this.mips = Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }));
     this.down = mk({ t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } }, /* glsl */`
       varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float first;
@@ -16,9 +16,9 @@ export class Post {
       varying vec2 vUv;uniform sampler2D t;uniform vec2 px;
       vec3 s(float x,float y){return texture2D(t,vUv+vec2(x,y)*px).rgb;}
       void main(){vec3 c=s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.);gl_FragColor=vec4(c/16.*.82,1.);}`, { blending: THREE.AdditiveBlending, transparent: true });
-    this.u = { t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 } };
+    this.u = { smoothEdges:{value:false}, t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 } };
     this.final = mk(this.u, /* glsl */`
-      varying vec2 vUv;uniform sampler2D t,b;uniform float uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;
+      varying vec2 vUv;uniform sampler2D t,b;uniform bool smoothEdges;uniform float uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec2 p=vUv-.5;vec2 q=p*vec2(uAspect,1.);float r=length(q);
@@ -27,6 +27,15 @@ export class Post {
        float blur=uWarp*.35+uSpeed*.018;vec3 c=vec3(0);
        if(blur>.002){float j=h(gl_FragCoord.xy+uTime);for(int i=0;i<8;i++){float k=(float(i)+j)/8.;c+=texture2D(t,uv-p*blur*k).rgb;}c/=8.;}
        else{float ca=.0012*r+uBend*.006*r;c=vec3(texture2D(t,uv-p*ca).r,texture2D(t,uv).g,texture2D(t,uv+p*ca).b);}
+       if(smoothEdges && blur<=.002){
+         // Blend along high-contrast edges instead of multisampling every pixel.
+         vec2 pixel=1./vec2(textureSize(t,0));
+         vec3 dx=dFdx(c),dy=dFdy(c);
+         vec2 contrast=vec2(length(dx),length(dy));
+         float edge=smoothstep(.13,.6,length(contrast));
+         vec2 offset=normalize(contrast.yx+vec2(.0001))*pixel*.55;
+         c=mix(c,(texture2D(t,uv+offset).rgb+texture2D(t,uv-offset).rgb)*.5,edge*.65);
+       }
        c=min(c,vec3(60.));
        c+=texture2D(b,uv).rgb*.11;
        if(uWarp>.001){float a=atan(q.y,q.x);vec3 tun=vec3(0);
@@ -44,8 +53,19 @@ export class Post {
        c+=(h(gl_FragCoord.xy+fract(uTime)*91.)-.5)*.016;
        gl_FragColor=vec4(c,1.);}`);
   }
+  configure({scale,samples,economy}) {
+    this.scale=scale;
+    this.economy=economy;
+    const msaa=Math.min(samples,this.r.capabilities.maxSamples);
+    if(this.rt.samples!==msaa) {
+      this.rt.dispose();
+      this.rt.samples=msaa;
+    }
+    this.u.smoothEdges.value=!msaa;
+    this.apply();
+  }
   size(w, h) { this.w = w; this.h = h; this.apply(); }
-  apply() { let w = Math.max(2, this.w * this.scale | 0), h = Math.max(2, this.h * this.scale | 0); this.rt.setSize(w, h); for (const m of this.mips) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); m.setSize(w, h); } this.u.uAspect.value = this.w / this.h; }
+  apply() { let w = Math.max(2, this.w * this.scale | 0), h = Math.max(2, this.h * this.scale | 0); this.rt.setSize(w, h); if(this.economy){ w>>=1; h>>=1; } for (const m of this.mips) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); m.setSize(w, h); } this.u.uAspect.value = this.w / this.h; }
   pass(mat, target, clear = true) { this.mesh.material = mat; this.r.setRenderTarget(target); this.r.autoClear = clear; this.r.render(this.scene, this.cam); }
   render(scene, cam) {
     const r = this.r; r.autoClear = true; r.setRenderTarget(this.rt); r.render(scene, cam);

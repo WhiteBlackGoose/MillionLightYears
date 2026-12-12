@@ -1,0 +1,102 @@
+import { advanceRover } from './hover.js';
+import { Vector3 } from 'three';
+
+const grip = Math.cos(40*Math.PI/180)-1e-5;
+
+export function advanceSuit(walk, body, props, dt, direction, lift, boost, heading) {
+  if(walk.rover) return advanceRover(walk,body,props,dt,direction,boost,heading);
+  const pos=walk.pos.clone().sub(body.pos), up=pos.clone().normalize();
+  const velocity=walk.velocity;
+  if (walk.liftSign!==lift) walk.ignition=0;
+  walk.liftSign=lift;
+  walk.ignition=lift ? Math.min(1,(walk.ignition || 0)+dt/.14) : 0;
+  const spool=walk.ignition*(2-walk.ignition);
+  const idle=!direction.lengthSq() && lift===0;
+  // Static friction acts before gravity can push the feet into a slope.
+  // Keep the contact in body coordinates to avoid accumulating orbital drift.
+  if (idle && walk.grounded && walk.footing) {
+    const planted=walk.footing.clone().applyQuaternion(body.terrain.q);
+    const vertical=planted.clone().normalize();
+    const ground=body.R+body.terrain.height(vertical)+1.75;
+    const boot=planted.clone().addScaledVector(vertical,-1.435);
+    const support=props.collide(boot,.32,.04);
+    if (Math.abs(planted.length()-ground)<.012 || (support && support.dot(vertical)>=grip)) {
+      walk.pos.copy(body.pos).add(planted);
+      return {up:vertical,jets:new Vector3()};
+    }
+  }
+  walk.footing=null;
+  velocity.addScaledVector(up,-velocity.dot(up));
+  if (idle && walk.grounded) { velocity.set(0,0,0); walk.vy=0; }
+  // Launch from the supporting surface without carrying downhill speed
+  // into the initial low-thrust frames.
+  if (lift>0 && walk.vy<0 && walk.vy>-2) {
+    // When stepping downhill the sole can clear the slope by a few cm
+    // between steps. Keep the same launch response across that gap.
+    const near=walk.grounded || pos.length()<body.R+body.terrain.height(up)+1.8;
+    const support=!near && props.collide(pos.clone().addScaledVector(up,-1.48),.32,.04);
+    if (near || (support && support.dot(up)>=grip)) walk.vy=0;
+  }
+  // Ground traction, free flight and powered manoeuvres have distinct controls.
+  // Leave the horizontal component untouched throughout a ballistic jump.
+  const powered=!walk.pack?.locked && (lift!==0 || (!walk.grounded && walk.flying));
+  const speed=powered ? (boost ? 19 : 10) : (boost ? 9.5 : 4.8);
+  const change=direction.clone().multiplyScalar(speed).sub(velocity);
+  change.clampLength(0,dt*(boost ? 35 : 21));
+  if(walk.grounded || powered) velocity.add(change);
+  const jets=powered ? change.clone().divideScalar(dt) : new Vector3();
+  const gravity=Math.max(.002,body.g);
+  const vertical=lift>0 ? gravity+spool*(boost?26:12) : lift<0 ? -spool*(boost?39:23) : 0;
+  // Limit commanded acceleration at cruise speed, retaining gravity on release.
+  const limit=boost ? 33 : 20;
+  const thrust=lift>0 ? Math.max(0,Math.min(vertical,gravity+(limit-walk.vy)/dt)) :
+    lift<0 ? Math.min(0,Math.max(vertical,gravity+(-limit-walk.vy)/dt)) : 0;
+  jets.addScaledVector(up,thrust);
+  walk.vy=Math.max(-48,walk.vy+(thrust-gravity)*dt);
+  const move=velocity.clone().addScaledVector(up,walk.vy);
+  // Even at maximum descent, never cross a surface between samples.
+  const steps=Math.max(1,Math.ceil(move.length()*dt/.19));
+  const probe=new Vector3();
+  let grounded=false, stable=false;
+  // Follow a walkable descent one substep at a time. Never bridge a
+  // cliff, pull down a jump or reattach an airborne astronaut.
+  let following=walk.grounded && !powered && walk.vy<=0;
+  const stride=velocity.length()*dt/steps;
+  const gravityStep=Math.max(0,-walk.vy)*dt/steps;
+  for(let i=0;i<steps;i++) {
+    pos.addScaledVector(move,dt/steps);
+    up.copy(pos).normalize();
+    const floor=body.R+body.terrain.height(up)+1.75;
+    const drop=pos.length()-floor;
+    const snap=following && drop+(i===0?gravityStep:0)<=stride*Math.tan(40*Math.PI/180)+.012;
+    grounded=stable=false;
+    if(snap || (drop<=.012 && move.dot(up)<=.001)) {
+      pos.copy(up).multiplyScalar(floor);
+      move.addScaledVector(up,-move.dot(up));
+      grounded=stable=true;
+    } else if(pos.length()<floor) pos.copy(up).multiplyScalar(floor);
+    following=snap;
+    for(const offset of [-1.43,-.92,-.41,-.14]) {
+      probe.copy(pos).addScaledVector(up,offset);
+      const n=props.collide(probe,.32,.04);
+      if(!n) continue;
+      pos.copy(probe).addScaledVector(up,-offset);
+      const inward=move.dot(n);
+      if(inward<0) move.addScaledVector(n,-inward);
+      if(n.dot(up)>.57 && offset===-1.43 && lift<=0) {
+        grounded=true;
+        if(n.dot(up)>=grip) stable=true;
+      }
+    }
+  }
+  up.copy(pos).normalize();
+  if (stable && idle) {
+    move.set(0,0,0);
+    walk.footing=pos.clone().applyQuaternion(body.terrain.qi);
+  }
+  walk.vy=move.dot(up);
+  velocity.copy(move).addScaledVector(up,-walk.vy);
+  walk.grounded=grounded && lift<=0;
+  walk.pos.copy(body.pos).add(pos);
+  return {up,jets};
+}

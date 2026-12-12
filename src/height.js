@@ -67,7 +67,68 @@ export function makeHeight(P) {
     if (P.crater > 0) h += crater(px, py, pz, minL);
     if (P.dune > 0 && minL < 300) { const l = 620, dx = px + 240 * noise(px / 900, py / 900, pz / 900, S + 150), v = 1 - Math.abs(noise(dx / l, py / l * .35, pz / l, S + 151)) * 2; h += P.dune * Math.max(0, v) ** 1.6 * land; if (minL < 8) h += Math.sin((dx + pz * .4) / 2.2 + noise(px / 30, py / 30, pz / 30, S + 152) * 4) * .12; }
     { let l = 2600, amp = P.hill * (.25 + rough), i = 0; const g = .35 + .65 * land; for (; l > minL && i < 12; l *= .46, i++) { if (l < R) h += noise(px / l, py / l, pz / l, S + 160 + i) * l * amp * g; amp *= 1.06; } }
-    if (out) { out.n = n + (P.bias || 0); out.rough = rough; out.moist = noise(x * 4 + wx, y * 4 + wy, z * 4, S + 200) * .6 + .5 + .25 * noise(x * 17, y * 17, z * 17, S + 201); }
+    // A warped fold runs through both the relief and its exposed mineral seams.
+    // Fade features out before their wavelength falls below the mesh resolution.
+    let seam = 0;
+    if (P.province && minL < P.scale * .5) {
+      const l = P.scale, X = px/l, Y = py/l, Z = pz/l;
+      const bend = noise(X*.54, Y*.54, Z*.54, S+403);
+      const fold = noise(X+bend, Y-bend, Z, S+404);
+      const cross = noise(Z*2, X*2, Y*2+bend, S+405);
+      const t = Math.abs(fold + cross*.12);
+      const strength = land * (.32 + .68*ss(-.28,.25,bend)) * (1-ss(.055,.5,minL/l));
+      let relief;
+      switch (P.province) {
+        case 1: // sunken channels with raised banks
+          relief = .08*(1-ss(.13,.25,t)) - .21*(1-ss(.025,.12,t));
+          seam = 1-ss(.015,.065,t);
+          break;
+        case 2: // thin intersecting fins
+          seam = 1-ss(0,.14,Math.min(t,Math.abs(cross)*1.6));
+          relief = seam*seam*(.12 + .14*ss(-.3,.3,cross));
+          break;
+        case 3: // hollow crowns
+          seam = 1-ss(.012,.14,Math.abs(t-.29));
+          relief = seam*.13 - .09*ss(.31,.48,t);
+          break;
+        default: // shingled scarps
+          seam = 1-ss(.01,.08,Math.abs(t-.22));
+          relief = .09*ss(.04,.12,t)+.12*ss(.2,.25,t)-.15*ss(.27,.58,t);
+      }
+      h += l*strength*relief;
+      seam *= strength;
+    }
+    if(P.province && minL<180) {
+      // Fractured bedding: two differently oriented fault networks cut
+      // the same strata. Leave benches between the broken escarpments.
+      const a=noise(px/82+wx,py/82,pz/82+wy,S+450);
+      const b=noise(px/24,py/24+a,pz/24,S+451);
+      const belts=ss(.06,.41,Math.abs(a))*(1-ss(8,66,minL));
+      const fissure=1-ss(.009,.098,Math.abs(b+.23*a));
+      const rock=ss(-.2,.35,a+b*.26);
+      h+=belts*(7*rock-2.8*fissure+.8*b);
+      if(belts>.01 && minL<12) {
+        const c=noise(px/7+b,py/7,pz/7,S+452);
+        h+=belts*(1-ss(2,12,minL))*(.84*Math.abs(c)-.46*ss(.19,.27,c));
+      }
+      if(P.sea && !P.volcanic && h<160) {
+        // Shallow banks rise into skerries. The drowned rift darkens
+        // the water independently of the visible sea-level mesh.
+        const shelf=1-ss(30,160,Math.abs(h));
+        const bank=noise(px/340+wy,py/340,pz/340+wx,S+453);
+        const trench=1-ss(.014,.11,Math.abs(bank+.13*a));
+        const fade=1-ss(32,180,minL);
+        h+=fade*(shelf*ss(.09,.49,bank)*(78+28*b)-trench*ss(3,60,-h)*420);
+      }
+      if(P.volcanic) {
+        // A ring around each local peak encloses a molten caldera.
+        const peak=noise(px/520+wx,py/520,pz/520+wy,S+454)+.027*a;
+        const fade=1-ss(24,180,minL);
+        h+=fade*(176*ss(.27,.59,peak)-99*ss(.59,.68,peak));
+        seam=Math.max(seam,fade*ss(.59,.65,peak));
+      }
+    }
+    if (out) { out.seam = seam; out.n = n + (P.bias || 0); out.rough = rough; out.moist = noise(x * 4 + wx, y * 4 + wy, z * 4, S + 200) * .6 + .5 + .25 * noise(x * 17, y * 17, z * 17, S + 201); }
     return h;
   };
 }
@@ -79,12 +140,13 @@ export function buildChunk(P, hf, face, lv, ix, iy) {
   const M = N + 2, n = 1 << lv, sz = 2 / n, c = faceDir(face, -1 + (ix + .5) * sz, -1 + (iy + .5) * sz, [0, 0, 0]), cx = c[0] * P.R, cy = c[1] * P.R, cz = c[2] * P.R;
   const sp = P.R * Math.PI / 2 / n / (N - 1), wp = new Float64Array(M * M * 3), hs = new Float64Array(M * M), d = [0, 0, 0], out = {};
   const pos = new Float32Array(M * M * 3), nor = new Float32Array(M * M * 3), aux = new Float32Array(M * M * 4), tile = new Float32Array(M * M * 3), sea = P.sea;
-  let hmin = 1e9, hmax = -1e9;
+  let hmin = 1e9, hmax = -1e9, bottom=Infinity,top=-Infinity;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     faceDir(face, -1 + (ix + (i - 1) / (N - 1)) * sz, -1 + (iy + (j - 1) / (N - 1)) * sz, d);
     const k = j * M + i, h0 = hf(d[0], d[1], d[2], sp * 1.6, out), h = sea ? Math.max(h0, 0) : h0, r = P.R + h;
+    bottom=Math.min(bottom,h0);top=Math.max(top,h0);
     hs[k] = h0; wp[k * 3] = d[0] * r; wp[k * 3 + 1] = d[1] * r; wp[k * 3 + 2] = d[2] * r;
-    aux[k * 4] = h0; aux[k * 4 + 1] = out.moist; aux[k * 4 + 2] = out.rough; aux[k * 4 + 3] = Math.abs(d[1]); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h);
+    aux[k * 4] = h0; aux[k * 4 + 1] = out.moist; aux[k * 4 + 2] = out.seam; aux[k * 4 + 3] = Math.abs(d[1]); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h);
   }
   const tx = ((cx % 512) + 512) % 512, ty = ((cy % 512) + 512) % 512, tz = ((cz % 512) + 512) % 512;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -94,5 +156,5 @@ export function buildChunk(P, hf, face, lv, ix, iy) {
     let X = wp[q * 3], Y = wp[q * 3 + 1], Z = wp[q * 3 + 2]; if (i !== ci || j !== cj) { const s = 1 - Math.min(.02, sp * 2.2 / P.R); X *= s; Y *= s; Z *= s; for (let t = 0; t < 4; t++) aux[k * 4 + t] = aux[q * 4 + t]; }
     pos[k * 3] = X - cx; pos[k * 3 + 1] = Y - cy; pos[k * 3 + 2] = Z - cz; tile[k * 3] = X - cx + tx; tile[k * 3 + 1] = Y - cy + ty; tile[k * 3 + 2] = Z - cz + tz;
   }
-  return { pos, nor, aux, tile, hmin, hmax };
+  return { pos, nor, aux, tile, hmin, hmax, bottom, top };
 }
