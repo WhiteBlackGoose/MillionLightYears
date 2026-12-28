@@ -339,13 +339,20 @@ body.nohud #contacts{display:none}
 #play-wrap{position:relative;display:flex;align-items:stretch;width:max-content;margin-top:34px;animation:rise 1s cubic-bezier(.2,.7,.2,1) 1.3s both}
 @keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
 #title button{margin:0}
-#play{display:grid;gap:2px;align-content:center;text-align:left;min-width:220px;min-height:62px;padding:10px 34px;position:relative;overflow:hidden;box-shadow:0 0 0 1px #ffd9ae55,0 0 44px #ffb36a66;transition:box-shadow .3s,background .3s,transform .3s}
-#play b{font-weight:500;font-size:19px;letter-spacing:.06em}#play small{font-size:12px;opacity:.75}#play small:empty{display:none}
-#play::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,#fff9 50%,transparent 60%);transform:translateX(-100%);animation:sheen 6s ease-in-out 3s infinite}
-@keyframes sheen{0%{transform:translateX(-100%)}18%,100%{transform:translateX(100%)}}
-#play:hover{box-shadow:0 0 0 1px #fff8,0 0 80px #ffb36aaa;background:#ffd09a}
-#title #more{padding:0 20px;border-left:1px solid #0b071040;box-shadow:0 0 44px #ffb36a66;transition:background .25s}#title #more:hover,#title #more[aria-expanded=true]{background:#ffe0b8}#more .ico{width:24px;height:24px;display:block}
-#more-menu{position:absolute;left:0;bottom:calc(100% + 12px);width:min(400px,88vw);max-height:46vh;overflow:auto;background:#0d0913;border:1px solid #ffffff2e;backdrop-filter:blur(16px);padding:6px;animation:rise .3s both;z-index:3}
+@property --turn{syntax:'<angle>';inherits:false;initial-value:0deg}
+#play-wrap{--heat:0;height:92px;border-radius:46px;background:#07040ccc;box-shadow:0 0 calc(34px + 50px*var(--heat)) rgb(255 130 60/calc(.28 + .4*var(--heat))),0 10px 40px #000a}
+#play-wrap canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none}
+/* a light running round the rim */
+#play-wrap::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--turn),#ffffff2e 0 55%,#ff9a4a 78%,#fff 88%,#ffffff2e 92%);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:turn 5s linear infinite;pointer-events:none}
+@keyframes turn{to{--turn:360deg}}
+#title #play,#title #more{position:relative;background:none;color:#fff;border-radius:46px}
+#title #play{display:grid;align-content:center;gap:4px;text-align:left;min-width:290px;padding:0 34px 0 128px;border-radius:46px 0 0 46px}
+#play b{font:400 32px/1 var(--disp);letter-spacing:calc(.04em + .1em*var(--heat));text-shadow:0 0 18px #ff9a4acc,0 0 4px #000}
+#play small{font-size:13px;color:#ffe3c4;text-shadow:0 0 6px #000,0 0 3px #000}#play small:empty{display:none}
+#title #more{padding:0 28px 0 22px;border-radius:0 46px 46px 0;opacity:.8;transition:opacity .2s,color .2s}
+#title #more::before{content:"";position:absolute;left:0;top:26%;bottom:26%;width:1px;background:#ffffff40}
+#title #more:hover,#title #more[aria-expanded=true]{opacity:1;color:var(--amber)}#more .ico{width:26px;height:26px;display:block;filter:drop-shadow(0 0 4px #000)}
+#more-menu{position:absolute;left:0;bottom:calc(100% + 12px);width:min(400px,88vw);max-height:46vh;overflow:auto;background:#0d0913;border:1px solid #ffffff2e;border-radius:18px;padding:6px;animation:rise .3s both;z-index:3}
 #more-menu[hidden],#start-from[hidden]{display:none}
 #title .mi{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;background:none;color:#fff;text-align:left;font-size:14px}
 #title .mi b{font-weight:400;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#title .mi small{color:var(--dim);font-size:12px;white-space:nowrap}
@@ -397,7 +404,7 @@ body.nohud #contacts{display:none}
 .k-quasar i{width:34px;height:34px;background:#000;box-shadow:0 0 0 3px #fff,0 0 40px 12px #9cc4ff}.k-quasar i::after{content:"";position:absolute;left:14px;top:-40px;width:6px;height:114px;background:linear-gradient(transparent,#cfe4ff 45%,#fff 50%,#cfe4ff 55%,transparent);transform:rotate(14deg);filter:blur(1px)}
 .k-nebula i{width:96px;height:80px;background:radial-gradient(circle at 34% 40%,#ff7ab8cc,transparent 55%),radial-gradient(circle at 68% 58%,#6f7bffcc,transparent 55%),radial-gradient(circle at 52% 40%,#fff9,transparent 18%);filter:blur(3px)}
 .k-asteroid i{width:74px;height:62px;border-radius:46% 54% 38% 62%/58% 42% 60% 40%;background:radial-gradient(circle at 60% 62%,#0005 9%,transparent 11%),radial-gradient(circle at 36% 34%,#0004 7%,transparent 9%),radial-gradient(circle at 32% 26%,#b9aea2,#574d47 62%,#1b1715);animation:spin 40s linear infinite}
-@media (max-width:700px){#title .dots button{padding:12px 3px}#title .dots i{width:6px;height:6px}#title .dots .on i{width:24px}#play{min-width:140px;padding:10px 20px}#title .tt{bottom:19vh}#title .reel nav>button{display:none}}
+@media (max-width:700px){#title .dots button{padding:12px 3px}#title .dots i{width:6px;height:6px}#title .dots .on i{width:24px}#title #play{min-width:220px;padding-right:20px}#title .tt{bottom:19vh}#title .reel nav>button{display:none}}
 @media (prefers-reduced-motion:reduce){#title *,#title *::after{animation-duration:.01s!important;animation-delay:0s!important}}
 
 body:not(.flying) #contacts,body:not(.flying) #suitbar,body:not(.flying) #hitmark{display:none!important}

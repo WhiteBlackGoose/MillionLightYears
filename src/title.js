@@ -3,6 +3,7 @@
 import { icon } from './holo.js';
 import { buildSystem } from './system.js';
 import { placeOf } from './saves.js';
+import { PlayButton } from './play-button.js';
 
 export const SHOTS = [
   ['landing', 'Touchdown on an ice moon'],
@@ -40,6 +41,7 @@ export class Title {
     h.innerHTML = h.innerHTML.split(/<br\s*\/?>/).map(line => `<span class="ln" aria-hidden="true" style="--k:${k++}">${line.trim()}</span>`).join('<br>');
     h.setAttribute('aria-label', '1.000.000 Light Years');
 
+    this.button = new PlayButton($('#play-wrap', el), $('#play', el), calm);
     $('#play', el).onclick = () => onPlay();
     if (save) $('#play small', el).textContent = placeOf(save);
     const menu = $('#more-menu', el), more = $('#more', el);
@@ -101,6 +103,7 @@ export class Title {
     if (this.t > HOLD && this.want === this.i && !calm) this.step(1);
     const k = 1 - Math.exp(-dt * 3); this.px = (this.px || 0) + ((this.mx || 0) - (this.px || 0)) * k; this.py = (this.py || 0) + ((this.my || 0) - (this.py || 0)) * k;
     if (!calm) this.stage.style.transform = `translate3d(${(-this.px * 26).toFixed(1)}px,${(-this.py * 18).toFixed(1)}px,0)`;
+    if (!this.picking) this.button.draw(dt);
     // Embers rising past the camera.
     const c = this.sky, g = this.g, w = c.clientWidth, h = c.clientHeight; if (!this.bits.length) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     g.clearRect(0, 0, w, h); g.globalCompositeOperation = 'lighter';
