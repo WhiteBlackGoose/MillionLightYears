@@ -16,7 +16,6 @@ export const SHOTS = [
   ['orbit', 'Above a temperate world'],
   ['rover', 'The hover rover, heading out'],
   ['launch', 'Lift-off'],
-  ['ship-fog', 'Morning mist at the landing site'],
   ['black-hole-2', 'Falling light'],
   ['reactor', 'The antimatter hall'],
   ['split-seam', 'Parted along the seam'],
