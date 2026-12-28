@@ -635,7 +635,9 @@ function solarArrays(body, frame, metal) {
 // Ship units; +z is down when the ship stands on its legs.
 // Ground below the ship centre when it stands on its legs (units; LH in main).
 const LH_UNITS = 3.94;
-export const LIFT = (() => { const zd = -Y0 / SCALE, door = .8, deck = .36, r = .105, house = { x: .17, y: .13, h: .24, door: .085 }; return { zd, door, deck, y: -(door + deck - .02 + house.y), r, seg: 6, cap: .2, cr: r * .8, plinth: r * 1.5, ramp: .3, house }; })();
+// pad: the platform's half width, the landing's half depth around the shaft
+// and the whole reach from the door (units).
+export const LIFT = (() => { const zd = -Y0 / SCALE, door = .8, r = .105, house = { x: .17, y: .13, h: .24, door: .085 }, pad = { x: .34, y: .16, out: 1.24 }; return { zd, door, pad, y: -(door + pad.out - pad.y), r, seg: 6, cap: .2, cr: r * .8, plinth: r * 1.5, ramp: .3, house }; })();
 function outerLift(body, { metal, light }) {
   const L = LIFT, root = pivot(body, V(0, 0, L.zd)), dz = -.25, D = -L.door, V2 = (x, y) => new THREE.Vector2(x, y);
   // A lit vestibule outside the pressure hull: side walls, ceiling panel
@@ -656,13 +658,38 @@ function outerLift(body, { metal, light }) {
   fr.box(orange, 0, D - .008, .006, .32, .024, .012);
   fr.flush();
   const leafPivots = signs.map(k => { const lp = pivot(root, V()), b = batch(lp, 'Airlock leaf', metal); b.box(pearl, k * .072, D - .02, dz / 2, .144, .012, -dz - .004); b.box(steel, k * .11, D - .027, dz / 2, .012, .004, -dz * .7); b.flush(); return lp; });
-  // The deck, sliding out of the vestibule floor.
-  const deckP = pivot(root, V());
-  const dk = batch(deckP, 'Airlock deck', metal);
-  dk.box(steel, 0, D - L.deck / 2 + .02, .012, .3, L.deck, .024);
-  for (let i = 0; i < 6; i++) dk.box(carbon, 0, D - .04 - i * .055, -.001, .27, .012, .004);
-  for (const k of signs) { dk.rod(pearl, V(k * .145, D - .02, -.075), V(k * .145, D - L.deck + .05, -.075), .006); for (let i = 0; i < 3; i++) dk.rod(pearl, V(k * .145, D - .03 - i * .14, 0), V(k * .145, D - .03 - i * .14, -.075), .005); }
+  // The platform, telescoping out of the hull: a wide walkway scaled along
+  // y from the sill, then the landing around the shaft (built with the lift
+  // head below). Railings leave only the airlock door open.
+  const PX = L.pad.x, PY = L.pad.y, SILL = .0205, LP = -L.y - PY + D - SILL;
+  const deckP = pivot(root, V()), plateP = pivot(deckP, V(0, D - SILL, 0));
+  const dk = batch(plateP, 'Airlock deck', metal);
+  dk.box(steel, 0, -LP / 2, .012, PX * 2, LP, .024);
+  for (let i = 0; i < 14; i++) dk.box(carbon, 0, -(i + .5) * LP / 14, -.001, .27, .012, .004);
+  for (const k of signs) {
+    dk.box(orange, k * .16, -LP / 2, -.0008, .006, LP, .002);
+    dk.box(charcoal, k * .27, -LP / 2, .037, .03, LP, .026);
+    dk.rod(pearl, V(k * (PX - .008), -.01, -.08), V(k * (PX - .008), -LP, -.08), .006);
+    dk.rod(pearl, V(k * (PX - .008), -.01, -.042), V(k * (PX - .008), -LP, -.042), .004);
+    for (let i = 0; i < 8; i++) dk.rod(pearl, V(k * (PX - .008), -.01 - i * (LP - .01) / 8, 0), V(k * (PX - .008), -.01 - i * (LP - .01) / 8, -.08), .005);
+    // Across the ship end, from the door frame to the corner.
+    for (const z of [-.08, -.042]) dk.rod(pearl, V(k * .165, -.01, z), V(k * (PX - .008), -.01, z), z < -.05 ? .006 : .004);
+    dk.rod(pearl, V(k * .165, -.01, 0), V(k * .165, -.01, -.08), .005);
+  }
+  for (let i = 1; i < 5; i++) dk.box(charcoal, 0, -i * LP / 5, .034, .51, .02, .02);
   dk.flush();
+  // Diagonal struts from hardpoints low on the hull to the girders under the
+  // platform: [side, hull y, hull z, end y when deployed].
+  const struts = [];
+  { const hp = batch(root, 'Platform hardpoints', metal);
+    for (const k of signs) for (const [x, y, z, e, w] of [[.24, -.715, 1, L.y, .017], [.24, -.695, .5, D - LP * .5, .013]]) {
+      hp.box(charcoal, k * x, y - .004, z, .07, .05, .13); hp.box(gold, k * x, y - .03, z, .045, .012, .09);
+      const g = pivot(deckP, V(k * x, y - .02, z)), b = batch(g, 'Platform strut', metal);
+      b.drum(pearl, .5, 1, w, w, 14); b.drum(orange, .12, .03, w * 1.25, w * 1.25, 14); b.drum(steel, .9, .06, w * 1.3, w * 1.3, 14);
+      b.flush(); struts.push({ g, k, e });
+    }
+    hp.flush(); }
+  const strutD = V(), strutZ = V(0, 0, 1);
   // The shaft: nested glass sections from the deck to the station on the
   // ground; the capsule rides inside and stands in the open at either end.
   const tube = pivot(deckP, V(0, L.y, 0));
@@ -680,12 +707,18 @@ function outerLift(body, { metal, light }) {
   // into, and on it the lift house: walls, a lit roof and sliding doors
   // toward the ship. The capsule parks inside it at the top.
   const HX = L.house.x, HY = L.house.y, HZ = L.house.h, DW = L.house.door;
-  { const sh = new THREE.Shape([V2(-HX, -HY), V2(HX, -HY), V2(HX, HY), V2(-HX, HY)]);
+  { const sh = new THREE.Shape([V2(-PX, -PY), V2(PX, -PY), V2(PX, PY), V2(-PX, PY)]);
     sh.holes.push(new THREE.Path().absarc(0, 0, L.cr + .004, 0, 2 * PI, true));
     head.put(new THREE.ShapeGeometry(sh, 40).rotateY(PI), steel);                     // top face, toward -z (up)
     head.put(new THREE.ShapeGeometry(sh, 40).translate(0, 0, .024), charcoal);         // underside
     head.put(new THREE.LatheGeometry([V2(L.cr + .004, .024), V2(L.cr + .004, 0)], 40).rotateX(PI / 2), steel);
-    for (const k of signs) { head.box(steel, k * HX, 0, .012, .004, HY * 2, .024); head.box(steel, 0, k * HY, .012, HX * 2, .004, .024); }
+    for (const k of signs) { head.box(steel, k * (PX + .002), 0, .012, .004, PY * 2, .024);
+      head.box(charcoal, k * .27, 0, .037, .03, PY * 2, .026);
+      for (const [z, w] of [[-.08, .006], [-.042, .004]]) head.rod(pearl, V(k * (PX - .008), PY, z), V(k * (PX - .008), -PY + .008, z), w);
+      for (const y of [PY, 0, -PY + .008]) head.rod(pearl, V(k * (PX - .008), y, 0), V(k * (PX - .008), y, -.08), .005); }
+    head.box(steel, 0, -PY - .002, .012, PX * 2 + .008, .004, .024);
+    for (const [z, w] of [[-.08, .006], [-.042, .004]]) head.rod(pearl, V(-PX + .008, -PY + .008, z), V(PX - .008, -PY + .008, z), w);
+    for (const y of [-.13, .13]) head.box(charcoal, 0, y, .036, .51, .02, .022);
     for (let i = 1; i < 4; i++) for (const k of signs) head.box(carbon, k * (L.cr + .04 + (HX - L.cr - .06) * (i - 1) / 3), 0, -.0008, .01, HY * 1.7, .002);
     head.put(new THREE.RingGeometry(L.cr + .006, L.cr + .012, 40).rotateY(PI).translate(0, 0, -.0008), orange); }
   // Walls (+z is down: the roof is at -HZ).
@@ -742,8 +775,15 @@ function outerLift(body, { metal, light }) {
     state = { out, len, car: carK, door, drop, cab };
     cabLeaves.forEach((lp, i) => { lp.position.x = signs[i] * (DW + .002) * cab; });
     const slide = THREE.MathUtils.smoothstep(out, 0, .3), drop2 = THREE.MathUtils.smoothstep(out, .25, 1);
-    deckP.position.y = (1 - slide) * (L.deck + .4);
-    tube.visible = out > .002;
+    deckP.visible = out > .002;
+    // Stowed, the lift head sits inside the hull; it carries the platform out.
+    tube.position.y = THREE.MathUtils.lerp(-.5, L.y, slide);
+    const ext = (D - SILL - PY - tube.position.y) / LP;
+    plateP.visible = ext > .01; plateP.scale.y = Math.max(.01, ext);
+    for (const { g, k, e } of struts) {
+      strutD.set(k * .27, e === L.y ? tube.position.y : D + (e - D) * Math.max(0, ext), .045).sub(g.position);
+      g.scale.z = strutD.length(); g.quaternion.setFromUnitVectors(strutZ, strutD.divideScalar(g.scale.z));
+    }
     const span = Math.max(.01, len - L.cap - .02), reach = Math.max(.001, len * drop2), part = span / L.seg;
     segs.forEach((g, i) => {
       const k = THREE.MathUtils.clamp(Math.min(reach, span) / part - i, 0, 1);
