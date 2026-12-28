@@ -6,21 +6,22 @@ import { placeOf } from './saves.js';
 import { PlayButton } from './play-button.js';
 
 export const SHOTS = [
+  ['ship-mist', 'She stands taller than the forest'],
   ['landing', 'Touchdown on an ice moon'],
-  ['ship-mist', 'She stands taller than the mist'],
-  ['split-charge', 'A splitting charge opens an asteroid'],
+  ['split-cut', 'A splitting charge cuts in'],
+  ['split-charge', 'And the asteroid comes apart'],
+  ['split-flythrough', 'Into the gap, still molten'],
   ['black-hole', 'At the edge of a black hole'],
   ['relief', 'Under the ship on a painted world'],
   ['orbit', 'Above a temperate world'],
   ['rover', 'The hover rover, heading out'],
-  ['split-flythrough', 'Between two halves, still molten'],
   ['launch', 'Lift-off'],
-  ['reactor', 'The antimatter hall'],
+  ['ship-fog', 'Morning mist at the landing site'],
   ['black-hole-2', 'Falling light'],
-  ['descent', 'Coming down behind the trees'],
+  ['reactor', 'The antimatter hall'],
   ['split-seam', 'Parted along the seam'],
   ['painted', 'A walk before sundown'],
-  ['exotic-landed', 'Landed among violet palms'],
+  ['exotic-landed', 'Landed on an exotic world'],
   ['cockpit', 'In the pilot capsule'],
 ];
 const HOLD = 9000, $ = (s, e = document) => e.querySelector(s);
@@ -79,7 +80,7 @@ export class Title {
     this.go(save || calm ? 1 : 0, true);
   }
   step(d) { this.go((this.i + d + this.slides.length) % this.slides.length); }
-  picture(i) { const s = this.slides[i]; if (!s) return null; let p = this.pics.get(i); if (!p) { p = new Image(); p.src = `shots/${s[0]}.webp`; p.alt = ''; this.pics.set(i, p); } return p; }
+  picture(i) { const s = this.slides[i]; if (!s) return null; let p = this.pics.get(i); if (!p) { p = new Image(); p.sizes = '115vw'; p.srcset = `shots/${s[0]}-2k.webp 1920w, shots/${s[0]}.webp 2880w`; p.src = `shots/${s[0]}-2k.webp`; p.alt = ''; this.pics.set(i, p); } return p; }
   go(i, first) {
     if (i === this.i) return;
     this.want = i; const pic = this.picture(i), ready = pic ? pic.decode().catch(() => { }) : Promise.resolve();
