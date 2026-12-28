@@ -672,10 +672,6 @@ addEventListener('keydown', e => {
     case 'KeyG': if (P.state === 'descend') stopLanding('Landing cancelled'); else if (canLand()) startLanding(); else if (P.state === 'landed') takeOff(); break;
     case 'KeyE':
       if(cave) {leaveCave();break;}
-      if(P.state==='walk' && !walk.rover && !walk.diving) {
-        const entry=props.caveEntry(walk.pos);
-        if(entry){openCave(entry);break;}
-      }
       if (inside) useSpot(); else if (P.state === 'walk') board(); else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
     case 'KeyV': if ((P.state === 'walk' && !walk.rover && !inside) || (inside && !inside.buck)) { walk.pov = !walk.pov; toast(walk.pov ? 'First person · V for the chase view' : 'Chase view'); break; }
       shared.uMeas.value = 1 - shared.uMeas.value; toast(shared.uMeas.value ? 'Measured: pure length contraction' : 'Seen: aberration and Doppler shift'); break;
@@ -1494,10 +1490,10 @@ function hud(dt) {
       const range=parkingDistance(walk,b);
       surfaceHUD(e,walk,{
         roverHint:walk.rover?'R dismount':!walk.parked?'R deploy':range<=boardingRange?'R remount':dist(range)+' · Shift+R recall',
-        entrance:!cave && !walk.rover && props.caveEntry(walk.pos),sea:!cave && swimmable(b) && b.terrain.raw(u)<-.2,oxygen:1-walkT/28800,time:span(Math.max(0,28800-walkT)),temperature:Math.round(Tl),
+        sea:!cave && swimmable(b) && b.terrain.raw(u)<-.2,oxygen:1-walkT/28800,time:span(Math.max(0,28800-walkT)),temperature:Math.round(Tl),
         pressure:pr.toFixed(pr<.1?3:2),gravity:(b.g/9.80665).toFixed(2),air:a?air:null,safe:ok,
         weather:a?WEATHER[wx.f>.05?wx.k:'clear']:'No weather',sun:Math.round(el),flux:Math.round(fl),
-        ship:dist(footDist()),guide:cave?[]:props.guide(walk.pos,cam.getWorldDirection(V()),u,P.pos),status,
+        guide:cave?[]:props.guide(walk.pos,cam.getWorldDirection(V()),u,P.pos,nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))),status,
         pitch:walk.rover?Math.asin(THREE.MathUtils.clamp(V(0,0,-1).applyQuaternion(rover.quaternion).dot(u),-1,1))*57.3:0
       }); } else walkT = P.state === 'walk' ? walkT : 0; }
   const b = nb, on = P.state !== 'walk' && b && (alt < Math.max(b.atm ? b.atm.top * 1.6 : 0, Math.min(b.R * .4, 150000))); $('#alt').classList.toggle('on', !!on);
@@ -1716,6 +1712,9 @@ function goStar(type, k = 30, dir = V(.35, .25, 1)) {
 }
 // Insert: situations to jump straight into.
 let adminT = -1e9;
+// On foot at the rim of a cave mouth, facing in.
+function toCave(c) { const m = V(c[0], c[1], c[2]), up = m.clone().normalize(), side = V(-up.y, up.x, 0).normalize(), d = up.clone().addScaledVector(side, (c[3] + 7) / nb.R).normalize(), q = nb.terrain.q, w = d.clone().applyQuaternion(q);
+  walk.rover = false; walk.pos.copy(w).multiplyScalar(nb.R + nb.terrain.height(w) + 1.8).add(nb.pos); walk.velocity.set(0, 0, 0); walk.vy = 0; walk.footing = null; walk.flying = false; walk.fwd.copy(side).negate().applyQuaternion(q); walk.yaw = 0; walk.orbit = null; elev.ride = null; }
 function adminMenu(open = $('#admin').hidden) {
   const e = $('#admin');
   e.hidden = !open;
@@ -1740,6 +1739,8 @@ function adminMenu(open = $('#admin').hidden) {
       inp.oninput = () => { set(inp.value / 100); out.textContent = inp.value + '%'; }; inp.onkeydown = ev => { if (/^Arrow|^Page|^Home|^End/.test(ev.code)) ev.stopPropagation(); }; inp.onchange = () => inp.blur(); inp.setAttribute('aria-label', label); q.title = label; q.append(Object.assign(document.createElement('span'), { innerHTML: icon(ic) }), inp, out); L.append(q); };
     slider('Weather intensity', 'intensity', wxOver?.i ?? 1, v => { if (wxOver) wxOver.i = v; else wxOver = { k: wx.k || 'rain', i: v }; });
     slider('Fog', 'mist', fogOver, v => { fogOver = v; }); }
+  { const c = nb?.caves?.nearest(camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi)), q = document.createElement('p');
+    if (c && !cave && P.state === 'walk') { q.className = 'wx'; const bt = Object.assign(document.createElement('button'), { title: 'To the nearest cave', innerHTML: icon('cave'), onclick: () => { adminMenu(false); toCave(c); } }); bt.setAttribute('aria-label', bt.title); q.append(bt); L.append(q); } }
   if (HOST.on) row('Hostiles here', [['Raiders', () => bots.spawn('raider', { bodies })], ['Hunters', () => bots.spawn('hunter', { bodies })], ['Patrol', () => bots.spawn('patrol', { bodies })], ['Freighter', () => bots.spawn('trader', { bodies })], ['Hover drones', () => bots.spawn('hover')], ['Turret', () => bots.spawn('turret')], ['Clear', () => bots.clear()]]);
   const as = bodies.filter(b => b.type === 'asteroid' || b.fragment);
   if (as.length) row('In the ship by an asteroid', [['~300 m', () => goAsteroid(150)], ['~1 km', () => goAsteroid(500)], ['~5 km', () => goAsteroid(2500)], ['largest', () => goAsteroid(1e9)]]);

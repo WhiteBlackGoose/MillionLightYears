@@ -409,3 +409,9 @@ body.nohud #solar{display:none}
 #fall b{display:block;font-size:22px;line-height:1.1;font-weight:600;color:#fff}#fall small{font-size:11px;opacity:.7}
 #fall p{display:flex;align-items:center;gap:5px;margin:4px 0 0;color:var(--c)}#fall p .ico{width:15px;height:15px}
 @media (max-height:880px){#sol-grid{width:220px}}
+
+/* Ways: ship, cave, geyser as icon, distance and a turning arrow */
+#suit .ways{display:flex;flex-wrap:wrap;gap:6px 16px}
+#suit .way{display:flex;align-items:center;gap:6px}#suit .way .ico{width:20px;height:20px}
+#suit .way span{float:none;display:inline-block;line-height:0}#suit .way span .ico{width:12px;height:12px}
+#suit .way.cave{color:#ffd08a}#suit .way.vent{color:#ff9d7a}

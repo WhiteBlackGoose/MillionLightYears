@@ -1,3 +1,4 @@
+import { icon } from './holo.js';
 const pct=x=>Math.round(100*Math.max(0,Math.min(1,x)));
 const arc='M 22 107 A 57 57 0 1 1 118 107';
 function gauge(value,label,level) {
@@ -9,13 +10,15 @@ function gauge(value,label,level) {
     </svg><strong>${value}</strong>${label}</div>`;
 }
 
+// One direction: what it is, how far, and an arrow turning with the view.
+const far=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+const way=({kind,name,m,turn})=>`<div class="way ${kind}" title="${name}">${icon(kind)}<b>${far(m)}</b><span style="transform:rotate(${Math.round(turn*180/Math.PI)}deg)">${icon('arrow')}</span></div>`;
+
 function panel(w,env,r) {
-  const {oxygen,time,temperature,gravity,pressure,air,safe,weather,sun,flux,ship,guide,status}=env;
+  const {oxygen,time,temperature,gravity,pressure,air,safe,weather,sun,flux,guide,status}=env;
   const speed=w.velocity.length(), fuel=w.pack?.charge??1;
   const level=r ? w.vent ? 1-w.vent/2.4 : w.pressure : fuel;
   const label=r ? w.vent ? 'Tap to hop' : w.pressure ? 'Release to jump' : 'Hold Space' : 'Jetpack'+status;
-  const heading=guide.find(([name])=>name==='Ship bearing')?.[1]||'';
-  const sites=guide.filter(([name])=>name!=='Ship bearing');
   const content=`<header><i></i>${r?'Magnetic drive':'Life support'}<span>${r?w.home?'Homing':'Manual':w.diving?'Dive':w.swimming?'Swim':w.flying?'Flight':'EVA'}</span></header>
     <section>
       ${r?gauge(speed.toFixed(1),'m/s',speed/40):gauge(pct(oxygen)+'%','O₂',oxygen)}
@@ -31,9 +34,8 @@ function panel(w,env,r) {
     </section>
     <div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${r?'Jump jets':'Fuel'} · ${label}
     <div><i style="width:${pct(level)}%"></i></div></div>
-    ${r ? `<footer>Q/Wheel · ${w.burstMode?'Burst ×5':'Single'} · Right-click to fire<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount<br>L · Headlights ${w.headlights===false?'off':'on'}</footer>` : `<footer><b>⌂ &nbsp; Ship &nbsp; ${ship}</b> &nbsp; ${heading}
-    ${sites.map(site=>`<div>◇ &nbsp; ${site[0]} &nbsp; ${site[1]}</div>`).join('')}</footer>
-    ${w.caveEntry?'<div>E · Return to the entrance</div>':env.entrance?'<div>E · Descend into cavern</div>':w.diving?`<div>Depth ${Math.round(w.depth||0)} m · Space ↑ · X ↓</div>`:env.sea&&!w.rover?'<div>X · Dive &nbsp; Shift · Swim faster</div>':''}
+    ${r ? `<footer>Q/Wheel · ${w.burstMode?'Burst ×5':'Single'} · Right-click to fire<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount<br>L · Headlights ${w.headlights===false?'off':'on'}</footer>` : `<footer class="ways">${guide.map(way).join('')}</footer>
+    ${w.caveEntry?'<div>E · Return to the entrance</div>':w.diving?`<div>Depth ${Math.round(w.depth||0)} m · Space ↑ · X ↓</div>`:env.sea&&!w.rover?'<div>X · Dive &nbsp; Shift · Swim faster</div>':''}
     <div class="climate"><b class="${safe?'':'danger'}">${safe?'Breathable':!air?'Vacuum':'Helmet sealed'}</b> · ${weather}
     <div>${temperature} °C &nbsp; / &nbsp; ${pressure} atm &nbsp; / &nbsp; ${gravity} g</div>
     ☼ ${sun}° · ${flux} W/m² · ${pressure<.2?'High radiation':'Shielded'}<div>${air||'No atmosphere'} · ${env.roverHint}</div></div>`}`;

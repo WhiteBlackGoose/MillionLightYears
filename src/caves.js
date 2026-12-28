@@ -73,4 +73,11 @@ export class Caves {
     edits.setCaves(list);
     return true;
   }
+  // The closest way in (or out), from a point in the body frame: its sinkhole,
+  // as [x, y, z, radius], or null.
+  nearest(p) {
+    let best = null, d = Infinity;
+    for (const s of this.cache.values()) if (s.length) { const q = (s[0][0] - p.x) ** 2 + (s[0][1] - p.y) ** 2 + (s[0][2] - p.z) ** 2; if (q < d) { d = q; best = s[0]; } }
+    return best;
+  }
 }

@@ -390,10 +390,9 @@ export class Props {
         g:1,cell:k?42:81,rad:6,p:k?.29:.21,s:k?[1.6,8]:[7,24],pow:1.55,
         tilt:.24,seedK:192+k,max:64,surface:true,hit:[.42,1.3]
       });
-      add(formation(s+128,'tube',basalt,ore),stone,{
-        name:body.lava?'Lava tube':'Stone tunnel',tunnel:true,g:1,cell:136,rad:5,p:.48,
-        s:[9,17],pow:1,tilt:.001,seedK:194,max:48,surface:true
-      });
+      // Once a tunnel standing on the surface; caves are dug into the ground
+      // now (caves.js). Its empty place keeps the saved set indices valid.
+      add(new THREE.BufferGeometry(),stone,{g:1,cell:136,rad:0,p:0,s:[1,1],pow:1,seedK:194,max:1});
       if(body.lava) add(arch(s+19),{color:basalt,rock:1,rough:.82,c2:RC,fq:.12},
         {g:1,cell:110,rad:5,p:.27,s:[8,34],pow:1.4,tilt:.29,sink:.13,seedK:196,surface:true,legs:true,max:42});
       if(body.P.vents) {
@@ -592,15 +591,6 @@ export class Props {
           }
           if (!supported) continue;
         }
-        if(s.tunnel) {
-          let pass=true;
-          for(let j=-4;j<=4;j++) {
-            const p=V(0,0,j*.52).applyMatrix4(M).normalize();
-            const floor=T.hf(p.x,p.y,p.z,2);
-            if(Math.abs(floor-h)>.37*sc || (body.P.sea && floor<0)) {pass=false;break;}
-          }
-          if(!pass) continue;
-        }
         M.setPosition(pos.sub(this.base));
         if(s.vent) {
           const attr=this.plumes.geometry.attributes;
@@ -679,31 +669,24 @@ export class Props {
       }
     }
   }
-  caveEntry(position) {
-    const sites=this.sets.find(s=>s.tunnel)?.sites;
-    if(!this.base || !sites?.length) return null;
-    const p=position.clone().sub(this.body.pos).applyQuaternion(this.body.terrain.qi).sub(this.base);
-    return sites.find(q=>q.distanceTo(p)<6)?.clone().add(this.base).toArray();
-  }
-  guide(position, forward, up, ship) {
+  // What lies around: { kind, m, turn }, kind an icon name.
+  guide(position, forward, up, ship, cave) {
     if (!this.base || !this.body?.terrain) return [];
     const T = this.body.terrain;
     const local = position.clone().sub(this.body.pos).applyQuaternion(T.qi).sub(this.base);
     const right = V().crossVectors(forward,up).normalize();
     const ahead = V().crossVectors(up,right);
-    const bearing = delta => {
-      const angle = Math.round(Math.atan2(delta.dot(right), delta.dot(ahead))*180/Math.PI);
-      return Math.abs(angle)<6 ? 'ahead' : Math.abs(angle)>174 ? 'behind' :
-        Math.abs(angle)+'° '+(angle<0 ? 'left' : 'right');
-    };
+    const bearing = delta => Math.atan2(delta.dot(right), delta.dot(ahead)); // clockwise from ahead
     const rows = [];
     for (const set of this.sets) if (set.sites?.length) {
       let nearest = set.sites[0];
       for (const p of set.sites) if (p.distanceToSquared(local)<nearest.distanceToSquared(local)) nearest=p;
       const delta = nearest.clone().sub(local).applyQuaternion(T.q);
-      rows.push([set.name, Math.round(delta.length())+' m · '+bearing(delta), 'good']);
+      rows.push({ kind:'vent', name:set.name, m:delta.length(), turn:bearing(delta) });
     }
-    rows.push(['Ship bearing',bearing(ship.clone().sub(position)), '']);
+    if (cave) { const delta=V(cave[0],cave[1],cave[2]).sub(this.base).sub(local).applyQuaternion(T.q); rows.push({ kind:'cave', name:'Cave entrance', m:delta.length(), turn:bearing(delta) }); }
+    const home=ship.clone().sub(position);
+    rows.push({ kind:'ship', name:'Ship', m:home.length(), turn:bearing(home) });
     return rows;
   }
   // push a sphere (body-relative position, radius) out of every solid thing; returns the strongest contact normal
