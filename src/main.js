@@ -673,7 +673,13 @@ addEventListener('keydown', e => {
     case 'KeyE':
       if(cave) {leaveCave();break;}
       if (inside) useSpot(); else if (P.state === 'walk') board(); else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
-    case 'KeyV': if ((P.state === 'walk' && !walk.rover && !inside) || (inside && !inside.buck)) { walk.pov = !walk.pov; toast(walk.pov ? 'First person · V for the chase view' : 'Chase view'); break; }
+    // V: the other view, whatever you are in.
+    case 'KeyV':
+      if (P.state === 'walk' || (inside && !inside.buck)) { walk.pov = !walk.pov; toast(walk.pov ? 'First person' : 'Chase view'); }
+      else if (inside) { leaveInside(); toast('Outside view'); }
+      else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside();
+      break;
+    case 'Period': if (P.state === 'walk') break;
       shared.uMeas.value = 1 - shared.uMeas.value; toast(shared.uMeas.value ? 'Measured: pure length contraction' : 'Seen: aberration and Doppler shift'); break;
     case 'KeyZ': body.classList.toggle('nohud'); break;
     case 'KeyO': if (!inside || inside.buck) { solarOpen(); break; } break;
@@ -1319,6 +1325,7 @@ function camera(dt, move) {
     const firing=astronaut.wake.ports.reduce((peak,p)=>Math.max(peak,p.level),0);
     const drive=walk.rover ? Math.max(walk.airDrive,Math.min(1,walk.velocity.length()/40)) : 0;
     audio.propulsion(walk.rover ? .012+.043*drive+walk.burst*3 : firing,walk.rover ? .11+.23*drive+walk.pressure*.26 : 0);
+    walk.riderEye = walk.rover && walk.pov ? astronaut.eye(V()).applyQuaternion(suit.quaternion).add(walk.pos).addScaledVector(up,-1.75) : null;
     const {position,look}=chaseView(walk,world,up,f,contacts,dt);
     camPos.copy(position);
     cave?.update(camPos,walk.pos);
@@ -1330,8 +1337,8 @@ function camera(dt, move) {
     if(cave || walk.diving) weather.mesh.visible=false;
     cam.quaternion.setFromRotationMatrix(m4.lookAt(V(),look,up));
     suit.position.copy(walk.pos).sub(camPos).addScaledVector(up,-1.75);
-    suit.visible = !dead && (walk.boom>.65 || (walk.pov && !walk.rover));
-    astronaut.view.pov += ((walk.pov && !walk.rover ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10);
+    suit.visible = !dead && (walk.boom>.65 || walk.pov);
+    astronaut.view.pov += ((walk.pov ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10);
     rover.visible=walk.rover && suit.visible;
     if(rover.visible) {
       rover.position.copy(suit.position);
@@ -1374,7 +1381,7 @@ function camera(dt, move) {
   trails.mesh.visible = P.state === 'fly' && !gaze && P.w < 900 && P.w > 3 && P.pos.length() < 1e14; if (trails.mesh.visible) trails.update(ship, camPos, move, dt); else trails.reset();
   const dc = dust.u.uCam.value; dc.set(((dc.x + camMove.x) % 260 + 260) % 260, ((dc.y + camMove.y) % 260 + 260) % 260, ((dc.z + camMove.z) % 260 + 260) % 260); dust.u.uVel.value.copy(D).multiplyScalar(Math.min(P.w, 3000)); dust.mesh.visible = P.state === 'fly' && !gaze && P.w > 1;
   // First person: a near plane close enough for the gloves.
-  { const n = walk.pov && ((P.state === 'walk' && !walk.rover) || (inside && !inside.buck)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
+  { const n = walk.pov && (P.state === 'walk' || (inside && !inside.buck)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
   const fov = 64; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
   // light on the ship

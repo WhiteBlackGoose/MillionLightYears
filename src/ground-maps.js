@@ -13,11 +13,27 @@ export function groundMaps(){
       groundTex[k]={value:t};
     }
     groundTex.uGTex={value:1};
+    // Heights of all three materials in one small texture (r rock, g gravel,
+    // b dust): tracing the relief then costs one fetch per step and axis.
+    const n=512,h=groundTex.uGH={value:new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1)};
+    h.value.needsUpdate=true;
+    Promise.all(['rock','gravel','dust'].map(f=>new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${f}.webp`))).then(images=>{
+      const c=document.createElement('canvas');c.width=c.height=n;
+      const g=c.getContext('2d',{willReadFrequently:true}),out=new Uint8Array(n*n*4).fill(255);
+      images.forEach((image,k)=>{
+        g.clearRect(0,0,n,n);g.drawImage(image,0,0,n,n);
+        const d=g.getImageData(0,0,n,n).data;
+        for(let y=0;y<n;y++)for(let x=0;x<n;x++)out[((n-1-y)*n+x)*4+k]=d[(y*n+x)*4+3]; // bottom row first, as uploaded images are
+      });
+      const t=new THREE.DataTexture(out,n,n);
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+      h.value.dispose();h.value=t;
+    }).catch(()=>{});
   }
   return groundTex;
 }
 export const GROUND=/* glsl */`
-uniform sampler2D uGRock,uGGravel,uGDust;uniform float uGTex;
+uniform sampler2D uGRock,uGGravel,uGDust,uGH;uniform float uGTex;
 vec3 hash33c(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 #define hash33 hash33c
 vec4 triT(sampler2D t,vec3 p,vec3 w,vec3 dx,vec3 dy,inout vec3 g,float k){vec4 s=vec4(0);

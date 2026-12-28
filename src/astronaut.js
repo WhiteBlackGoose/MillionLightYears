@@ -593,5 +593,10 @@ export function makeAstronaut() {
   }
   const view={pov:0};
   animate(0,0,false,false);
-  return {group,animate,wake,equip,view};
+  // The rider's eye, in the suit's own space.
+  function eye(out){
+    group.updateMatrixWorld(true);
+    return group.worldToLocal(head.localToWorld(out.set(0,.13,-.17)));
+  }
+  return {group,animate,wake,equip,view,eye};
 }

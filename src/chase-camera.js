@@ -42,6 +42,13 @@ export function chaseView(walk,body,up,forward,contacts,dt) {
     const lean=Math.max(0,-Math.sin(walk.pitch));
     return {position:walk.pos.clone().addScaledVector(up,-.1-.1*lean).addScaledVector(forward,.13+.22*lean),look,pov:true};
   }
+  // First person in the rover: from the rider's visor, following the slope.
+  if(walk.pov && walk.riderEye) {
+    const orbit=cameraOrbit(walk,dt), f=orbit?forward.clone().applyAxisAngle(up,orbit.yaw):forward;
+    const tilt=MathUtils.clamp(pitch+.19+(orbit?.pitch??0),-1.47,1.47);
+    walk.boom=0;
+    return {position:walk.riderEye.clone(),look:f.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(up,Math.sin(tilt)),pov:true};
+  }
   // Orbit only the view. Steering and suspension keep the original heading.
   const orbit=cameraOrbit(walk,dt);
   if(orbit) {

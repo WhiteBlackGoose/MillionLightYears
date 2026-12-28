@@ -45,7 +45,7 @@ export class Terrain {
     this.maxL = Math.max(1, Math.ceil(Math.log2(b.R * 1.5708 / (N - 1) / 1.1)));
     const a = b.atm, p = b.pal;
     this.u = { ...holeU, ...heat.u, uHot:{value:0}, uDive:{value:0}, uPxR:{value:1e3}, uImpactR:{value:17}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFlash: { value: 0 },
-      uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4(0,0,0,0)},uSwimmer:{value:new THREE.Vector4(0,0,0,0)},uSwimDir:{value:V()},uField:{value:new THREE.Vector4(0,0,0,0)}, uLamp: { value: V() }, uLampI: { value: 0 },
+      uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4(0,0,0,0)},uSwimmer:{value:new THREE.Vector4(0,0,0,0)},uSwimDir:{value:V()},uField:{value:new THREE.Vector4(0,0,0,0)}, uLamp: { value: V() }, uRest: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uRests: { value: 0 }, uLampI: { value: 0 },
       ...detailU, ...groundMaps(), ...shU, ...lamps, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uFor: { value: (() => { const c = b.plantC || b.B[1]; return new THREE.Vector4(c.x, c.y, c.z, b.plants && !b.frozen ? b.type === 'terran' ? 2 : 1 : 0); })() }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
     this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive,uPxR;uniform vec3 uCamP;attribute vec4 aux,morph;attribute vec3 tile;attribute float heat;varying float vHeat;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
       void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;
@@ -60,7 +60,18 @@ gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*LDK*2.-1.)*gl_Position.w;
 #endif
 }`,
       fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + HEADLIGHTS + GROUND + HOLEGLSL + HEATGLSL + /* glsl */`
-      uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;uniform vec4 uFor;
+      // Relief: metres above the mesh at tile position p. The 2 m and 8 m maps
+      // of the materials (weights m, triplanar w), and the mud cracks.
+      const vec3 REL8=vec3(.26,.105,.08),REL2=vec3(.085,.042,.022);
+      float relief(vec3 p,vec3 w,vec3 m,float ck,float lod){
+        vec3 a=vec3(0),b=vec3(0);vec3 q=p*.5,o=p.zyx*vec3(-.125,.125,.125);
+        if(w.x>.02){a+=textureLod(uGH,q.yz,lod).rgb*w.x;b+=textureLod(uGH,o.xy,lod-2.).rgb*w.x;}
+        if(w.y>.02){a+=textureLod(uGH,q.zx,lod).rgb*w.y;b+=textureLod(uGH,o.zx,lod-2.).rgb*w.y;}
+        if(w.z>.02){a+=textureLod(uGH,q.xy,lod).rgb*w.z;b+=textureLod(uGH,o.yz,lod-2.).rgb*w.z;}
+        float h=dot(a-.5,m*REL2)+dot(b-.5,m*REL8);
+        if(ck>.03)h-=ck*.09*(1.-smoothstep(.0,.1,textureLod(uDA,p*.125,max(0.,lod-4.)).b));
+        return h;}
+      uniform vec4 uRest[16];uniform int uRests;uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;uniform vec4 uFor;
       void main(){
 #ifdef HOLES
 if(inHole(vP))discard;
@@ -69,9 +80,45 @@ float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),V
        if(uDive>0. && vA.x<0.) N=normalize(cross(dFdx(vP),dFdy(vP)));
        float f1=smoothstep(90000.,12000.,D),f2=smoothstep(16000.,2500.,D),f3=smoothstep(1800.,300.,D),f4=smoothstep(260.,45.,D),f5=smoothstep(45.,8.,D);
        vec3 ub=uRotI*up;vec4 m0=texture(uDA,ub*5.),m1=texture(uDA,ub*23.+m0.rgb*.15),a1=texture(uDA,vT/512.),a2=texture(uDA,vT/128.+a1.r*.05),a3=vec4(.5,.35,.3,.5),a4=a3,a5=a3,b2=texture(uDB,vT/128.),b3=vec4(.5,.5,.5,.45),b4=b3,b5=b3;vec3 gx=dFdx(vT),gy=dFdy(vT);
-       if(f3>0.){a3=textureGrad(uDA,vT/32.,gx/32.,gy/32.);b3=textureGrad(uDB,vT/32.,gx/32.,gy/32.);}
+       // Ground relief. The view ray is traced down through the height maps, so
+       // stones hide what lies behind them and slide against each other as you
+       // move, then a second ray towards the sun gives their cast shadows. All
+       // close detail below is read at X, where the view ray lands.
+       vec3 X=vT;float relS=1.,relA=0.;
 #ifndef FAR
-if(f4>0.){a4=textureGrad(uDA,vT/8.,gx/8.,gy/8.);b4=textureGrad(uDB,vT/8.,gx/8.,gy/8.);}if(f5>0.){a5=textureGrad(uDA,vT/2.,gx/2.,gy/2.);b5=textureGrad(uDB,vT/2.,gx/2.,gy/2.);}
+       // Which way the material maps are laid on: one direction per patch, with
+       // ragged borders. An even blend would melt the stones into each other.
+       vec3 triw=vec3(a2.r-.5,b2.a-.45,0.);triw.z=-triw.x-triw.y;
+       triw=pow(max(abs(uRotI*N)+triw*.55,.01),vec3(16.));triw/=triw.x+triw.y+triw.z;triw=max(triw-.06,0.);triw/=triw.x+triw.y+triw.z;
+       float rf=smoothstep(70.,28.,D)*uGTex*(uDive>0.?0.:1.)*(uSea>.5?smoothstep(.1,.8,vA.x):1.);
+       if(rf>0.){
+         vec3 Nt=uRotI*N,Vt=uRotI*Vw,w=triw;
+         float sl=1.-dot(N,up),hh=vA.x/uHs,k=smoothstep(.0,.16,sl-.12+(b2.a-.45)*.11+max(hh,0.)*.05);
+         float s=smoothstep(.16,.03,sl)*smoothstep(.35,.05,hh+(a1.r-.5)*.15)*uM1.w*.8*(1.-k);
+         float sn=smoothstep(uSnowL-.05,uSnowL+.08,vA.w+hh*.42)*smoothstep(.55,.25,sl);
+         vec3 m=vec3(k,1.-k-s,s)*rf*(1.-.6*sn)*(1.-clamp(-vA.z,0.,1.)*.6);
+         float c=uM1.z*smoothstep(.12,.02,sl)*smoothstep(.75,.45,vA.y+(m0.r-.5)*.5)*rf*smoothstep(35.,15.,D);
+         float lod=max(2.,log2(sqrt(length(gx)*length(gy))*256.+1e-6)+.5);
+         float top=dot(m,REL8+REL2)*.5,bot=-top-c*.09,ndv=max(dot(Vt,Nt),0.);
+         vec3 tv=(Vt-Nt*ndv)/max(ndv,.13);
+         int n=int((uEconomy?7.:mix(18.,8.,smoothstep(4.,45.,D)))*mix(1.,.65,smoothstep(.3,.9,ndv)));
+         float dh=(top-bot)/float(n),h=top,ph=top,pr=top,r=top;
+         for(int i=0;i<n;i++){ph=h;pr=r;h-=dh;r=relief(vT+tv*h,w,m,c,lod);if(r>=h)break;}
+         // Regula falsi between the last two samples.
+         for(int i=0;i<2;i++){float t=clamp((ph-pr)/max((ph-pr)+(r-h),1e-5),0.,1.),mh2=mix(ph,h,t),mr=relief(vT+tv*mh2,w,m,c,lod);if(mr>=mh2){h=mh2;r=mr;}else{ph=mh2;pr=mr;}}
+         X=vT+tv*h;relA=clamp((h-bot)/max(top-bot,.001),0.,1.);
+         relA=mix(.5,relA,rf);
+         vec3 Lt=uRotI*uSunDir;float ndl=dot(Lt,Nt);
+         if(!uEconomy&&ndl>.01&&D<50.){
+           vec3 tl=(Lt-Nt*ndl)/max(ndl,.12);float up2=top-h,o=0.;
+           for(int i=1;i<=7;i++){float t=float(i)/7.;t*=t;float y=h+up2*t;o=max(o,(relief(X+tl*(y-h),w,m,c,lod+.5)-y)/(.012+.07*t));}
+           relS=1.-clamp(o,0.,1.)*smoothstep(50.,30.,D)*.85;
+         }
+       }
+#endif
+       if(f3>0.){a3=textureGrad(uDA,X/32.,gx/32.,gy/32.);b3=textureGrad(uDB,X/32.,gx/32.,gy/32.);}
+#ifndef FAR
+if(f4>0.){a4=textureGrad(uDA,X/8.,gx/8.,gy/8.);b4=textureGrad(uDB,X/8.,gx/8.,gy/8.);}if(f5>0.){a5=textureGrad(uDA,X/2.,gx/2.,gy/2.);b5=textureGrad(uDB,X/2.,gx/2.,gy/2.);}
 #endif
 
        float det=(m1.r-.5)*.4+(a1.r-.5)*.5*f1+(a2.r-.5)*.4*f2+(a3.r-.5)*.3*f3+(a4.r-.5)*.25*f4;
@@ -90,7 +137,7 @@ if(f4>0.){a4=textureGrad(uDA,vT/8.,gx/8.,gy/8.);b4=textureGrad(uDB,vT/8.,gx/8.,g
        float sand=smoothstep(.16,.03,slope+(mh-.5)*.1)*smoothstep(.35,.05,h+det*.3)*uM1.w;vec3 sc=mix(uBm[0],uC2,.45)*1.12;g=mix(g,sc*(.9+.2*a4.a),sand*.8);
        float rp=0.;
 #ifndef FAR
-if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9.+a3.r*4.);float w2=sin((vT.x*704.-vT.z*384.+vT.y*256.)*6.28318/512.+a3.r*14.);rp=w*.5*f3+w2*.5*f4;gr+=vec3(.6,.2,.4)*(w*.18*f3+cos(w2*1.5)*.10*f4)*sand;g*=1.+rp*.07*sand;}
+if(sand>.02&&f4>0.){float w=sin((X.x*96.+X.z*64.+X.y*32.)*6.28318/512.+a2.r*9.+a3.r*4.);float w2=sin((X.x*704.-X.z*384.+X.y*256.)*6.28318/512.+a3.r*14.);rp=w*.5*f3+w2*.5*f4;gr+=vec3(.6,.2,.4)*(w*.18*f3+cos(w2*1.5)*.10*f4)*sand;g*=1.+rp*.07*sand;}
 #endif
 
        // dried, cracked ground
@@ -98,13 +145,13 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
        // Near: analytic, anti-aliased crack network with tilted, domed plates.
 
 #ifndef FAR
-       if(nc>0.&&ckA>.01){vec3 cid,rel;float e=crackEdge(vT*(9./8.),cid,rel);
-         vec3 hc=hash33(cid+17.);float wc=.012+.016*hc.x,aw=fwidth(e)*.8+1e-4;
+       if(nc>0.&&ckA>.01){vec3 cid,rel;float e=crackEdge(X*(9./8.),cid,rel);
+         vec3 hc=hash33(cid+17.);float wc=.012+.016*hc.x,aw=min(fwidth(e),(length(gx)+length(gy))*1.2)*.8+1e-4;
          ckN=1.-smoothstep(wc-aw,wc+aw,e);ckRim=smoothstep(wc+.05,wc,e)*(1.-ckN);
          float hp=smoothstep(wc,wc+.035,e)*.65+min(e,.35)*.55+dot(hc-.5,rel)*.38;
          vec3 dpx=dFdx(vP),dpy=dFdy(vP),r1=cross(dpy,N),r2=cross(N,dpx);float det=dot(dpx,r1);
          float hm=hp*.085*(8./9.);
-         if(abs(det)>1e-12)ckG=(dFdx(hm)*r1+dFdy(hm)*r2)/det*nc*ckA;}
+         if(abs(det)>1e-12)ckG=(dFdx(hm)*r1+dFdy(hm)*r2)/det*nc*ckA;ckG*=min(1.,1.6/max(length(ckG),1e-4));}
 #endif
 
        float ckT=smoothstep(.10,.0,a4.b)*.55;
@@ -114,7 +161,7 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
        // sunken cracks, from finite differences of the crack distance field.
        if(ckA>.01 && f3>0.){vec3 cg=vec3(0);
          #define HP(x) (smoothstep(0.,.1,x)+x*.6)
-         const float e=.05;vec3 q4=vT/8.,q3=vT/32.;
+         const float e=.05;vec3 q4=X/8.,q3=X/32.;
 
 #ifndef FAR
          if(f4*(1.-nc)>0.){float c0=HP(a4.b);
@@ -143,21 +190,24 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
 
 #ifndef FAR
        if(tf2>0. && uGTex>.5){
-         vec3 w=pow(abs(uRotI*N),vec3(4.));w/=w.x+w.y+w.z;w=max(w-.06,0.);w/=w.x+w.y+w.z;
+         vec3 w=triw;
          float keep=(1.-snow*.8)*(1.-clamp(-vA.z,0.,1.)*.6);
          float wr=clamp(rk+sr*.6,0.,1.),wd=sand*(1.-wr);vec3 m=vec3(wr,max(0.,1.-wr-wd),wd)*keep;
          vec3 gB=vec3(0),gF=vec3(0);vec4 nr=vec4(.5,.5,1.,.5),fr=nr;
-         if(tf1>0.)nr=ground3(vT*.5,w,gx*.5,gy*.5,m,gB)+vec4(.5,.5,1.,.5)*(1.-keep);
+         if(tf1>0.)nr=ground3(X*.5,w,gx*.5,gy*.5,m,gB)+vec4(.5,.5,1.,.5)*(1.-keep);
          // Third, finer octave (50 cm) for the last few metres, rotated
          // against the 2 m one so the two never line up.
          float tf0=uEconomy?0.:smoothstep(22.,3.,D);vec3 g0=vec3(0);vec4 n0=vec4(.5,.5,1.,.5);
-         if(tf0>0.){n0=ground3(vT.yzx*2.,w.yzx,gx.yzx*2.,gy.yzx*2.,m,g0)+vec4(.5,.5,1.,.5)*(1.-keep);gB+=vec3(g0.z,g0.x,g0.y)*tf0*.7;}
-         fr=ground3(vT.zyx*vec3(-.125,.125,.125),w.zyx,gx.zyx*.125,gy.zyx*.125,m,gF)+vec4(.5,.5,1.,.5)*(1.-keep);
+         if(tf0>0.){n0=ground3(X.yzx*2.,w.yzx,gx.yzx*2.,gy.yzx*2.,m,g0)+vec4(.5,.5,1.,.5)*(1.-keep);gB+=vec3(g0.z,g0.x,g0.y)*tf0*.7;}
+         fr=ground3(X.zyx*vec3(-.125,.125,.125),w.zyx,gx.zyx*.125,gy.zyx*.125,m,gF)+vec4(.5,.5,1.,.5)*(1.-keep);
          gF=vec3(gF.z,gF.y,-gF.x)*.5;
-         vec3 gT=transpose(uRotI)*(gB*tf1*3.2+gF*tf2*(1.6-.6*tf1));
+         vec3 gT=transpose(uRotI)*(gB*tf1*2.5+gF*tf2*(1.5-.4*tf1));
          gr+=gT*(1.+rk);
          float th=mix(.5,nr.a,tf1)*.5+mix(.5,fr.a,tf2)*.3+mix(.5,n0.a,tf0)*.2;
          tao=mix(1.,nr.b,tf1)*mix(1.,mix(1.,fr.b,.8),tf2)*mix(1.,n0.b,tf0*.8);
+         // Loose stones are stone, not soil: greyer, whatever the ground's colour.
+         float pebble=m.y*max(smoothstep(.66,.86,nr.a)*tf1,smoothstep(.70,.88,fr.a)*tf2);
+         {float l=dot(uC3,vec3(.3,.55,.15));alb=mix(alb,mix(vec3(l),uC3,.3)*clamp(.17/max(l,.01),.5,2.5),pebble*.75);}
          alb*=mix(1.,(.58+.84*th)*mix(1.,tao,.55),tf2);
        }
 #endif
@@ -242,7 +292,11 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
          emi+=uSunCol*sT*water*pow(max(dot(Wn,H),0.),220.)*.72;gloss*=1.-water;}}
        float cs=1.;if(uCov>.01)cs=1.-.7*cloudD(normalize(up+uSunDir*.0012),0.)*smoothstep(0.,.1,dot(up,uSunDir));
        cs*=mix(1.,sunShadow(vP,N),smoothstep(6000.,4200.,D));
+       cs*=mix(relS,1.,water);tao*=mix(1.,.55+.75*smoothstep(0.,.75,relA),relA>0.?1.:0.);
        tao=mix(tao,1.,water);
+       // Rocks resting on the ground keep the sky off it where they touch.
+       if(D<60.)for(int i=0;i<16;i++){if(i>=uRests)break;vec3 q=vP-uRest[i].xyz;float d2=dot(q,q)/(uRest[i].w*uRest[i].w);
+         if(d2<5.){float o=smoothstep(2.2,.75,sqrt(d2))*smoothstep(60.,40.,D);tao*=1.-.62*o*o;}}
        // Crevices: cracked mud and rock fractures stay dim in ambient light,
        // and fine bumps shadow themselves where they turn from the sun.
        float cav=(1.-.5*ck)*(1.-.35*smoothstep(.12,0.,a3.b)*f3*rk)*(1.-.25*sr);
