@@ -313,7 +313,7 @@ body.nohud #contacts{display:none}
 #suitbar{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#ffd2c0;text-shadow:0 0 6px #000;display:flex;gap:8px;align-items:center}
 #suitbar u{width:120px;height:3px;background:#fff3;display:block}#suitbar u s{display:block;height:100%;background:#ff7a5a}
 /* Landing page: pictures from the game fill the screen, the menu lies on them. */
-#title{overflow:hidden;background:#020105;user-select:none;transition:opacity 1.1s ease-in .15s}
+#title{overflow:clip;background:#020105;user-select:none;transition:opacity 1.1s ease-in .15s}
 #title h1,#title .reel,#title .shade,#title #play-wrap{transition:opacity .5s,transform .7s cubic-bezier(.2,.7,.2,1)}
 #title .stage{position:absolute;inset:-22px;will-change:transform;transition:scale 1.3s cubic-bezier(.6,0,.9,.4),filter 1.2s}
 #title .slide{position:absolute;inset:0;overflow:hidden;animation:iris 1.7s cubic-bezier(.65,0,.2,1) both}
@@ -327,7 +327,7 @@ body.nohud #contacts{display:none}
 @keyframes tfade{from{opacity:0}to{opacity:1}}
 #title .embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #title:has(.slide.galaxy:last-child){background:transparent}
-#title .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(90vw 80vh at 8% 78%,#020105d9 0,#020105a6 40%,transparent 78%),linear-gradient(0deg,#020105cc 0,transparent 26%)}
+#title .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(58vw 74vh at 6% 74%,#020105d9 0,#020105a6 45%,transparent 100%),linear-gradient(0deg,#020105b3 0,transparent 17%)}
 #title .tt{position:absolute;left:6vw;bottom:15vh}
 #title h1{font-size:clamp(44px,8.4vw,138px);letter-spacing:0;line-height:1.08;filter:drop-shadow(0 2px 24px #000a) drop-shadow(0 0 40px #ffb36a40)}
 #title{--disp:'Tenor Sans',sans-serif}
