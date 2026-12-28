@@ -608,6 +608,8 @@ const lockPtr = () => { try { $('#c').requestPointerLock()?.catch?.(() => { }); 
 const helpHidden = () => $('#help').hidden, showHelp = v => { if(v)cancelFreeLook(); keys.roverTap=keys.roverFire=false; $('#help').hidden = !v; if (v) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); body.classList.remove('flying'); } else if (mode === 'flight') body.classList.add('flying'); };
 $('#closehelp').onclick = () => showHelp(false);
 addEventListener('keydown', e => {
+  // F2 anywhere: a screenshot of the next frame.
+  if (e.code === 'F2') { e.preventDefault(); if (!e.repeat) shotWanted = true; return; }
   if(wardrobe.active){wardrobe.key(e);return;}
   if (tut.key(e)) return;
   const br = e.key === '[' || e.code === 'BracketLeft' ? -1 : e.key === ']' || e.code === 'BracketRight' ? 1 : 0; if (br && mode === 'flight' && !paused && !dead && helpHidden()) { e.preventDefault(); shiftGear(br); return; }
@@ -664,7 +666,7 @@ addEventListener('keydown', e => {
         if(entry){openCave(entry);break;}
       }
       if (inside) useSpot(); else if (P.state === 'walk') board(); else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
-    case 'KeyV': if (P.state === 'walk' && !walk.rover && !inside) { walk.pov = !walk.pov; toast(walk.pov ? 'First person · V for the chase view' : 'Chase view'); break; }
+    case 'KeyV': if ((P.state === 'walk' && !walk.rover && !inside) || (inside && !inside.buck)) { walk.pov = !walk.pov; toast(walk.pov ? 'First person · V for the chase view' : 'Chase view'); break; }
       shared.uMeas.value = 1 - shared.uMeas.value; toast(shared.uMeas.value ? 'Measured: pure length contraction' : 'Seen: aberration and Doppler shift'); break;
     case 'KeyZ': body.classList.toggle('nohud'); break;
     case 'KeyO': if (!inside || inside.buck) { solarOpen(); break; } break;
@@ -1186,16 +1188,22 @@ function simulate(dt) {
 let nearHole = null, lastList = [], voidT = false, galNear = [];
 const arrive = b => Math.max(safeR(b), arrive0(b));
 const arrive0 = b => b.type === 'asteroid' ? b.R * 2.2 + 120 : b.kind === 'rock' ? b.R * 1.35 + (b.atm ? b.atm.top : 0) + 300 : b.kind === 'gas' ? b.R * (b.ring ? 3 : 1.9) : b.kind === 'star' ? b.R * 3.2 : b.kind === 'pulsar' ? b.R * 60 : b.R * 18;
+// Set from the Insert menu: a fixed weather (kind, intensity) and extra fog.
+let wxOver = null, fogOver = 0, shotWanted = false;
 function weatherStep(dt, dens, inAir, h, move) {
   const b = nb; let k = 'clear', i = 0; const here = P.state === 'walk' ? walk.pos : P.pos;
   if (b && inAir && b.weather.length && h < b.atm.cloudH * 1.2 + 500 && b.kind === 'rock') { const u = upAt(b, here), n = noise(u.x * 7 + clock.value * .004, u.y * 7, u.z * 7 + clock.value * .003, 5) + .12; k = b.weather[Math.min(b.weather.length - 1, Math.floor((noise(u.x * 3, u.y * 3, u.z * 3, 9) * .7 + .5) * b.weather.length))] || b.weather[0]; i = Math.max(0, Math.min(1, (n + .25) * 2.2)) * Math.max(0, Math.min(1, (b.atm.cloudH * 1.2 + 500 - h) / 1500)); if (k === 'clear') i = 0; }
+  if (wxOver && b?.atm && b.kind === 'rock') { k = wxOver.k; i = k === 'clear' ? 0 : wxOver.i; }
   if (k !== wx.k) { wx.f -= dt * .8; if (wx.f <= 0) { wx.k = k; wx.f = 0; } } else wx.f += (i - wx.f) * dt * .8; const f = Math.max(0, wx.f), K = wx.k, u = weather.u;
   const S = { rain: [34, .022, [.6, .7, .85], .4, .00009, 0], storm: [44, .026, [.6, .68, .8], .55, .00016, 0], snow: [3.5, .03, [1, 1, 1], .9, .00018, 1.2], blizzard: [16, .016, [1, 1, 1], .9, .0009, 1.5], dust: [22, .02, [.8, .55, .32], .5, .00045, .8], ash: [2.5, .03, [.5, .42, .4], .8, .00012, 1.2], acid: [32, .032, [.74, .94, .29], .76, .009, 0], mist: [0, 0, [1, 1, 1], 0, .0003, 0], diamond: [1.2, .04, [.8, .95, 1], 1, .00003, 1.5] }[K];
   let fog = 0, fl = 0;
-  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400; u.uMin.value = inside ? 7 : 1; fog = S[4] * f; if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
+  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400 && !inside; u.uMin.value = inside ? 7 : 1; fog = S[4] * f; if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
   else weather.mesh.visible = false;
   const inC = b?.terrain ? b.terrain.probe(renderer, dt) : 0; cloudIn = inC;
   if (inC > .01 && b?.atm) { const up = upAt(b, here), mu = up.dot(b.sunDir), d = Math.max(.03, Math.min(1, mu * 2.2 + .35)), c = b.atm.cloudC, g = inC / (inC + .25); fog = fog + inC * .02; u_fog.lerp(V(c.x * b.sunCol.x, c.y * b.sunCol.y, c.z * b.sunCol.z).multiplyScalar(.62 * d), g); }
+  // Extra fog: up to ~1.5 km visibility at full, coloured like the haze.
+  if (fogOver > 0 && b?.atm && b.terrain) { const d = .0025 * fogOver * fogOver; if (d > fog) { const up = upAt(b, here), day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)), t = b.atm.tau, m = Math.max(t.x, t.y, t.z);
+      const c = V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m).multiply(b.sunCol).multiplyScalar(day * .75); u_fog.lerp(c, fog > 0 ? Math.min(1, (d - fog) / d) : 1); fog = d; } }
   for (const q of bodies) { const tu = q.terrain?.u || q.u; if (!tu) continue; tu.uFog.value = q === b ? fog : 0; if (tu.uCov && q.atm && q.terrain) { const wet = q === b && ['rain', 'storm', 'snow', 'blizzard', 'acid'].includes(K) ? f : 0, want = q.atm.cloud + (1.05 - q.atm.cloud) * Math.min(1, wet * 1.3) * (q.atm.cloud > .02 ? 1 : 0); tu.uCov.value += (want - tu.uCov.value) * Math.min(1, dt * .6); } tu.uFogC.value.copy(u_fog); tu.uFlash.value = q === b ? fl : 0; if (q.kind === 'gas' && q === b) { const dep = Math.max(0, 1 - h / (q.atm.H * 1.2)); tu.uFog.value = dep > 0 ? dep * dep * .0012 : 0; tu.uFogC.value.copy(q.pal[0]).multiplyScalar(.5 * Math.max(.05, upAt(q, P.pos).dot(q.sunDir))); } }
 }
 let gravSaid = '', walkT = 0, THR = 0, cloudIn = 0, takeT = 0, kickF = 0; const shipRel = V(), u_fog = V(), camMove = V(), lastCam = V(), camQ = new THREE.Quaternion();
@@ -1320,7 +1328,7 @@ function camera(dt, move) {
     const fl = FELT.clone().applyQuaternion(camQ.clone().invert()), gI = V(fl.x, -fl.z, fl.y); if (gI.length() > 98) gI.setLength(98); // the crew freezes above 10 g anyway
     const od = I.deck, mv = ok && !I.lift, lifting = I.tube && I.g > .15; stepBody(inn, I, gI, { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0, u: ok && !lifting ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: ok ? (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0) : 0, run: keys.ShiftLeft, dyaw: -I.mx * .0022, dpitch: -I.my * .0022 }, dt); I.mx = I.my = 0; if (I.lift) liftStep(I, dt); else if (I.deck !== od && !I.buck) toast(DECKS[I.deck]); liftAuto(dt); liftCar(); if (!I.tube && !I.lift) liftSel = null; updLift();
     I.spot = inn.spots.find(s => s.deck === I.deck && Math.hypot(I.p.x - s.x, I.p.z - s.z) < s.r) || null; I.g = gI.length();
-    const {feet,eye,view:qc,visible}=cabinView(inn,I,dt);
+    const {feet,eye,view:qc,visible}=cabinView(inn,I,dt,walk.pov);
     const cabinQ=camQ.clone().multiply(inn.group.quaternion);
     const suit=astronaut.group;
     suit.visible=visible && !dead;
@@ -1343,7 +1351,7 @@ function camera(dt, move) {
   trails.mesh.visible = P.state === 'fly' && !gaze && P.w < 900 && P.w > 3 && P.pos.length() < 1e14; if (trails.mesh.visible) trails.update(ship, camPos, move, dt); else trails.reset();
   const dc = dust.u.uCam.value; dc.set(((dc.x + camMove.x) % 260 + 260) % 260, ((dc.y + camMove.y) % 260 + 260) % 260, ((dc.z + camMove.z) % 260 + 260) % 260); dust.u.uVel.value.copy(D).multiplyScalar(Math.min(P.w, 3000)); dust.mesh.visible = P.state === 'fly' && !gaze && P.w > 1;
   // First person: a near plane close enough for the gloves.
-  { const n = walk.pov && P.state === 'walk' && !walk.rover ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
+  { const n = walk.pov && ((P.state === 'walk' && !walk.rover) || (inside && !inside.buck)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
   const fov = 64; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
   // light on the ship
@@ -1539,7 +1547,10 @@ function measureFrame(raw) {
 }
 
 // GPU time of each frame's own work (not the wait for the next vsync).
-function frame(now) { requestAnimationFrame(frame); gpuTimer.begin(); try { frameBody(now); } finally { gpuTimer.end(); } }
+function frame(now) { requestAnimationFrame(frame); gpuTimer.begin(); try { frameBody(now); } finally { gpuTimer.end(); if (shotWanted) shot(); } }
+// F2: the frame just drawn, as a PNG download (no HUD: it is HTML).
+    function shot() { shotWanted = false; renderer.domElement.toBlob(bl => { if (!bl) return; const a = document.createElement('a'), d = new Date(), z = n => String(n).padStart(2, '0');
+      a.href = URL.createObjectURL(bl); a.download = `1000000ly-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Screenshot saved'); }); }
 function frameBody(now) {
   const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active){wardrobe.render(dt);return;} if (paused) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
@@ -1693,6 +1704,15 @@ function adminMenu(open = $('#admin').hidden) {
     for (const [t, fn] of acts) r.append(Object.assign(document.createElement('button'), { textContent: t, onclick: () => { adminMenu(false); fn(); } }));
     L.append(r);
   };
+  { const kinds = ['clear', 'rain', 'storm', 'snow', 'blizzard', 'dust', 'ash', 'acid', 'mist', 'diamond'], p = document.createElement('p');
+    p.append(Object.assign(document.createElement('span'), { textContent: 'Weather' + (wxOver ? ' · ' + wxOver.k : ' · auto') }));
+    const b0 = Object.assign(document.createElement('button'), { textContent: 'Auto', onclick: () => { wxOver = null; adminMenu(true); } }); if (!wxOver) b0.className = 'on'; p.append(b0);
+    for (const k of kinds) { const bt = Object.assign(document.createElement('button'), { textContent: k[0].toUpperCase() + k.slice(1), onclick: () => { wxOver = { k, i: wxOver?.i ?? 1 }; adminMenu(true); } }); if (wxOver?.k === k) bt.className = 'on'; p.append(bt); }
+    L.append(p);
+    const slider = (label, val, set) => { const q = document.createElement('p'), out = Object.assign(document.createElement('output'), { textContent: Math.round(val * 100) + '%' }), inp = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, value: Math.round(val * 100) });
+      inp.oninput = () => { set(inp.value / 100); out.textContent = inp.value + '%'; }; inp.onkeydown = ev => { if (/^Arrow|^Page|^Home|^End/.test(ev.code)) ev.stopPropagation(); }; inp.onchange = () => inp.blur(); q.append(Object.assign(document.createElement('span'), { textContent: label }), inp, out); L.append(q); };
+    slider('Weather intensity', wxOver?.i ?? 1, v => { if (wxOver) wxOver.i = v; else wxOver = { k: wx.k || 'rain', i: v }; });
+    slider('Fog', fogOver, v => { fogOver = v; }); }
   if (HOST.on) row('Hostiles here', [['Raiders', () => bots.spawn('raider', { bodies })], ['Hunters', () => bots.spawn('hunter', { bodies })], ['Patrol', () => bots.spawn('patrol', { bodies })], ['Freighter', () => bots.spawn('trader', { bodies })], ['Hover drones', () => bots.spawn('hover')], ['Turret', () => bots.spawn('turret')], ['Clear', () => bots.clear()]]);
   const as = bodies.filter(b => b.type === 'asteroid' || b.fragment);
   if (as.length) row('In the ship by an asteroid', [['~300 m', () => goAsteroid(150)], ['~1 km', () => goAsteroid(500)], ['~5 km', () => goAsteroid(2500)], ['largest', () => goAsteroid(1e9)]]);

@@ -384,3 +384,7 @@ body.nohud #solar{display:none}
 #sol-grid button.off b{color:#8a8590}
 #sol-grid button:hover{border-color:var(--amber)}
 #sol-all{text-align:center!important;text-transform:uppercase;letter-spacing:.14em!important}
+#admin p button.on{border-color:var(--amber);color:var(--amber)}
+#admin p input[type=range]{flex:1;accent-color:var(--amber)}
+#admin p output{min-width:40px;text-align:right;color:var(--dim)}
+#admin p{flex-wrap:wrap}

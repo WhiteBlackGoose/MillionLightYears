@@ -7,7 +7,7 @@ const up=new Vector3(),arm=new Vector3(),probe=new Vector3();
 
 // Everything here is measured in metres in deck space, including when
 // the ship turns or the capsule rotates to follow the felt gravity.
-export function cabinView(inn,I,dt){
+export function cabinView(inn,I,dt,pov=false){
   up.set(0,1,0).applyQuaternion(I.q);
   const feet=I.p.clone().addScaledVector(up,I.buck?-1.045:-.4);
   const target=I.p.clone().addScaledVector(up,I.buck?.14:.74);
@@ -40,6 +40,8 @@ export function cabinView(inn,I,dt){
     if(!clear(step))break;
     reach=step;
   }
+  // First person on foot: the eye just in front of the visor.
+  if(pov && !I.buck){I.boom=0;return {feet,eye:target.clone().addScaledVector(up,.12).addScaledVector(arm,-.18),view,visible:false};}
   I.boom=Math.min(reach,MathUtils.damp(I.boom??reach,reach,8,dt));
   const eye=target.clone().addScaledVector(arm,I.boom);
   return {feet,eye,view,visible:I.boom>.54};
