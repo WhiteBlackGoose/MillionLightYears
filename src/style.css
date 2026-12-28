@@ -357,7 +357,7 @@ body.nohud #contacts{display:none}
 #title .mi{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;background:none;color:#fff;text-align:left;font-size:14px}
 #title .mi b{font-weight:400;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#title .mi small{color:var(--dim);font-size:12px;white-space:nowrap}
 #title .mi .ico{color:var(--amber);width:20px;height:20px;flex:none}#title .mi:hover{background:#ffffff14}
-#more-menu .slot{display:flex;border-top:1px solid #ffffff14}#more-menu .slot .mi{flex:1;min-width:0}
+#more-menu .slot{display:flex;border-top:1px solid #ffffff14}#more-menu .now{background:#ffc27a1f}#more-menu .slot .mi{flex:1;min-width:0}
 #title .del{background:none;color:#fff8;padding:0 14px}#title .del:hover{color:#fff}#title .del.sure{background:#c93a26;color:#fff}
 #title .note{margin:0;padding:0 14px;color:#ffb09c;font-size:13px;line-height:1.5}#title .note:not(:empty){padding:10px 14px}
 /* the reel: a row of points, the current one filling as its time runs */
@@ -374,7 +374,6 @@ body.nohud #contacts{display:none}
 #title .dots .on i{width:46px;background:linear-gradient(90deg,var(--amber) calc(var(--p,0)*100%),#fff5 0);box-shadow:0 0 12px #ffb36a99}
 #title .dots img{position:absolute;left:50%;bottom:38px;width:150px;aspect-ratio:16/10;object-fit:cover;border:1px solid #fff6;box-shadow:0 8px 40px #000c;opacity:0;transform:translate(-50%,14px) scale(.9);transition:opacity .2s,transform .3s cubic-bezier(.2,.7,.2,1);pointer-events:none}
 #title .dots button:not(.on):hover img,#title .dots button:not(.on):focus-visible img{opacity:1;transform:translate(-50%,0)}
-#title.bare .tt,#title.bare .shade{opacity:0;pointer-events:none}#title.bare .tt *{pointer-events:none}
 /* leaving: dive into the picture */
 #title.off{opacity:0;pointer-events:none}
 #title.off .stage{scale:2.2;filter:brightness(1.8) blur(3px)}
@@ -396,14 +395,10 @@ body.nohud #contacts{display:none}
 .place .orb i{display:block;width:84px;height:84px;border-radius:50%;position:relative}
 .k-world i{background:radial-gradient(circle at 30% 28%,#fff5,transparent 34%),radial-gradient(circle at 34% 30%,transparent 42%,#000c 78%),radial-gradient(46px 20px at 62% 34%,var(--c1),transparent),radial-gradient(40px 26px at 28% 62%,var(--c2),transparent),radial-gradient(54px 16px at 66% 74%,var(--c0),transparent),var(--c3);box-shadow:0 0 26px color-mix(in srgb,var(--c1) 45%,transparent)}
 .k-world.hot i{box-shadow:0 0 34px #ff6a2a}
-.k-star i{background:radial-gradient(circle,#fff 20%,#ffdc92 55%,#ff9d3c);box-shadow:0 0 40px #ffb04a}
-.k-binary i{width:54px;height:54px;margin:-14px 0 0 -26px;background:radial-gradient(circle,#fff 25%,#ffcf80);box-shadow:0 0 26px #ffb04a}.k-binary i::after{content:"";position:absolute;left:50px;top:36px;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,#fff 20%,#8fc0ff);box-shadow:0 0 22px #6aa8ff}
-.k-pulsar i{width:20px;height:20px;background:#fff;box-shadow:0 0 30px 6px #7fd8ff}.k-pulsar i::after{content:"";position:absolute;left:8px;top:-42px;width:4px;height:104px;background:linear-gradient(transparent,#9fe6ff,transparent);animation:spin 2.4s linear infinite}
+#title .place[hidden]{display:none}
+.place svg{width:116px;height:116px;overflow:visible}
+.place .beam{animation:spin 5s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
-.k-blackhole i{width:46px;height:46px;background:#000;box-shadow:0 0 0 3px #ffe9cf,0 0 0 7px #ff9a4a88,0 0 34px 8px #ff7a2a88}.k-blackhole i::after{content:"";position:absolute;left:-34px;top:19px;width:114px;height:8px;border-radius:50%;background:linear-gradient(90deg,transparent,#ffd7a0 30%,#fff 50%,#ffb066 70%,transparent);transform:rotate(-9deg)}
-.k-quasar i{width:34px;height:34px;background:#000;box-shadow:0 0 0 3px #fff,0 0 40px 12px #9cc4ff}.k-quasar i::after{content:"";position:absolute;left:14px;top:-40px;width:6px;height:114px;background:linear-gradient(transparent,#cfe4ff 45%,#fff 50%,#cfe4ff 55%,transparent);transform:rotate(14deg);filter:blur(1px)}
-.k-nebula i{width:96px;height:80px;background:radial-gradient(circle at 34% 40%,#ff7ab8cc,transparent 55%),radial-gradient(circle at 68% 58%,#6f7bffcc,transparent 55%),radial-gradient(circle at 52% 40%,#fff9,transparent 18%);filter:blur(3px)}
-.k-asteroid i{width:74px;height:62px;border-radius:46% 54% 38% 62%/58% 42% 60% 40%;background:radial-gradient(circle at 60% 62%,#0005 9%,transparent 11%),radial-gradient(circle at 36% 34%,#0004 7%,transparent 9%),radial-gradient(circle at 32% 26%,#b9aea2,#574d47 62%,#1b1715);animation:spin 40s linear infinite}
 @media (max-width:700px){#title .dots button{padding:12px 3px}#title .dots i{width:6px;height:6px}#title .dots .on i{width:24px}#title #play{min-width:220px;padding-right:20px}#title .tt{bottom:19vh}#title .reel nav>button{display:none}}
 @media (prefers-reduced-motion:reduce){#title *,#title *::after{animation-duration:.01s!important;animation-delay:0s!important}}
 

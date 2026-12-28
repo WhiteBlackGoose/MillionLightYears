@@ -506,6 +506,7 @@ export class Props {
           add(po.tree?low(sd,build):build(rng(sd)),mo,po);
           return;
         }
+        if(this.photo && po.tree) { add(build(rng(sd)),mo,{...po,rad:Math.round(420/po.cell),max:1600}); return; }
         const distance=po.tree?34:26, lo=low(sd,build);
         add(build(rng(sd)),mo,{...po,near:distance,max:70});
         add(lo,mo,{...po,far:distance,max:po.tree?540:po.max});
@@ -548,7 +549,9 @@ export class Props {
       this.group.add(this.grass.group);
     }
   }
-  update(camW, body, alt, speed) { const cam = body?.terrain ? camW.clone().applyQuaternion(body.terrain.qi) : camW;
+  // Pictures through a long lens: `photo` (body frame) is where the plants stand
+  // around, every tree in full. Set it before the body's plants are built.
+  update(camW, body, alt, speed) { const eye = body?.terrain ? camW.clone().applyQuaternion(body.terrain.qi) : camW, cam = this.photo || eye;
     const on = body && body.terrain && alt < 900; this.group.visible = !!on; if (!on) return; if (this.body !== body) this.setup(body); const R = body.R, c = cam.clone().normalize(), now = performance.now();
     if (body.atm) { const a = body.atm, t = a.tau, m = Math.max(t.x, t.y, t.z), d = Math.max(0, Math.min(1, camW.clone().normalize().dot(body.sunDir) * 1.6 + .25)); this.env.haze.value.setRGB((.25 + t.x / m * .4) * body.sunCol.x * d * .8, (.25 + t.y / m * .4) * body.sunCol.y * d * .8, (.25 + t.z / m * .4) * body.sunCol.z * d * .8); this.env.hazeK.value = Math.min(.0006, (m + a.mie) / a.H * .6); } else this.env.hazeK.value = 0;
     { // sky light, by the terrain's own formula
@@ -569,8 +572,8 @@ export class Props {
     }
     this.farStep(c, cam, body);
     this.ruins.update(cam,now);
-    this.rest(cam, camW, body, now);
-    this.env.near.update(cam, camW, body, alt);
+    this.rest(eye, camW, body, now);
+    this.env.near.update(eye, camW, body, alt);
     this.group.quaternion.copy(body.terrain.q); this.group.position.copy(this.base).applyQuaternion(body.terrain.q).sub(camW);
   }
   // The rocks nearest the camera, for the shade they leave on the ground.

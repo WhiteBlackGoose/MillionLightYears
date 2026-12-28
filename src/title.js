@@ -47,17 +47,20 @@ export class Title {
     const menu = $('#more-menu', el), more = $('#more', el);
     const shut = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
     more.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) fill(); };
-    const act = r => { if (r === false) $('.note', menu).textContent = 'No room left in the browser to keep your current game. Delete an older one first.'; };
-    const fill = () => {
-      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New galaxy</b></button><button class="mi from">${icon('orbit')}<b>Start from …</b></button><p class="note" role="status"></p>`;
-      $('.new', menu).onclick = () => act(onNew());
+    const act = async (f, note) => { if (this.busy) return; this.busy = true; try { if (await f() === false) note.textContent = 'Your current game could not be stored in the browser, so nothing was changed.'; } finally { this.busy = false; } };
+    this.act = act;
+    const fill = async () => { const kept = await this.saves();
+      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New Universe</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><p class="note" role="status"></p>`;
+      $('.new', menu).onclick = () => act(onNew, $('.note', menu));
       $('.from', menu).onclick = () => { shut(); this.places_(true); };
-      for (const s of this.saves()) {
+      // The game Play goes on with comes first.
+      for (const s of [...(save ? [{ save, now: true }] : []), ...kept]) {
         const row = document.createElement('div'); row.className = 'slot';
-        row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button><button class="del" aria-label="Delete this save">${icon('trash')}</button>`;
-        $('b', row).textContent = placeOf(s.save); $('small', row).textContent = new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        $('.mi', row).onclick = () => act(onLoad(s));
-        const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id); fill(); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
+        row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button>${s.now ? '' : `<button class="del" aria-label="Delete this save">${icon('trash')}</button>`}`;
+        $('b', row).textContent = placeOf(s.save); $('small', row).textContent = s.now ? 'Last played' : new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); $('.from', menu).after(row); continue; }
+        $('.mi', row).onclick = () => act(() => onLoad(s), $('.note', menu));
+        const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(fill); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
         $('.from', menu).after(row);
       }
       // Newest on top.
@@ -65,11 +68,11 @@ export class Title {
     };
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
-    el.addEventListener('click', e => { shut(); if (e.target === el || e.target.closest('.stage')) el.classList.toggle('bare'); });
+    el.addEventListener('click', e => { shut(); });
     // Wheel, keys and swipes turn the pages.
     let wheelT = 0; el.addEventListener('wheel', e => { if (this.picking) return; const now = performance.now(), d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (now - wheelT < 700 || Math.abs(d) < 8) return; wheelT = now; this.step(Math.sign(d)); }, { passive: true });
     let sx = null; el.addEventListener('pointerdown', e => { sx = e.pointerType === 'touch' ? e.clientX : null; }); el.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 50) this.step(e.clientX < sx ? 1 : -1); sx = null; });
-    this.key = e => { if (!this.on) return; if (e.code === 'Escape') { shut(); this.places_(false); el.classList.remove('bare'); } else if (!this.picking && e.code === 'ArrowRight') this.step(1); else if (!this.picking && e.code === 'ArrowLeft') this.step(-1); };
+    this.key = e => { if (!this.on) return; if (e.code === 'Escape') { shut(); this.places_(false); } else if (!this.picking && e.code === 'ArrowRight') this.step(1); else if (!this.picking && e.code === 'ArrowLeft') this.step(-1); };
     addEventListener('keydown', this.key);
     el.addEventListener('pointermove', e => { this.mx = e.clientX / innerWidth - .5; this.my = e.clientY / innerHeight - .5; });
     this.sky = $('.embers', el); this.g = this.sky.getContext('2d'); this.bits = Array.from({ length: calm ? 0 : 70 }, () => this.bit(true));
@@ -117,17 +120,38 @@ export class Title {
   places_(open) {
     const box = $('#start-from', this.el); if (!open && box.hidden) return; this.picking = open; box.hidden = !open; this.el.classList.toggle('picking', open); if (!open) { $('#more', this.el).focus(); return; }
     if (!this.found) this.found = findPlaces(this.places());
-    this.how ??= 'ship'; const how = $('.how', box), grid = $('.grid', box);
+    this.how ??= 'far'; const how = $('.how', box), grid = $('.grid', box);
     how.innerHTML = [['far', 'orbit', 'In orbit'], ['ship', 'landed', 'Landed'], ['walk', 'person', 'On foot']].map(([k, ic, n]) => `<button data-k="${k}" title="${n}" aria-label="${n}">${icon(ic)}</button>`).join('');
-    const mark = () => { for (const b of how.children) { b.classList.toggle('on', b.dataset.k === this.how); b.setAttribute('aria-pressed', b.dataset.k === this.how); } };
-    how.onclick = e => { const b = e.target.closest('button'); if (b) { this.how = b.dataset.k; mark(); } }; mark();
+    const mark = () => { for (const b of how.children) { b.classList.toggle('on', b.dataset.k === this.how); b.setAttribute('aria-pressed', b.dataset.k === this.how); }
+      // Only places one can stand on, unless we stay in space.
+      [...grid.children].forEach((b, i) => { b.hidden = this.how !== 'far' && !this.found[i].solid; }); };
+    how.onclick = e => { const b = e.target.closest('button'); if (b) { this.how = b.dataset.k; mark(); } };
     grid.replaceChildren(...this.found.map((p, i) => { const b = document.createElement('button'); b.className = 'place ' + p.look; b.style.cssText = `--n:${i};${p.colors.map((c, k) => `--c${k}:${c}`).join(';')}`;
-      b.innerHTML = '<span class="orb"><i></i></span><b></b><small></small>'; $('b', b).textContent = p.label; $('small', b).textContent = p.name;
-      b.onclick = () => { if (this.onStart({ ...p, how: p.world ? this.how : 'far' }) === false) $('.note', box).textContent = 'No room left in the browser to keep your current game. Delete an older one first (⋯).'; }; return b; }));
-    grid.firstElementChild?.focus({ preventScroll: true });
+      b.innerHTML = `<span class="orb">${ORBS[p.kind] || '<i></i>'}</span><b></b><small></small>`; $('b', b).textContent = p.label; $('small', b).textContent = p.name;
+      b.onclick = () => { this.act(() => this.onStart({ ...p, how: p.solid ? this.how : 'far' }), $('.note', box)); }; return b; }));
+    mark(); grid.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
   }
 }
 
+// The places that are not worlds, drawn.
+const svg = (defs, body) => `<svg viewBox="-60 -60 120 120" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
+const glow = (id, ...s) => `<radialGradient id="${id}">${s.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</radialGradient>`;
+const ring = (id, ...s) => `<linearGradient id="${id}">${s.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`;
+const ORBS = {
+  blackhole: svg(glow('o-bh', [.3, '#ff7a2a', .75], [1, '#ff4a1a', 0]) + ring('o-bd', [0, '#ff5a1e', 0], [.2, '#ffb066'], [.5, '#fff3dc'], [.8, '#ff9a4a'], [1, '#ff5a1e', 0]),
+    '<circle r="50" fill="url(#o-bh)"/><circle r="24" fill="none" stroke="#ff9a4a" stroke-opacity=".6" stroke-width="8"/><circle r="20.500" fill="#030104" stroke="#ffe9cf" stroke-width="2.500"/><path transform="rotate(-10)" d="M-56 0C-40 13 40 13 56 0C40 6 24 7.500 0 7.500S-40 6-56 0z" fill="url(#o-bd)"/>'),
+  quasar: svg(glow('o-qh', [.1, '#cfe2ff'], [.45, '#5f8dff', .5], [1, '#3a5cff', 0]) + ring('o-qj', [0, '#8fb6ff', 0], [.5, '#fff'], [1, '#8fb6ff', 0]) + ring('o-qd', [0, '#5f8dff', 0], [.5, '#fff'], [1, '#ffb27a', 0]),
+    '<g transform="rotate(18)"><circle r="40" fill="url(#o-qh)"/><path d="M-58 0C-30-1-12-3.500 0-3.500S30-1 58 0C30 1 12 3.500 0 3.500S-30 1-58 0z" transform="rotate(90)" fill="url(#o-qj)"/><ellipse rx="42" ry="10" fill="url(#o-qd)" opacity=".85"/><circle r="11" fill="#050208" stroke="#fff" stroke-width="2"/></g>'),
+  pulsar: svg(glow('o-pg', [0, '#fff'], [.25, '#aee6ff', .9], [1, '#3a9cff', 0]) + ring('o-pj', [0, '#7fd8ff', 0], [.5, '#fff'], [1, '#7fd8ff', 0]),
+    '<g fill="none" stroke="#6fc4ff" stroke-opacity=".5"><ellipse rx="26" ry="13"/><ellipse rx="42" ry="23" stroke-opacity=".28"/></g><g class="beam"><path d="M-58-9L0-1L58-9V9L0 1L-58 9z" transform="rotate(62)" fill="url(#o-pj)" opacity=".85"/></g><circle r="24" fill="url(#o-pg)"/><circle r="6.500" fill="#fff"/>'),
+  nebula: svg(glow('o-na', [0, '#ff8ac2', .95], [1, '#d23a8a', 0]) + glow('o-nb', [0, '#7f8cff', .95], [1, '#3a3ad2', 0]) + glow('o-nc', [0, '#ffd9a8', .9], [1, '#ff8a5a', 0]) + '<filter id="o-nf" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8"/><feDisplacementMap in="SourceGraphic" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>',
+    '<g filter="url(#o-nf)"><ellipse cx="-12" cy="-6" rx="42" ry="32" fill="url(#o-na)"/><ellipse cx="18" cy="12" rx="40" ry="30" fill="url(#o-nb)"/><ellipse cx="4" cy="2" rx="22" ry="15" fill="url(#o-nc)"/></g><g fill="#fff"><circle cx="-6" cy="-3" r="1.800"/><circle cx="12" cy="9" r="1.300"/><circle cx="20" cy="-14" r="1.100"/><circle cx="-24" cy="12" r="1"/><circle cx="3" cy="-20" r=".9"/></g>'),
+  star: svg(glow('o-sg', [.55, '#ffb04a', .8], [1, '#ff8a2a', 0]) + glow('o-sb', [0, '#fffbe8'], [.6, '#ffe096'], [1, '#ff9d3c']), '<circle r="54" fill="url(#o-sg)"/><circle r="32" fill="url(#o-sb)"/>'),
+  binary: svg(glow('o-ba', [.4, '#ffb04a', .85], [1, '#ff8a2a', 0]) + glow('o-bb', [0, '#fffbe8'], [.6, '#ffdf94'], [1, '#ff9d3c']) + glow('o-bc', [.35, '#6aa8ff', .85], [1, '#3a7aff', 0]) + glow('o-be', [0, '#fff'], [1, '#a4ccff']),
+    '<ellipse rx="50" ry="20" transform="rotate(-24)" fill="none" stroke="#fff" stroke-opacity=".3" stroke-dasharray="3 5"/><circle cx="-18" cy="8" r="36" fill="url(#o-ba)"/><circle cx="-18" cy="8" r="20" fill="url(#o-bb)"/><circle cx="29" cy="-14" r="24" fill="url(#o-bc)"/><circle cx="29" cy="-14" r="10" fill="url(#o-be)"/>'),
+  asteroid: svg('<radialGradient id="o-ag" cx=".32" cy=".26" r=".85"><stop offset="0" stop-color="#cfc4b6"/><stop offset=".55" stop-color="#77695e"/><stop offset="1" stop-color="#1d1613"/></radialGradient>',
+    '<path d="M-40-6C-39-22-25-27-15-33C-3-39 10-31 21-30C34-28 41-14 40-3C39 8 43 15 33 25C24 33 11 30 1 34C-10 38-22 32-29 23C-36 14-41 6-40-6z" fill="url(#o-ag)"/><g fill="#000" fill-opacity=".33"><ellipse cx="-14" cy="-10" rx="9" ry="7"/><ellipse cx="13" cy="8" rx="11" ry="8.500"/><ellipse cx="-10" cy="17" rx="5" ry="4"/><ellipse cx="18" cy="-17" rx="5" ry="3.500"/></g><g fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="1.200"><path d="M-22-6a9 7 0 0 0 15 1M3 12a11 8.500 0 0 0 20 0"/></g>'),
+};
 const rgb = c => { const f = v => Math.round(255 * Math.min(1, Math.max(0, v)) ** (1 / 2.2)); return `rgb(${f(c.x ?? c.r)},${f(c.y ?? c.g)},${f(c.z ?? c.b)})`; };
 // One place of each kind, from the landmark systems: { mark, body, label, name }.
 export function findPlaces(marks) {
@@ -141,8 +165,8 @@ export function findPlaces(marks) {
     // The largest of its kind shows the most.
     if (!had || b.R > had.b.R) seen.set(k, { m, b });
   }
-  if (rock) out.push({ kind: 'asteroid', mark: rock.m, body: rock.b.name, label: 'Asteroid', name: rock.b.name, look: 'k-asteroid', colors: [] });
+  if (rock) out.push({ kind: 'asteroid', mark: rock.m, body: rock.b.name, solid: true, label: 'Asteroid', name: rock.b.name, look: 'k-asteroid', colors: [] });
   for (const [k, { m, b }] of seen) { const p = b.pal || [], c = b.color ? [b.color] : [];
-    out.push({ kind: k, mark: m, body: b.name, world: b.kind === 'rock', label: k === 'gas' ? 'Gas giant' : (b.label || k).replace(/ world$/, ''), name: b.name, look: 'k-world' + (b.lava ? ' hot' : ''), colors: [p[0], p[1], p[2], b.water && b.P?.sea ? b.water : p[3]].map((v, i) => v && (v.x ?? v.r) !== undefined ? rgb(v) : c[0] ? rgb(c[0]) : ['#b98', '#dcb', '#876', '#a97'][i]) }); }
+    out.push({ kind: k, mark: m, body: b.name, solid: b.kind === 'rock', label: k === 'gas' ? 'Gas giant' : (b.label || k).replace(/ world$/, ''), name: b.name, look: 'k-world' + (b.lava ? ' hot' : ''), colors: [p[0], p[1], p[2], b.water && b.P?.sea ? b.water : p[3]].map((v, i) => v && (v.x ?? v.r) !== undefined ? rgb(v) : c[0] ? rgb(c[0]) : ['#b98', '#dcb', '#876', '#a97'][i]) }); }
   return out;
 }
