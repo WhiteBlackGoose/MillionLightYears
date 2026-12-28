@@ -46,7 +46,7 @@ export class Terrain {
     const a = b.atm, p = b.pal;
     this.u = { ...holeU, ...heat.u, uHot:{value:0}, uDive:{value:0}, uPxR:{value:1e3}, uImpactR:{value:17}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
       uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4(0,0,0,0)},uSwimmer:{value:new THREE.Vector4(0,0,0,0)},uSwimDir:{value:V()},uField:{value:new THREE.Vector4(0,0,0,0)}, uLamp: { value: V() }, uLampI: { value: 0 },
-      ...detailU, ...groundMaps(), ...shU, ...lamps, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
+      ...detailU, ...groundMaps(), ...shU, ...lamps, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uFor: { value: (() => { const c = b.plantC || b.B[1]; return new THREE.Vector4(c.x, c.y, c.z, b.plants && !b.frozen ? b.type === 'terran' ? 2 : 1 : 0); })() }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
     this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive,uPxR;uniform vec3 uCamP;attribute vec4 aux,morph;attribute vec3 tile;attribute float heat;varying float vHeat;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
       void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;
       // CDLOD geomorph: a tile shown at px pixels per tile width splits at 440
@@ -60,7 +60,7 @@ gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*LDK*2.-1.)*gl_Position.w;
 #endif
 }`,
       fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + HEADLIGHTS + GROUND + HOLEGLSL + HEATGLSL + /* glsl */`
-      uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;
+      uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;uniform vec4 uFor;
       void main(){
 #ifdef HOLES
 if(inHole(vP))discard;
@@ -162,6 +162,28 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
        }
 #endif
 
+       // Forest canopy where the trees grow, past the instanced trees and
+       // seen from above: crowns on a 3D cell grid, each cell a tree or open
+       // ground by the local density (wet forest dense, terran woodland
+       // sparse), domed and lit through the normal, with a soft shadow
+       // beside it; far away, the mean canopy tone.
+       if(uFor.w>.5&&vA.x>(uSea>.5?2.5:-1e9)){
+         float fpat=smoothstep(.25,.6,m1.g*.6+m0.b*.5+(a1.g-.4)*.3*f1);
+         float dens=(smoothstep(.40,.56,moist)*.92+(uFor.w>1.5?.42*smoothstep(.03,.1,moist)*smoothstep(.5,.42,moist):0.))*fpat;
+         float fd=smoothstep(.40,.22,slope)*smoothstep(.5,.3,h)*(1.-snow)*(1.-sand*.8)*(1.-rk)*smoothstep(130.,320.,D);
+         if(fd*dens>.01){vec3 leafC=uFor.rgb*1.05;vec3 can=mix(alb,mix(alb*.6,leafC*.62,.75),min(1.,dens*1.1));
+#ifndef FAR
+           float S=mix(13.,9.,smoothstep(.4,.56,moist));vec3 q=vT/S,qi=floor(q),qf=fract(q);float fw=length(fwidth(q));float cw=smoothstep(.9,.3,fw);
+           if(cw>0.){float b1=9.,b2=9.;vec3 o=vec3(0),hh=vec3(.5);
+             for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){vec3 c=vec3(i,j,k),hc=hash33(qi+c);if(hc.z>dens)continue;vec3 dv=c+hc*.8+.1-qf;float dd=dot(dv,dv);if(dd<b1){b1=dd;o=-dv;hh=hc;}}
+             float rr=.4+.28*hh.x,dd=sqrt(b1),dm=clamp(1.-dd/rr,0.,1.),cov=smoothstep(0.,.18,dm);
+             float shade=smoothstep(rr*1.45,rr,dd)*(1.-cov);
+             vec3 crown=leafC*(.7+.6*hh.y)*(.55+.6*sqrt(dm));
+             can=mix(can,mix(alb*(1.-.55*shade),crown,cov),cw);
+             gr-=transpose(uRotI)*(o/rr)*.9*cov*cw*fd;}
+#endif
+           alb=mix(alb,can,fd);gloss*=1.-.6*fd*dens;}
+       }
        gr+=ckG*(1.-snow*.5);
        gr-=up*dot(gr,up);vec3 Nb=normalize(N-gr*(.55+.55*rk)*(1.-snow*.6));
        float water=uDive>0.?0.:uSea*smoothstep(.0,-1.2,vA.x),spec=0.;vec3 emi=vec3(0);

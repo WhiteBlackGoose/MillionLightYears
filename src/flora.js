@@ -95,6 +95,21 @@ function rock(seed, d, style) {
 }
 const tinted = (g, c) => { g = g.index ? g : g; const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 const merge = L => mergeGeometries(L, false);
+// The tree as seen from hundreds of metres: a crown shaped by species on a
+// short trunk, ~100 triangles, sized from the tree's own bounding box.
+function farTree(src, kind, leaf, bark) {
+  src.computeBoundingBox(); const b = src.boundingBox, H = b.max.y, w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+  const trunk = tinted(new THREE.CylinderGeometry(w * .06 + .02, w * .09 + .03, H * .5, 5, 1, true).translate(0, H * .25, 0), bark);
+  let crown;
+  if (kind === 'fir') crown = new THREE.ConeGeometry(w * .95, H * .82, 7, 2).translate(0, H * .59, 0);
+  else if (kind === 'palm' || kind === 'umbrella') crown = new THREE.IcosahedronGeometry(1, 1).scale(w * .95, H * .16, w * .95).translate(0, H * .86, 0);
+  else crown = new THREE.IcosahedronGeometry(1, 1).scale(w * .92, H * .34, w * .92).translate(0, H * .64, 0);
+  // Darker underneath, lighter on top, a little variation per vertex.
+  crown = crown.toNonIndexed(); const P = crown.attributes.position, c = new Float32Array(P.count * 3), lo = H * .3;
+  for (let i = 0; i < P.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) - lo) / (H - lo))), k = (.42 + .42 * t) * (.9 + .2 * Math.sin(i * 12.9898)); c.set([leaf.r * k, leaf.g * k, leaf.b * k], i * 3); }
+  crown.setAttribute('color', new THREE.BufferAttribute(c, 3)); crown.deleteAttribute('uv'); trunk.deleteAttribute('uv');
+  return merge([trunk.toNonIndexed ? trunk : trunk, crown]);
+}
 let LOW = false; // build the far version of a plant
 const low = (seed, f) => { LOW = true; const g = f(rng(seed)); LOW = false; return g; };
 function tube(pts, r0, r1, seg = 10, rad = 7) { if (LOW) { seg = Math.max(2, seg / 3 | 0); rad = Math.min(4, rad); } const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, seg, 1, rad, false), p = g.attributes.position, n = g.attributes.normal, w = rad + 1; for (let i = 0; i <= seg; i++) { const t = i / seg, r = r0 + (r1 - r0) * t, q = c.getPointAt(t); for (let j = 0; j < w; j++) { const k = i * w + j; p.setXYZ(k, q.x + n.getX(k) * r, q.y + n.getY(k) * r, q.z + n.getZ(k) * r); } } return g; }
@@ -427,16 +442,22 @@ export class Props {
           species.splice(species.indexOf(kind),1);
           po.species=kind;
           const tint=(q===2?tip:q===0?leaf:L2).clone().offsetHSL(forest.range(-.025,.025),0,0);
-          build=random=>tree(random,bark,tint,kind);
+          build=random=>tree(random,bark,tint,kind); mo.tint=tint;
           mo.tree=true; mo.tex=false;
         }
         if(po.g===1) {
           add(po.tree?low(sd,build):build(rng(sd)),mo,po);
           return;
         }
-        const distance=po.tree?34:26;
+        const distance=po.tree?34:26, lo=low(sd,build);
         add(build(rng(sd)),mo,{...po,near:distance,max:70});
-        add(low(sd,build),mo,{...po,far:distance});
+        add(lo,mo,{...po,far:distance});
+        // Out to the horizon: the same placement rules on a coarser grid
+        // (a quarter of the trees, a little larger), refreshed with the
+        // big props, as simple crowns.
+        if(po.tree) { const fc=po.cell*2, reach=po.cell*po.rad;
+          add(farTree(lo.clone(),po.species,mo.tint||leaf,bark),{vc:1,rough:.9,tex:false,ds:1},
+            {...po,g:2,cell:fc,rad:Math.round(1800/fc),far:reach*.85,max:3500,s:po.s.map(v=>v*1.18),seedK:po.seedK+500,lod:true,hit:undefined}); }
       };
       for(let k=0;k<4;k++) {
         const q=r.pick(likes),tall=q<4;
@@ -471,7 +492,7 @@ export class Props {
     const on = body && body.terrain && alt < 900; this.group.visible = !!on; if (!on) return; if (this.body !== body) this.setup(body); const R = body.R, c = cam.clone().normalize(), now = performance.now();
     if (body.atm) { const a = body.atm, t = a.tau, m = Math.max(t.x, t.y, t.z), d = Math.max(0, Math.min(1, camW.clone().normalize().dot(body.sunDir) * 1.6 + .25)); this.env.haze.value.setRGB((.25 + t.x / m * .4) * body.sunCol.x * d * .8, (.25 + t.y / m * .4) * body.sunCol.y * d * .8, (.25 + t.z / m * .4) * body.sunCol.z * d * .8); this.env.hazeK.value = Math.min(.0006, (m + a.mie) / a.H * .6); if (this.fogK > .0003) { this.env.hazeK.value = this.fogK; this.env.haze.value.copy(this.fogC || this.env.haze.value); } } else this.env.hazeK.value = 0;
     // Cavities changed: everything is placed again around here.
-    if (this.holeStamp !== body.terrain.edits.stamp) { this.holeStamp = body.terrain.edits.stamp; this.keys = {}; this.t0 = this.t1 = this.t2 = 0; }
+    if (this.holeStamp !== body.terrain.edits.stamp) { this.holeStamp = body.terrain.edits.stamp; this.keys = {}; this.farC = null; this.t0 = this.t1 = this.t2 = 0; }
     if (!this.base || this.base.distanceTo(cam) > 4000) { this.base = c.clone().multiplyScalar(R + body.terrain.height(c.clone().applyQuaternion(body.terrain.q))); this.keys = {}; }
     this.grass?.update(cam,this.base,alt,speed);
     for (const g of [0, 1]) { if (g === 0 && alt > 350) { for (const s of this.sets) if (s.g === 0) s.n = s.m.count = 0; this.keys[0] = ''; continue; }
@@ -483,8 +504,56 @@ export class Props {
       }
       this.keys[g] = key; this['t' + g] = now; this.place(g, c, f, u, v, cam, body);
     }
+    this.farStep(c, cam, body);
     this.ruins.update(cam,now);
     this.group.quaternion.copy(body.terrain.q); this.group.position.copy(this.base).applyQuaternion(body.terrain.q).sub(camW);
+  }
+  // Far trees: placed a little each frame (at most 3 ms), into a staging
+  // buffer, and swapped in whole when done; again after 250 m of travel.
+  farStep(c, cam, body) {
+    if (!this.sets.some(s => s.lod)) return;
+    if (this.farJob && this.farJob.base !== this.base) this.farJob = null;
+    if (!this.farJob) { if (this.farC && this.farC.distanceTo(cam) < 250 && this.farB === this.base) return;
+      const [f, u, v] = dirFace(c.x, c.y, c.z); this.farC = cam.clone(); this.farB = this.base; this.farJob = { base: this.base, it: this.farGen(f, u, v, cam.clone(), body) }; }
+    const t0 = performance.now(); while (performance.now() - t0 < 3) if (this.farJob.it.next().done) { this.farJob = null; break; }
+  }
+  *farGen(f, u, v, cam, body) {
+    const R = body.R, T = body.terrain, d = [0, 0, 0], o = {}, up = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), pos = V(), seed = body.P.seed, base = this.base, L = this.sets.filter(s => s.lod);
+    for (const s of L) { const n = Math.max(6, Math.round(R * 1.5708 / s.cell)), ci = Math.floor((u + 1) / 2 * n), cj = Math.floor((v + 1) / 2 * n), RR = s.rad, cap = s.m.instanceMatrix.count, st = s.stage ??= new Float32Array(cap * 16); let k = 0, w = 0;
+      for (let a = -RR; a <= RR && k < cap; a++) for (let b = -RR; b <= RR && k < cap; b++) { if ((++w & 63) === 0) yield; if (a * a + b * b > RR * RR) continue; const i = ci + a, j = cj + b; if (i < 0 || j < 0 || i >= n || j >= n) continue;
+        const H = t => hash01(i, j, s.seedK * 10 + t, seed + f); if (H(0) > s.p) continue;
+        faceDir(f, -1 + (i + H(1)) * 2 / n, -1 + (j + H(2)) * 2 / n, d); up.set(d[0], d[1], d[2]);
+        if (s.reg) { const wv = noise(d[0] * R / 900, d[1] * R / 900, d[2] * R / 900, seed + s.reg[1]); if (wv < s.reg[0]) continue; }
+        const h = T.hf(d[0], d[1], d[2], 3, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue;
+        if (s.wet && (o.moist < s.wet[0] || o.moist > s.wet[1] || h > body.hs * .5)) continue;
+        const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow); pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); if (pos.distanceTo(cam) <= s.far + sc * 2.5) continue;
+        if (s.slope && s.slope < 1) { const e = 2.5 / R, h2 = T.hf(d[0] + e, d[1], d[2] + e, 2); if (Math.abs(h2 - h) > 3.5 * s.slope * 2) continue; }
+        Q.setFromUnitVectors(Y, up); Q2.setFromAxisAngle(Y, H(4) * 6.2832); Q.multiply(Q2); const sy = .85 + H(7) * .35; M.compose(pos, Q, V(sc, sc * sy, sc)); M.setPosition(pos.sub(base)); M.toArray(st, k * 16); k++; }
+      s.pending = k; }
+    if (this.base !== base) return;
+    for (const s of L) { s.m.instanceMatrix.array.set(s.stage.subarray(0, s.pending * 16)); s.n = s.pending; s.keys = []; s.col = []; s.surfaces = []; this.finish(s); }
+  }
+  // After placement: the draw buffer, and the bounds for per-view culling.
+  finish(s) {
+    const M = new THREE.Matrix4(), pos = V();
+    s.m.count=s.n;
+    const buffer=s.m.instanceMatrix;
+    buffer.setUsage(THREE.DynamicDrawUsage);
+    buffer.needsUpdate=true;
+    const geo=s.m.geometry;
+    if(!geo.boundingSphere) geo.computeBoundingSphere();
+    s.all ??= new Float32Array(buffer.array.length);
+    s.bounds ??= new Float32Array(buffer.count*4);
+    s.all.set(buffer.array);
+    s.extent??=new THREE.Box3();
+    s.extent.makeEmpty();
+    for(let i=0;i<s.n;i++) {
+      M.fromArray(s.all,i*16);
+      pos.copy(geo.boundingSphere.center).applyMatrix4(M).toArray(s.bounds,i*4);
+      const radius=s.bounds[i*4+3]=geo.boundingSphere.radius*M.getMaxScaleOnAxis()*1.08+.15;
+      s.extent.expandByPoint(pos.addScalar(-radius));
+      s.extent.expandByPoint(pos.addScalar(2*radius));
+    }
   }
   place(g, c, f, u, v, cam, body, sets=this.sets) {
     const R = body.R, T = body.terrain, d = [0, 0, 0], o = {}, up = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), pos = V(), memo = new Map(), reg = new Map(), seed = body.P.seed;
@@ -494,7 +563,7 @@ export class Props {
         if(body.changes.objects[identity])continue;
         faceDir(f, -1 + (i + H(1)) * 2 / n, -1 + (j + H(2)) * 2 / n, d); up.set(d[0], d[1], d[2]);
         if (s.reg) { const w = noise(d[0] * R / 900, d[1] * R / 900, d[2] * R / 900, seed + s.reg[1]); if (w < s.reg[0]) continue; }
-        const h = T.hf(d[0], d[1], d[2], g === 1 && !s.name ? 6 : 2, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue;
+        const h = T.hf(d[0], d[1], d[2], g === 1 && !s.name && !s.lod ? 6 : s.lod ? 3 : 2, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue;
         // Nothing grows or rests over a cavity (blast crater, cave mouth).
         if (T.edits.holes.length && T.edits.holeDist(d[0] * (R + h), d[1] * (R + h), d[2] * (R + h)) < .4) continue; if (s.wet && (o.moist < s.wet[0] || o.moist > s.wet[1] || h > body.hs * .5)) continue;
         if (this.clr && up.distanceTo(this.clr.d) * R < this.clr.r) continue; const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow); pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); const dist = pos.distanceTo(cam); if (s.near && dist > s.near + sc * 2.5) continue; if (s.far && dist <= s.far + sc * 2.5) continue;

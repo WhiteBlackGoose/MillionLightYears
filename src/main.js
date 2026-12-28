@@ -1477,7 +1477,28 @@ function applyQuality() { const q = quality.settings, pr = Math.min(devicePixelR
   // In the background (parallel shader compile): pieces of a broken rock are
   // ready to draw by the time they replace it.
   Terrain.warmAsync = m => { const sc = new THREE.Scene(), me = new THREE.Mesh(geo, m); me.frustumCulled = false; sc.add(me); const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.rt); const pr = renderer.compileAsync(sc, cam, scene).catch(() => {}); renderer.setRenderTarget(prev); return pr; }; }
-const perf = import.meta.env.DEV ? perfLog(slow => { const r = renderer.info.render, c = laser.counts(), rs = rockStats(); return { st: P.state, nb: nb?.name, R: nb ? Math.round(nb.R) : null, alt: Number.isFinite(alt) ? Math.round(alt) : null, calls: r.calls, ktri: Math.round(r.triangles / 1000), scale: +post.scale.toFixed(2), ...c, rockQ: rs.queue, rockMs: rs.ms, ghosts: ghosts.length, bodies: bodies.length, ...(slow ? {} : { w: renderer.domElement.width, h: renderer.domElement.height }) }; }) : null;
+// Where and what, enough to stand in the same place again: the body, the
+// position in the body's own (spinning) frame, the view direction in that
+// frame, speed, weather, view mode and the graphics setting.
+const r5 = v => +v.toFixed(5), r2 = v => +v.toFixed(2);
+function perfWhere() {
+  const o = { st: P.state, mode, q: quality.mode, port: location.port, wd: navigator.webdriver || undefined, nb: nb?.name, R: nb ? Math.round(nb.R) : null, alt: Number.isFinite(alt) ? Math.round(alt) : null };
+  if (nb) { const qi = nb.terrain?.qi || nb.spinQ?.clone().invert(), here = (P.state === 'walk' ? walk.pos : P.pos).clone().sub(nb.pos), d = here.clone().normalize(), f = V(0, 0, -1).applyQuaternion(cam.quaternion);
+    if (qi) { d.applyQuaternion(qi); f.applyQuaternion(qi); } o.dir = [r5(d.x), r5(d.y), r5(d.z)]; o.look = [r2(f.x), r2(f.y), r2(f.z)]; o.r = Math.round(here.length()); }
+  else o.sys = sys?.main?.name;
+  o.v = Math.round(P.state === 'walk' ? walk.velocity.length() * 10 : P.w * 10) / 10;
+  if (P.state === 'walk') Object.assign(o, { rover: walk.rover || undefined, pov: walk.pov || undefined, fly: walk.flying || undefined, swim: walk.swimming || undefined, dive: walk.diving || undefined, cave: !!cave || undefined });
+  if (inside) Object.assign(o, { deck: inside.deck, seat: inside.buck || undefined, lift: !!inside.lift || undefined });
+  if (wx.f > .02) o.wx = wx.k + ':' + r2(wx.f); if (nb?.terrain?.u?.uCov) o.cov = r2(nb.terrain.u.uCov.value); if (cloudIn > .01) o.inCloud = r2(cloudIn);
+  if (props.farJob) o.farJob = 1; if (elev.out > .01 && elev.out < .99) o.lift = r2(elev.out); if (P.state === 'walk' && elev.ride) o.ride = 1;
+  return o;
+}
+const perf = import.meta.env.DEV ? perfLog(slow => { const r = renderer.info.render, c = laser.counts(), rs = rockStats(); return { ...perfWhere(), calls: r.calls, ktri: Math.round(r.triangles / 1000), scale: +post.scale.toFixed(2), ...c, rockQ: rs.queue, rockMs: rs.ms, ghosts: ghosts.length, bodies: bodies.length, ...(slow ? {} : { w: renderer.domElement.width, h: renderer.domElement.height, dpr: devicePixelRatio }) }; }) : null;
+// Once per session: the save itself (universe seed, position, landscapes)
+// and the settings, so a slow moment can be replayed in the same universe.
+if (perf) setTimeout(() => { let save = null; try { save = JSON.parse(localStorage.getItem(KEY)); } catch { }
+  if (save && JSON.stringify(save).length > 600000) save = { ...save, landscapes: '(too large: ' + Object.keys(save.landscapes || {}).length + ' landscapes)' };
+  perf.event('session', { ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, q: quality.mode, save, at: st.at, seed: st.seed, n: st.n, hostiles: localStorage.getItem('afterlight-hostiles') }); }, 4000);
 const profile=import.meta.env.DEV && import.meta.hot
   ? createProfile(renderer,row=>import.meta.hot.send('afterlight:frames',row)) : null;
 if(profile) {
