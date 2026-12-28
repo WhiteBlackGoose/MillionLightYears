@@ -4,7 +4,7 @@ import {fittingRoom} from './wardrobe.js';
 import {aimLights} from './headlights.js';
 import {reticleY,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
 import {forecastEvening} from './daylight.js';
-import {anchorShip,placeAnchoredShip,validLanding} from './landing.js';
+import {strutReach,anchorShip,placeAnchoredShip,validLanding} from './landing.js';
 import {roverEffects} from './rover-fx.js';
 import {createCave} from './cavern.js';
 import {swim,swimmable,waterHaze} from './dive.js';
@@ -851,14 +851,14 @@ function legStep(dt) {
   if ((legStep.t = (legStep.t || 0) - dt) > 0 && legGround.length) return; legStep.t = .2;
   const qi = shipQi(), hAt = d => nb.R + nb.terrain.height(d);
   for (let i = 0; i < ship.legCount; i++) {
-    const W = fromShip(ship.footAt(i, 0)), rel = W.clone().sub(nb.pos), d = rel.clone().normalize();
-    const gap = (rel.length() - hAt(d)) / SCALE;
+    const rel = e => fromShip(ship.footAt(i, e)).sub(nb.pos), gap = e => { const p = rel(e), r = p.length(); return r - hAt(p.divideScalar(r)); };
+    const e = strutReach(gap), d = rel(e).normalize();
     // Normal from the slope over 2 m around the foot.
     const t1 = V(1, 0, 0).cross(d); if (t1.lengthSq() < .01) t1.set(0, 1, 0).cross(d); t1.normalize(); const t2 = d.clone().cross(t1), k = 2 / nb.R;
     const h1 = hAt(d.clone().addScaledVector(t1, k).normalize()) - hAt(d.clone().addScaledVector(t1, -k).normalize());
     const h2 = hAt(d.clone().addScaledVector(t2, k).normalize()) - hAt(d.clone().addScaledVector(t2, -k).normalize());
     const n = d.clone().multiplyScalar(4).addScaledVector(t1, -h1).addScaledVector(t2, -h2).normalize().applyQuaternion(qi);
-    legGround[i] = { e: THREE.MathUtils.clamp(gap / Math.cos(.62), -.45, .7), n };
+    legGround[i] = { e, n };
   }
 }
 function elevStep(dt) {

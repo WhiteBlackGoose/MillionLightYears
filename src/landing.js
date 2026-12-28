@@ -10,6 +10,24 @@ export function placeAnchoredShip(body,ship){
   ship.q.fromArray(pose.orientation).premultiply(body.spinQ).normalize();
 }
 
+// How far a leaning strut must run to put its foot on the ground.
+// gap(e): height of the foot above the ground at extension e. The ground is
+// followed along the strut, as it falls away (or rises) beside the ship.
+export function strutReach(gap,min=-.45,max=1.5){
+  let lo=min;
+  if(gap(lo)<=0)return min;
+  for(let e=min+.06;;e+=.06){
+    const hi=Math.min(e,max);
+    if(gap(hi)<=0){
+      let a=lo,b=hi;
+      for(let i=0;i<8;i++){const m=(a+b)/2;if(gap(m)>0)a=m;else b=m;}
+      return (a+b)/2;
+    }
+    if(hi===max)return max;
+    lo=hi;
+  }
+}
+
 export function anchorShip(body,ship,clearance,localSite,orientation){
   const inverse=body.spinQ.clone().invert();
   const surface=localSite?.clone()??ship.pos.clone().sub(body.pos).applyQuaternion(inverse);

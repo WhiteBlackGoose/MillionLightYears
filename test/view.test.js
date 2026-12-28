@@ -17,3 +17,14 @@ test('chase view in the rover stays behind it', () => {
   const v = chaseView(rover(false), body, up, forward, contacts, 1 / 60);
   assert.ok(!v.pov && v.position.z > 4);
 });
+import { strutReach } from '../src/landing.js';
+test('a leaning leg reaches the ground on level, falling and rising ground', () => {
+  const lean = .62;
+  for (const slope of [0, -.2, -.45, .15]) for (const drop of [-.1, 0, .3]) {
+    const gap = e => drop - e * Math.cos(lean) - slope * e * Math.sin(lean);
+    const e = strutReach(gap);
+    assert.ok(Math.abs(gap(e)) < .003, `slope ${slope} drop ${drop}: ${gap(e)}`);
+  }
+  assert.equal(strutReach(() => 9), 1.5);
+  assert.equal(strutReach(() => -9), -.45);
+});

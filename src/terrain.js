@@ -62,7 +62,7 @@ gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*LDK*2.-1.)*gl_Position.w;
       fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + HEADLIGHTS + GROUND + HOLEGLSL + HEATGLSL + /* glsl */`
       // Relief: metres above the mesh at tile position p. The 2 m and 8 m maps
       // of the materials (weights m, triplanar w), and the mud cracks.
-      const vec3 REL8=vec3(.26,.105,.08),REL2=vec3(.085,.042,.022);
+      const vec3 REL8=vec3(.24,.085,.07),REL2=vec3(.075,.026,.018);
       float relief(vec3 p,vec3 w,vec3 m,float ck,float lod){
         vec3 a=vec3(0),b=vec3(0);vec3 q=p*.5,o=p.zyx*vec3(-.125,.125,.125);
         if(w.x>.02){a+=textureLod(uGH,q.yz,lod).rgb*w.x;b+=textureLod(uGH,o.xy,lod-2.).rgb*w.x;}
@@ -90,7 +90,7 @@ float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),V
        // ragged borders. An even blend would melt the stones into each other.
        vec3 triw=vec3(a2.r-.5,b2.a-.45,0.);triw.z=-triw.x-triw.y;
        triw=pow(max(abs(uRotI*N)+triw*.55,.01),vec3(16.));triw/=triw.x+triw.y+triw.z;triw=max(triw-.06,0.);triw/=triw.x+triw.y+triw.z;
-       float rf=smoothstep(70.,28.,D)*uGTex*(uDive>0.?0.:1.)*(uSea>.5?smoothstep(.1,.8,vA.x):1.);
+       float rf=smoothstep(50.,20.,D)*uGTex*(uDive>0.?0.:1.)*(uSea>.5?smoothstep(.1,.8,vA.x):1.);
        if(rf>0.){
          vec3 Nt=uRotI*N,Vt=uRotI*Vw,w=triw;
          float sl=1.-dot(N,up),hh=vA.x/uHs,k=smoothstep(.0,.16,sl-.12+(b2.a-.45)*.11+max(hh,0.)*.05);
@@ -98,10 +98,10 @@ float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),V
          float sn=smoothstep(uSnowL-.05,uSnowL+.08,vA.w+hh*.42)*smoothstep(.55,.25,sl);
          vec3 m=vec3(k,1.-k-s,s)*rf*(1.-.6*sn)*(1.-clamp(-vA.z,0.,1.)*.6);
          float c=uM1.z*smoothstep(.12,.02,sl)*smoothstep(.75,.45,vA.y+(m0.r-.5)*.5)*rf*smoothstep(35.,15.,D);
-         float lod=max(2.,log2(sqrt(length(gx)*length(gy))*256.+1e-6)+.5);
+         float lod=max(2.8,log2(sqrt(length(gx)*length(gy))*256.+1e-6)+.5);
          float top=dot(m,REL8+REL2)*.5,bot=-top-c*.09,ndv=max(dot(Vt,Nt),0.);
-         vec3 tv=(Vt-Nt*ndv)/max(ndv,.13);
-         int n=int((uEconomy?7.:mix(18.,8.,smoothstep(4.,45.,D)))*mix(1.,.65,smoothstep(.3,.9,ndv)));
+         vec3 tv=(Vt-Nt*ndv)/max(ndv,.2);
+         int n=int((uEconomy?5.:mix(12.,6.,smoothstep(3.,35.,D)))*mix(1.,.7,smoothstep(.3,.9,ndv)));
          float dh=(top-bot)/float(n),h=top,ph=top,pr=top,r=top;
          for(int i=0;i<n;i++){ph=h;pr=r;h-=dh;r=relief(vT+tv*h,w,m,c,lod);if(r>=h)break;}
          // Regula falsi between the last two samples.
@@ -109,10 +109,10 @@ float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),V
          X=vT+tv*h;relA=clamp((h-bot)/max(top-bot,.001),0.,1.);
          relA=mix(.5,relA,rf);
          vec3 Lt=uRotI*uSunDir;float ndl=dot(Lt,Nt);
-         if(!uEconomy&&ndl>.01&&D<50.){
+         if(!uEconomy&&ndl>.01&&D<32.){
            vec3 tl=(Lt-Nt*ndl)/max(ndl,.12);float up2=top-h,o=0.;
-           for(int i=1;i<=7;i++){float t=float(i)/7.;t*=t;float y=h+up2*t;o=max(o,(relief(X+tl*(y-h),w,m,c,lod+.5)-y)/(.012+.07*t));}
-           relS=1.-clamp(o,0.,1.)*smoothstep(50.,30.,D)*.85;
+           for(int i=1;i<=4;i++){float t=float(i)/4.;t*=t;float y=h+up2*t;o=max(o,(relief(X+tl*(y-h),w,m,c,lod+.5)-y)/(.012+.07*t));}
+           relS=1.-clamp(o,0.,1.)*smoothstep(32.,20.,D)*.8;
          }
        }
 #endif
@@ -201,13 +201,13 @@ if(sand>.02&&f4>0.){float w=sin((X.x*96.+X.z*64.+X.y*32.)*6.28318/512.+a2.r*9.+a
          if(tf0>0.){n0=ground3(X.yzx*2.,w.yzx,gx.yzx*2.,gy.yzx*2.,m,g0)+vec4(.5,.5,1.,.5)*(1.-keep);gB+=vec3(g0.z,g0.x,g0.y)*tf0*.7;}
          fr=ground3(X.zyx*vec3(-.125,.125,.125),w.zyx,gx.zyx*.125,gy.zyx*.125,m,gF)+vec4(.5,.5,1.,.5)*(1.-keep);
          gF=vec3(gF.z,gF.y,-gF.x)*.5;
-         vec3 gT=transpose(uRotI)*(gB*tf1*2.5+gF*tf2*(1.5-.4*tf1));
+         vec3 gT=transpose(uRotI)*(gB*tf1*(2.5-.8*m.y)+gF*tf2*(1.5-.4*tf1));
          gr+=gT*(1.+rk);
          float th=mix(.5,nr.a,tf1)*.5+mix(.5,fr.a,tf2)*.3+mix(.5,n0.a,tf0)*.2;
          tao=mix(1.,nr.b,tf1)*mix(1.,mix(1.,fr.b,.8),tf2)*mix(1.,n0.b,tf0*.8);
          // Loose stones are stone, not soil: greyer, whatever the ground's colour.
-         float pebble=m.y*max(smoothstep(.66,.86,nr.a)*tf1,smoothstep(.70,.88,fr.a)*tf2);
-         {float l=dot(uC3,vec3(.3,.55,.15));alb=mix(alb,mix(vec3(l),uC3,.3)*clamp(.17/max(l,.01),.5,2.5),pebble*.75);}
+         float pebble=m.y*max(smoothstep(.55,1.,nr.a)*tf1,smoothstep(.55,1.,fr.a)*tf2);
+         {float l=dot(uC3,vec3(.3,.55,.15));float la=dot(alb,vec3(.3,.55,.15));alb=mix(alb,mix(mix(vec3(l),uC3,.3)*la/max(l,.01),alb,.45),pebble*.6);}
          alb*=mix(1.,(.58+.84*th)*mix(1.,tao,.55),tf2);
        }
 #endif

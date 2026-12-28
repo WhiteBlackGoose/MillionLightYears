@@ -831,6 +831,11 @@ function landingGear(body, b, angle, metal) {
   // The lower piston telescopes out of the cylinder so that each foot
   // reaches the ground; it runs well up inside, hidden at any extension.
   const slider = pivot(arm, V()), low = batch(slider, 'Oleo piston', metal);
+  // A second sleeve between the two slides half as far, for steep ground.
+  const sleeve = pivot(arm, V()), mid = batch(sleeve, 'Oleo sleeve', metal);
+  mid.drum(steel, .81, .94, .0725, .0725, 12);
+  mid.drum(gold, 1.255, .04, .082, .082, 12);
+  mid.flush();
   leg.drum(charcoal, .648, 1.27, .12, .079, 12);
   low.drum(silver, 1.315, 1.63, .066, .066, 12);
   low.drum(steel, 2.177, .215, .105, .078, 12);
@@ -861,7 +866,7 @@ function landingGear(body, b, angle, metal) {
     rib.box(steel, .187, 0, .154, .145, .052, .018);
   }
   pad.flush();
-  return { hub, arm, slider, ankle, length };
+  return { hub, arm, slider, sleeve, ankle, length };
 }
 
 const viewVertex = /* glsl */`
@@ -1144,6 +1149,7 @@ export function buildShip() {
         arm.rotation.y = (.985 * PI) * (1 - st.gear) + .62 * st.gear;
         L.e = ease(L.e || 0, g && st.gear > .9 ? g.e : 0, dt, 2.5);
         slider.position.z = L.e;
+        L.sleeve.position.z = Math.max(0, L.e) / 2;
         L.n = (L.n || V(0, 0, -1)).lerp(g && st.gear > .9 ? g.n : V(0, 0, -1), 1 - Math.exp(-dt * 3)).normalize();
         // Shoe flat on the ground: its +z (down through the sole) along -n,
         // tilting no more than 30 degrees from the ship's axis.

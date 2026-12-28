@@ -11,6 +11,7 @@ import { detailU } from './detail.js';
 import { FAR } from './core.js';
 import { shU, SHGLSL } from './shadow.js';
 import { groundMaps, GROUND } from './ground-maps.js';
+import { NearGround, NEARGROUND, groundUniforms } from './near-ground.js';
 import { faceDir, dirFace, hash01, noise } from './height.js';
 const Y = V(0, 1, 0), col = v => new THREE.Color(v.x, v.y, v.z);
 // ---------- geometry
@@ -325,52 +326,75 @@ function gallery(P, stone, mineral) {
 // Same triplanar rock maps as the terrain close up (2 m and 60 cm), in the
 // rock's own space so the detail sticks to it.
 const ROCKTEX = `vec3 rG=vec3(0);{float dd=length(vWq),rf=smoothstep(320.,10.,dd),r1=smoothstep(90.,8.,dd),r2=smoothstep(30.,3.,dd);
- if(rf>0.){vec3 w=pow(abs(vON),vec3(4.));w/=w.x+w.y+w.z;vec3 dx=dFdx(vQ),dy=dFdy(vQ),g1=vec3(0),g2=vec3(0),g3=vec3(0);
+ if(rf>0.){vec3 w=pow(abs(vON),vec3(8.));w/=w.x+w.y+w.z;vec3 dx=dFdx(vQ),dy=dFdy(vQ),g1=vec3(0),g2=vec3(0),g3=vec3(0);
   vec4 t1=vec4(.5,.5,1.,.5),t2=t1;
-  if(r1>0.)t1=triT(uGRock,vQ*.5,w,dx*.5,dy*.5,g1,1.);
-  if(r2>0.)t2=triT(uGRock,vQ.yzx*1.6,w.yzx,dx.yzx*1.6,dy.yzx*1.6,g2,1.);
-  vec4 t3=triT(uGRock,vQ.zxy*.11,w.zxy,dx.zxy*.11,dy.zxy*.11,g3,1.);
-  rG=g1*2.6*r1+vec3(g2.z,g2.x,g2.y)*1.6*r2+vec3(g3.y,g3.z,g3.x)*1.4*rf;
-  float th=mix(.5,t1.a,r1)*.45+mix(.5,t2.a,r2)*.3+t3.a*.25;
-  diffuseColor.rgb*=mix(1.,(.55+.9*th)*mix(1.,mix(1.,t1.b,r1)*mix(1.,t2.b,r2)*t3.b,.6),rf);}}`;
+  if(r1>0.)t1=triT(uGRock,rQ*.5,w,dx*.5,dy*.5,g1,1.);
+  if(r2>0.)t2=triT(uGRock,rQ.yzx*1.6,w.yzx,dx.yzx*1.6,dy.yzx*1.6,g2,1.);
+  vec4 t3=triT(uGRock,rQ.zxy*.11,w.zxy,dx.zxy*.11,dy.zxy*.11,g3,1.);
+  rG=g1*2.4*r1+vec3(g2.z,g2.x,g2.y)*1.1*r2+vec3(g3.y,g3.z,g3.x)*1.6*rf;
+  float th=mix(.5,t1.a,r1)*.45+mix(.5,t2.a,r2)*.25+t3.a*.3;
+  diffuseColor.rgb*=mix(1.,(.62+.76*th)*mix(1.,mix(1.,t1.b,r1)*mix(1.,t2.b,r2)*t3.b,.6),rf);}}`;
+// Relief on the rock itself: the same two maps traced along the view ray (see
+// terrain.js), so ledges and cracks hide each other and shade each other.
+const ROCKRELIEF = `
+float rockH(vec3 p,vec3 w,float lod){float a=0.,b=0.;vec3 q=p*.5,o=p.zxy*.11;vec3 v=w.zxy;
+ if(w.x>.03){a+=textureLod(uGH,q.yz,lod).r*w.x;}if(w.y>.03){a+=textureLod(uGH,q.zx,lod).r*w.y;}if(w.z>.03){a+=textureLod(uGH,q.xy,lod).r*w.z;}
+ if(v.x>.03){b+=textureLod(uGH,o.yz,lod-2.).r*v.x;}if(v.y>.03){b+=textureLod(uGH,o.zx,lod-2.).r*v.y;}if(v.z>.03){b+=textureLod(uGH,o.xy,lod-2.).r*v.z;}
+ return (a-.5)*.10+(b-.5)*.34;}
+`;
+const ROCKTRACE = `
+{float dd=length(vWq),k=smoothstep(55.,22.,dd)*min(1.,vSc*.4);
+ if(k>.02){vec3 w=pow(abs(vON),vec3(8.));w/=w.x+w.y+w.z;vec3 n=normalize(vON)*(gl_FrontFacing?1.:-1.),v=normalize(-vWq*vRot);
+  float nv=max(dot(v,n),0.),top=.2*k,lod=max(1.5,log2(sqrt(length(dFdx(vQ))*length(dFdy(vQ)))*256.+1e-6)+.5);
+  vec3 tv=(v-n*nv)/max(nv,.22);int c=uEconomy?5:int(mix(11.,6.,smoothstep(4.,40.,dd)));
+  float dh=2.*top/float(c),h=top,ph=top,pr=top,q=top;
+  for(int i=0;i<c;i++){ph=h;pr=q;h-=dh;q=rockH(vQ+tv*h,w,lod)*k;if(q>=h)break;}
+  float t=clamp((ph-pr)/max((ph-pr)+(q-h),1e-5),0.,1.);h=mix(ph,h,t);rQ=vQ+tv*h;
+#if NUM_DIR_LIGHTS > 0
+  vec3 l=normalize(directionalLights[0].direction*vRot);float nl=dot(l,n);
+  if(!uEconomy&&nl>.02&&dd<32.){vec3 tl=(l-n*nl)/max(nl,.15);float o=0.;
+   for(int i=1;i<=4;i++){float e=float(i)/4.;e*=e;float y=h+(top-h)*e;o=max(o,(rockH(rQ+tl*(y-h),w,lod+.5)*k-y)/(.015+.08*e));}
+   rS=1.-clamp(o,0.,1.)*smoothstep(32.,20.,dd)*.8;}
+#endif
+  }}`;
 function surf(o, env) {
   const m = new THREE.MeshStandardMaterial({ color: o.color || '#fff', roughness: o.rough ?? .9, metalness: o.metal || 0, vertexColors: !!o.vc, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: .25, emissive: o.em || '#000', emissiveIntensity: o.ei ?? 1, flatShading: !!o.flat });
   if(o.tree) { m.map=leafMap(); m.alphaTest=.32; }
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, detailU, shU, lamps, { uTm: clock, uHz: env.haze, uHzK: env.hazeK, uC2: { value: o.c2 || new THREE.Color('#fff') }, uFq: { value: o.fq || .5 } }, o.rock ? groundMaps() : {}, o.ground ? { uSky: env.sky, uUp: env.up, uSoil: env.soil, uSunk: { value: o.ground } } : {});
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, detailU, shU, lamps, { uTm: clock, uHz: env.haze, uHzK: env.hazeK, uC2: { value: o.c2 || new THREE.Color('#fff') }, uFq: { value: o.fq || .5 } }, o.rock ? groundMaps() : {}, o.ground ? { uSky: env.sky, uUp: env.up, ...env.near.u, ...groundUniforms(env.ground) } : {});
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ,vWq,vON;varying mat3 vRot;uniform float uTm;').replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat sc=1.;vec3 ip=vec3(0);\n#ifdef USE_INSTANCING\nsc=length(instanceMatrix[0].xyz);ip=instanceMatrix[3].xyz;\n#endif\n${o.wind ? `float wk=max(position.y,0.);wk*=wk*${o.wind};transformed.x+=sin(uTm*1.7+ip.x*.3+ip.z*.2)*wk;transformed.z+=cos(uTm*1.3+ip.z*.35)*wk;` : ''}\nvQ=position*sc+fract(ip*.013)*40.;vON=normal;\n#ifdef USE_INSTANCING\nvRot=mat3(modelViewMatrix)*mat3(instanceMatrix)/sc;\n#else\nvRot=mat3(modelViewMatrix);\n#endif\n`).replace('#include <project_vertex>', '#include <project_vertex>\nvWq=mvPosition.xyz;');
     s.vertexShader = s.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_Position.z=(2.*log2(max(1.+gl_Position.w,1e-6))*${(1 / Math.log2(FAR + 1)).toPrecision(9)}-1.)*gl_Position.w;`).replace('#include <logdepthbuf_pars_vertex>', '');
     s.fragmentShader = s.fragmentShader.replace('#include <logdepthbuf_fragment>', '').replace('#include <logdepthbuf_pars_fragment>', '').replace('#include <common>', '#include <common>\nprecision highp sampler3D;varying vec3 vQ,vWq,vON;varying mat3 vRot;' + SHGLSL + HEADLIGHTS + (o.rock ? GROUND : '') + 'uniform sampler3D uDA,uDB;uniform vec3 uHz,uC2;uniform float uHzK,uFq;')
-      .replace('#include <color_fragment>', o.tex === false ? '#include <color_fragment>' : `#include <color_fragment>\nvec4 ta=texture(uDA,vQ*uFq),tb=texture(uDA,vQ*uFq*5.);float ck=smoothstep(.09,0.,ta.b);diffuseColor.rgb*=.62+.55*ta.r+(tb.a-.5)*.5;${o.rock ? 'diffuseColor.rgb=mix(diffuseColor.rgb,uC2,smoothstep(.45,.75,ta.g+(tb.r-.5)*.4)*.6);diffuseColor.rgb*=1.-.45*ck;'+ROCKTEX : 'diffuseColor.rgb*=.9+.25*tb.g;'}`)
+      .replace('#include <color_fragment>', o.tex === false ? '#include <color_fragment>' : `#include <color_fragment>\nvec4 ta=texture(uDA,vQ*uFq),tb=texture(uDA,vQ*uFq*5.);float ck=smoothstep(.09,0.,ta.b);diffuseColor.rgb*=.62+.55*ta.r+(tb.a-.5)*.5;${o.rock ? 'diffuseColor.rgb=mix(diffuseColor.rgb,uC2,smoothstep(.45,.75,ta.g+(tb.r-.5)*.4)*.6);diffuseColor.rgb*=1.-.45*ck;vec3 rQ=vQ;float rS=1.;'+(o.ground?ROCKTRACE:'')+ROCKTEX : 'diffuseColor.rgb*=.9+.25*tb.g;'}`)
       .replace('#include <emissivemap_fragment>', o.inlay ?
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*smoothstep(.72,1.45,max(vColor.r,max(vColor.g,vColor.b)));' :
         '#include <emissivemap_fragment>')
       .replace('#include <normal_fragment_maps>', o.tex === false ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>\n{vec3 gq=(texture(uDB,vQ*uFq).rgb-.5)*${o.rock ? '1.3' : '.6'}+(texture(uDB,vQ*uFq*4.).rgb-.5)*${o.rock ? '.9' : '.5'};gq=mat3(viewMatrix)*gq;${o.rock?'gq+=vRot*rG;':''}gq-=normal*dot(gq,normal);normal=normalize(normal-gq*1.1);}`)
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nfloat sunS=sunShadow((vec4(vWq,0.)*viewMatrix).xyz,(vec4(normal,0.)*viewMatrix).xyz);reflectedLight.directDiffuse*=sunS;reflectedLight.directSpecular*=sunS;\nreflectedLight.directDiffuse+=diffuseColor.rgb*headlight((vec4(vWq,0.)*viewMatrix).xyz,(vec4(normal,0.)*viewMatrix).xyz);').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat hz=1.-exp(-length(vWq)*uHzK);gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,hz);');
     if(o.ground) {
-      // Resting on the ground: vRest is the height above it, in rock sizes
-      // (x) and in metres (y). Soil gathers low down and in level hollows, the
-      // sky reaches less of the foot, and shade gets the ground's own sky light.
-      s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vRest;uniform vec3 uUp;uniform float uSunk;')
-        .replace('#include <project_vertex>',`#include <project_vertex>
-#ifdef USE_INSTANCING
-{float high=dot(mat3(modelMatrix)*mat3(instanceMatrix)*position,uUp)-uSunk*sc;vRest=vec2(high/sc,high);}
-#else
-vRest=vec2(9.);
-#endif
-`);
-      s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vRest;uniform vec3 uUp,uSky,uSoil;')
+      // Where it meets the ground, soil climbs up the stone in the ground's own
+      // colour and the surface turns with it; the sky reaches less of the foot,
+      // and shade gets the terrain's sky light.
+      s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying float vSc;').replace('#include <project_vertex>','#include <project_vertex>\nvSc=sc;');
+      s.fragmentShader=s.fragmentShader.replace('uniform sampler3D uDA,uDB;','uniform sampler3D uDA,uDB;uniform bool uEconomy;varying float vSc;uniform vec3 uUp,uSky;'+NEARGROUND)
+        .replace('void main() {',ROCKRELIEF+'void main() {')
         .replace('#include <lights_fragment_begin>',`
-{float level=dot(normal,(viewMatrix*vec4(uUp,0.)).xyz),grit=ta.r*.6+tb.a*.4;
- float soil=max(smoothstep(.30,.0,vRest.y+(grit-.5)*.5),smoothstep(.62,.92,level)*smoothstep(.42,.62,grit)*.7);
- diffuseColor.rgb=mix(diffuseColor.rgb,uSoil*(.6+.6*grit),soil*.85);
+vec3 soilC=vec3(.1);float foot=1.;
+{vec3 wp=(vec4(vWq,0.)*viewMatrix).xyz;vec4 at=groundAt(wp);float b=.08+.27*min(vSc,4.),grit=ta.r*.5+tb.a*.3+ta.g*.3;
+ vec3 vu=(viewMatrix*vec4(uUp,0.)).xyz;float level=dot(normal,vu);
+ if(at.x<b*4.+3.){soilC=groundTone(wp,at);
+  float soil=smoothstep(b*1.5,-.1*b,at.x+(grit-.5)*b*1.7);
+  soil=max(soil,smoothstep(.55,.95,level)*smoothstep(.45,.75,grit)*.5*smoothstep(b*4.+3.,b,at.x));
+  diffuseColor.rgb=mix(diffuseColor.rgb,soilC*(.46+.5*grit),soil*.94);
+  normal=normalize(mix(normal,vu,.6*smoothstep(b,-.1*b,at.x)));
+  roughnessFactor=mix(roughnessFactor,.95,soil);material.roughness=max(material.roughness,mix(material.roughness,.95,soil));
+  foot=mix(.62,1.,smoothstep(0.,b*1.8,at.x));}
  material.diffuseColor=diffuseColor.rgb;material.diffuseContribution=diffuseColor.rgb*(1.-metalnessFactor);}
 #include <lights_fragment_begin>`)
         .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-{float level=dot(normal,(viewMatrix*vec4(uUp,0.)).xyz);
- float ao=mix(.38,1.,smoothstep(-.05,.5,vRest.x))*mix(.5,1.,smoothstep(0.,.22,vRest.y))*(1.-.45*ck);
+{float level=dot(normal,(viewMatrix*vec4(uUp,0.)).xyz),ao=foot*(1.-.45*ck);
  // The same sky and sun as the terrain (terrain.js), plus light off the soil.
- reflectedLight.indirectDiffuse=material.diffuseContribution*(uSky*(.55+.45*level)+uSky*uSoil*1.1*max(0.,.5-level)+vec3(.010,.012,.018))*ao;
- reflectedLight.indirectSpecular*=ao*.35;reflectedLight.directDiffuse*=1.5;}`);
+ reflectedLight.indirectDiffuse=material.diffuseContribution*(uSky*(.55+.45*level)+uSky*soilC*1.1*max(0.,.5-level)+vec3(.010,.012,.018))*ao;
+ reflectedLight.indirectSpecular*=ao*.35;reflectedLight.directDiffuse*=1.5*rS;reflectedLight.directSpecular*=rS;}`);
     }
     if(o.tree) {
       // UV zero is wood. Use an elongated grain there and keep soft
@@ -395,7 +419,7 @@ function stoneTint(c) {
 }
 export { rock, surf };
 export class Props {
-  constructor() { this.group = new THREE.Group(); this.group.visible = false; this.sets = []; this.env = { haze: { value: new THREE.Color() }, hazeK: { value: 0 }, sky: { value: V() }, up: { value: V(0, 1, 0) }, soil: { value: new THREE.Color() } }; }
+  constructor() { this.group = new THREE.Group(); this.group.visible = false; this.sets = []; this.env = { haze: { value: new THREE.Color() }, hazeK: { value: 0 }, sky: { value: V() }, up: { value: V(0, 1, 0) }, near: new NearGround() }; }
   clear() {
     this.grass?.dispose(); this.grass=null;
     this.ruins?.dispose();this.ruins=null;
@@ -410,9 +434,9 @@ export class Props {
   setup(body) { this.lods = []; this.farC = this.farJob = null; this.build(body); for (const s of this.lods) { s.id = this.sets.length; this.sets.push(s); } }
   build(body) {
     this.clear(); this.base = null; this.body = body; this.keys = {}; if (!body) return; const s = body.P.seed | 0, r = rng(s + 11), P = body.pal, air = !!body.atm;
-    const add = (geo, matO, o) => { const m = new THREE.InstancedMesh(geo, surf(matO.rock ? { ...matO, ground: o.sink || .05 } : matO, this.env), o.max || 500); m.frustumCulled = false; m.layers.enable(o.far ? 3 : 1); m.count = 0; this.group.add(m); (o.lod ? this.lods : this.sets).push({ m, n: 0, stone: !!matO.rock, id: this.sets.length, ...o }); };
+    const add = (geo, matO, o) => { const m = new THREE.InstancedMesh(geo, surf(matO.rock ? { ...matO, ground: true } : matO, this.env), o.max || 500); m.frustumCulled = false; m.layers.enable(o.far ? 3 : 1); m.count = 0; this.group.add(m); (o.lod ? this.lods : this.sets).push({ m, n: 0, stone: !!matO.rock, id: this.sets.length, ...o }); };
     const RC = stoneTint(col(body.S[0]).lerp(col(P[3]), .5)), G2 = stoneTint(col(body.B[5])).multiplyScalar(1.25);
-    this.env.soil.value.copy(col(body.B[0]).lerp(col(body.B[1]), .5).multiplyScalar(.8));
+    this.env.ground = body.terrain.u;
     this.ruins=new Ruins(this,rock(s+231,4,0),new THREE.MeshStandardMaterial({color:RC.clone().multiplyScalar(.62),roughness:.98}));
     if (body.mineral) {
       const ore=col(body.mineral);
@@ -436,7 +460,7 @@ export class Props {
       }
       const {geometry, segments} = gallery(body.P, RC, col(body.mineral));
       const size = Math.min(28, body.R*.044);
-      add(geometry, {vc:1, inlay:true, rough:.37, metal:.32, fq:.12}, {
+      add(geometry, {vc:1, inlay:true, rock:1, rough:.88, c2:RC.clone().multiplyScalar(.8), fq:.12}, {
         name: ['', 'Ember vault', 'Prism gallery', 'Bloom vault', 'Sail gallery'][body.P.province],
         segments, g:1, cell:size*6, rad:5, p:.27, s:[size*.48,size], pow:1,
         seedK:171, max:81
@@ -546,12 +570,13 @@ export class Props {
     this.farStep(c, cam, body);
     this.ruins.update(cam,now);
     this.rest(cam, camW, body, now);
+    this.env.near.update(cam, camW, body, alt);
     this.group.quaternion.copy(body.terrain.q); this.group.position.copy(this.base).applyQuaternion(body.terrain.q).sub(camW);
   }
   // The rocks nearest the camera, for the shade they leave on the ground.
   rest(cam, camW, body, now) {
     if (!this.near || now - this.restT > 250) { this.restT = now; const L = [], c = cam.clone().sub(this.base);
-      for (const s of this.sets) if (s.stone && s.surface && s.bounds) for (let i = 0; i < s.n; i++) { const b = s.bounds, x = b[i * 4], y = b[i * 4 + 1], z = b[i * 4 + 2], r = (b[i * 4 + 3] - .15) / 1.08, d = Math.hypot(x - c.x, y - c.y, z - c.z) - r;
+      for (const s of this.sets) if (s.stone && s.slope === 1 && s.bounds) for (let i = 0; i < s.n; i++) { const b = s.bounds, x = b[i * 4], y = b[i * 4 + 1], z = b[i * 4 + 2], r = (b[i * 4 + 3] - .15) / 1.08, d = Math.hypot(x - c.x, y - c.y, z - c.z) - r;
         if (r > .15 && d < 55) L.push([d / Math.sqrt(r), x, y, z, r * .8]); }
       this.near = L.sort((a, b) => a[0] - b[0]).slice(0, 16); }
     const u = body.terrain.u, v = V(); u.uRests.value = this.near.length;
