@@ -374,11 +374,12 @@ body.nohud #solar{display:none}
 #sol-head b{font-weight:500;color:#ffe2a8;letter-spacing:.04em;font-size:13px;text-transform:none}
 #sol-head kbd{font:inherit;color:var(--dim);border:1px solid #fff3;padding:0 5px;border-radius:3px}
 #solar.dark #sol-head b{color:var(--dim)}
-#sol-grid{display:grid;grid-template-areas:"a s b" "c s d" "e s f" "g g g";grid-template-columns:128px 26px 128px;gap:6px;margin-top:6px;padding:10px;background:#07060cd8;border:1px solid #ffffff22}
+#sol-grid{display:grid;grid-template-areas:"a s b" "c s d" "e s f" "g g g";grid-template-columns:146px 26px 146px;gap:6px;margin-top:6px;padding:10px;background:#07060cd8;border:1px solid #ffffff22}
 .sol-ship{grid-area:s;border-radius:13px 13px 6px 6px;background:linear-gradient(#ffd9ae44,#ffd9ae18);border:1px solid #ffd9ae55}
 #sol-grid button{position:relative;margin:0;padding:7px 9px;text-align:left;background:#14131c;border:1px solid #6fa8ff55;color:var(--ink);font-size:10.5px;letter-spacing:.04em;overflow:hidden}
 #sol-grid button span{display:block;color:var(--dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.12em}
-#sol-grid button b{display:block;font-weight:500;font-size:13px;color:#cfe4ff;margin-top:2px}
+#sol-grid button b em{float:right;font-style:normal;color:#ffe2a8}
+#sol-grid button b{display:block;font-weight:500;font-size:12px;color:#cfe4ff;margin-top:2px}
 #sol-grid button i{position:absolute;left:0;bottom:0;height:2px;background:#6fb4ff;transition:width .25s}
 #sol-grid button.off{border-color:#ffffff1f;background:#0d0c12}
 #sol-grid button.off b{color:#8a8590}

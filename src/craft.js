@@ -565,10 +565,8 @@ function solarArrays(body, frame, metal) {
         // The aft pack clears first. Swing the truss before the tiles leave
         // the hull so that each station has a clear path past its neighbour.
         const start = (2 - i) * .14;
-        // On the ground, a station too low to clear the trees stays folded.
-        const o = floor < Infinity && i === stations.length - 1 ? 0 : open;
-        const swing = ss(o, start, start + .46);
-        const spread = ss(o, start + .2, start + .72);
+        const swing = ss(open, start, start + .46);
+        const spread = ss(open, start + .2, start + .72);
         const yaw = PI / 2 + (sweep - PI / 2) * swing;
         // The yoke telescopes out as the tiles come off the hull.
         const reach = boom + (rh * 4.6 + .12 + extra[i]) * (.25 + .75 * spread);
@@ -591,7 +589,11 @@ function solarArrays(body, frame, metal) {
           cen.set(reach, 0, 0).applyMatrix4(root);
           const low = q => { nz.set(0, 0, 1).applyQuaternion(q).applyQuaternion(cq.clone().invert()); return cen.z + RC * rh * Math.sqrt(Math.max(0, 1 - nz.z * nz.z)); };
           const g0 = gq.clone();
-          for (let k = 1; k <= 8 && low(gq) > floor; k++) gq.copy(g0).slerp(gq2, k / 8);
+          if (low(gq) > floor) {
+            let a = 0, b = 1; // the least turn that clears it, or level
+            for (let k = 0; k < 9; k++) { const c = (a + b) / 2; if (low(gq.copy(g0).slerp(gq2, c)) > floor) a = c; else b = c; }
+            gq.copy(g0).slerp(gq2, b);
+          }
         }
         gq.slerp(id, 1 - spread);
         hubM.copy(root).multiply(t.makeTranslation(reach, 0, 0)).multiply(t.makeRotationFromQuaternion(gq));
@@ -1107,7 +1109,7 @@ export function buildShip() {
     new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 6 }), V(0, 1.162, 1.31));
   const { halo, shield, shock } = fields(body, glow);
 
-  const st = { spread: 1, gear: 0, stow: 0, spin: 0, pow: 0, lift: 0, open: -.28, ch: 0 };
+  const st = { spread: 1, gear: 0, spin: 0, pow: 0, lift: 0, open: -.28, ch: 0 };
   let last = -1;
   const ship = {
     group: g, body, tips, glow, thrust, flame: main.m.material, st,
@@ -1155,19 +1157,12 @@ export function buildShip() {
         body.position.set(Math.sin(193 * t), Math.cos(157 * t), 0)
           .clampLength(0, 1).multiplyScalar(.006 * Math.min(st.pow, 1));
       }
-      // Arrays stow when landed, and when cruising fast (debris and gas at
-      // tens of km/s), whatever the engines are doing at the time.
-      // Out in sunlight, facing the star; armour at night, in a planet's
-      // shadow, on the final approach, and when cruising fast.
-      const fast = a.rel > 0 ? 1 : THREE.MathUtils.smoothstep(a.w || 0, 2e4, 6e4);
-      const auto = st.force ?? Math.max(fast, a.day === false ? 1 : 0, a.final ? 1 : 0);
-      st.stow = ease(st.stow, auto, dt, 1.2);
-      // Each array also has the pilot's own switch; switched off, it folds
-      // onto the hull whatever the automatic logic wants.
-      for (let k = 0; k < arrayOn.length; k++) arrayStow[k] = ease(arrayStow[k], arrayOn[k] ? auto : 1, dt, 1.2);
+      // Two states, set by the pilot alone: deployed or folded onto the hull.
+      for (let k = 0; k < arrayOn.length; k++) arrayStow[k] = ease(arrayStow[k], arrayOn[k] ? 0 : 1, dt, 1.2);
       if (a.sun) st.sun = (st.sun || a.sun.clone()).lerp(a.sun, 1 - Math.exp(-dt * 1.5)).normalize();
-      // On its legs, every cluster keeps above the tree tops (25 m up).
-      arrayExp = foldArrays(arrayStow, st.sun, st.gear > .5 ? LH_UNITS - 25 / SCALE : Infinity);
+      // Near the ground every cluster turns level to stay 25 m up if it can;
+      // the limit rises into place as the legs come out.
+      arrayExp = foldArrays(arrayStow, st.sun, st.gear > .01 ? LH_UNITS - 25 / SCALE + (1 - st.gear) * 6 : Infinity);
       for (let i = 0; i < wings.length; i++) {
         const { hinge, tip, s, lamp } = wings[i];
         hinge.rotation.z = s * (.104 + Math.max(1 - st.spread, .88 * st.gear) * 1.17) + bank * .096;

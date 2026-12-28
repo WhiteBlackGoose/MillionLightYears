@@ -1630,9 +1630,9 @@ function solarStep(dt) { const el = $('#solar'), show = mode === 'flight' && !wa
   const f = solarFlux(), A = ship.arrays(), w = A.map(a => f * a.area * a.exposure * .32), tot = w.reduce((s, x) => s + x, 0);
   $('#sol-head b').textContent = watts(tot); el.classList.toggle('dark', f <= 0);
   if ($('#sol-grid').hidden) return;
-  A.forEach((a, k) => { const b = $(`#solar .sol-a[data-k="${k}"]`); b.classList.toggle('off', !a.on); const ground = a.on && a.out > .98 && a.exposure === 0 && P.state !== 'fly', out = ground ? 0 : a.out;
-    b.querySelector('b').textContent = ground ? 'Stowed · ground' : out < .02 ? (a.on ? 'Folded' : 'Off') : f <= 0 ? 'In shadow' : watts(w[k]);
-    b.querySelector('i').style.width = (out * 100).toFixed(0) + '%'; });
+  A.forEach((a, k) => { const b = $(`#solar .sol-a[data-k="${k}"]`); b.classList.toggle('off', !a.on);
+    b.querySelector('b').innerHTML = a.on ? `Deployed<em>${watts(w[k])}</em>` : 'Folded';
+    b.querySelector('i').style.width = (a.out * 100).toFixed(0) + '%'; });
   $('#sol-all').textContent = A.every(a => a.on) ? 'Fold all arrays' : 'Deploy all arrays'; }
 // Landing page gallery: a strip of shots, the full grid, and a large view.
 const SHOTS = [['pov-ship', 'First person, looking up at the ship from the grass'], ['walk-chase', 'On foot under the landing legs'], ['lift-ground', 'The glass lift from the ground'], ['lift-ride', 'Riding the capsule down the glass tube'], ['lift-station', 'Arriving at the ground station'], ['launch', 'Lift-off on the blue drive'], ['exotic-landed', 'Landed on an exotic world'], ['lava', 'A lava world'], ['canyon', 'Canyon world, the ship on the ridge'], ['rover-fire', 'Hover rover firing over the sea'], ['orbit', 'One radius above a temperate world'], ['black-hole', 'A black hole and its disc'], ['black-hole-2', 'Turning away from the event horizon'], ['pulsar', 'Pulsar beams sweeping past a nebula'], ['galaxy-map', 'The galaxy map'], ['asteroid-blast', 'A missile hits an asteroid'], ['asteroid-debris', 'Molten core in the debris'], ['split-charge', 'Splitting charge: the blast disc'], ['split-seam', 'The asteroid parts along a molten seam'], ['split-flythrough', 'Flying through the split asteroid'], ['cockpit', 'In the pilot capsule'], ['lift-shaft', 'The glass lift inside the ship'], ['title', 'This page']];
