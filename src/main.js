@@ -21,6 +21,7 @@ import {parkRover,mountRover,parkedPose,parkedContacts,parkingDistance,boardingR
 import { saveExcursion, restoreExcursion } from './surface-save.js';
 import { advanceSuit } from './locomotion.js';
 import { FallWatch } from './fall.js';
+import { fogLayer } from './fog.js';
 import { makeAstronaut } from './astronaut.js';
 import '@fontsource/italiana'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
@@ -73,7 +74,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, po
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 bakeDetail(renderer);
 const post = new Post(renderer), cam = new THREE.PerspectiveCamera(64, 1, .1, FAR), mapCam = new THREE.PerspectiveCamera(50, 1, 1, 20000);
-const scene = new THREE.Scene(); const hazeShell=waterHaze();scene.add(hazeShell); scene.add(skyMesh()); const stars = new Stars(), sky = new Sky(renderer); scene.add(stars.group); const gals = new Galaxies(); scene.add(gals.mesh);
+const scene = new THREE.Scene(); const hazeShell=waterHaze();scene.add(hazeShell); const mist=fogLayer();scene.add(mist); scene.add(skyMesh()); const stars = new Stars(), sky = new Sky(renderer); scene.add(stars.group); const gals = new Galaxies(); scene.add(gals.mesh);
 const ship = buildShip(), trails = new Trails(ship.glow), dust = dustField(), sparks = new Sparks(), weather = weatherField(), props = new Props(), audio = new Audio();
 const exterior=shipContacts(ship,props), rover=makeRover(); scene.add(rover);
 const salvo=roverEffects(scene,audio);
@@ -875,16 +876,16 @@ function elevStep(dt) {
 // capsule and stand: it goes to the other end. Stand on the empty landing
 // and it comes to you. Heights are deck-relative, +down, ship units.
 const LIFT_TIME = 1;
-// Fall warning, right of the view: what the coming landing would do, then
-// what the last one would have done. Nobody gets hurt.
+// Shown right of the view after a hard landing: what that fall would have
+// done. Nobody gets hurt.
 const falls = new FallWatch();
 function fallHud() {
   const e = $('#fall'), f = P.state === 'walk' && !walk.rover && !dead && !inside ? falls.shown : null;
   if (P.state !== 'walk') { falls.reset(); falls.shown = null; }
   e.classList.toggle('on', !!f); if (!f) return;
-  const key = [f.live, f.level, Math.round(f.speed), Math.round(f.height), f.water].join(); if (e.dataset.k === key) return; e.dataset.k = key;
+  const key = [f.level, Math.round(f.speed), Math.round(f.height), f.water].join(); if (e.dataset.k === key) return; e.dataset.k = key;
   e.classList.toggle('lethal', f.level === 2);
-  e.innerHTML = `<b>${f.level === 2 ? 'Lethal fall' : 'Injury-risk fall'}</b><p>${f.live ? 'Impact at' : f.water ? 'Hit the water at' : 'Landed at'} ${Math.round(f.speed)} m/s</p><small>${f.live ? 'Space · jetpack' : 'Fell ' + Math.max(1, Math.round(f.height)) + ' m'}</small>`;
+  e.innerHTML = `<b>${f.level === 2 ? 'Lethal fall' : 'Injury-risk fall'}</b><p>${f.water ? 'Hit the water at' : 'Landed at'} ${Math.round(f.speed)} m/s</p><small>Fell ${Math.max(1, Math.round(f.height))} m</small>`;
 }
 function elevRide(dt) {
   elev.moving = false; walk.liftView = null;
@@ -1205,18 +1206,19 @@ let wxOver = null, fogOver = 0, shotWanted = false;
 function weatherStep(dt, dens, inAir, h, move) {
   const b = nb; let k = 'clear', i = 0; const here = P.state === 'walk' ? walk.pos : P.pos;
   if (b && inAir && b.weather.length && h < b.atm.cloudH * 1.2 + 500 && b.kind === 'rock') { const u = upAt(b, here), n = noise(u.x * 7 + clock.value * .004, u.y * 7, u.z * 7 + clock.value * .003, 5) + .12; k = b.weather[Math.min(b.weather.length - 1, Math.floor((noise(u.x * 3, u.y * 3, u.z * 3, 9) * .7 + .5) * b.weather.length))] || b.weather[0]; i = Math.max(0, Math.min(1, (n + .25) * 2.2)) * Math.max(0, Math.min(1, (b.atm.cloudH * 1.2 + 500 - h) / 1500)); if (k === 'clear') i = 0; }
-  if (wxOver && b?.atm && b.kind === 'rock') { k = wxOver.k; i = k === 'clear' ? 0 : wxOver.i; }
+  if (wxOver && b?.atm && b.kind === 'rock') { k = wxOver.k; i = k === 'clear' ? 0 : wxOver.i; } else if (k === 'mist') i *= .55;
   if (k !== wx.k) { wx.f -= dt * .8; if (wx.f <= 0) { wx.k = k; wx.f = 0; } } else wx.f += (i - wx.f) * dt * .8; const f = Math.max(0, wx.f), K = wx.k, u = weather.u;
-  const S = { rain: [34, .022, [.6, .7, .85], .4, .00009, 0], storm: [44, .026, [.6, .68, .8], .55, .00016, 0], snow: [3.5, .03, [1, 1, 1], .9, .00018, 1.2], blizzard: [16, .016, [1, 1, 1], .9, .0009, 1.5], dust: [22, .02, [.8, .55, .32], .5, .00045, .8], ash: [2.5, .03, [.5, .42, .4], .8, .00012, 1.2], acid: [32, .032, [.74, .94, .29], .76, .009, 0], mist: [0, 0, [1, 1, 1], 0, .0003, 0], diamond: [1.2, .04, [.8, .95, 1], 1, .00003, 1.5] }[K];
+  const S = { rain: [34, .022, [.6, .7, .85], .4, .00009, 0], storm: [44, .026, [.6, .68, .8], .55, .00016, 0], snow: [3.5, .03, [1, 1, 1], .9, .00018, 1.2], blizzard: [16, .016, [1, 1, 1], .9, .0009, 1.5], dust: [22, .02, [.8, .55, .32], .5, .00045, .8], ash: [2.5, .03, [.5, .42, .4], .8, .00012, 1.2], acid: [32, .032, [.74, .94, .29], .76, .009, 0], mist: [0, 0, [1, 1, 1], 0, .03, 0], diamond: [1.2, .04, [.8, .95, 1], 1, .00003, 1.5] }[K];
   let fog = 0, fl = 0;
-  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400; u.uMin.value = inside ? 9.5 : 1; /* past the widest deck (8 m): rain shows only through the windows */ fog = S[4] * f; if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
+  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400; u.uMin.value = inside ? 9.5 : 1; /* past the widest deck (8 m): rain shows only through the windows */ fog = S[4] * (K === 'mist' ? f * f : f); if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
   else weather.mesh.visible = false;
   const inC = b?.terrain ? b.terrain.probe(renderer, dt) : 0; cloudIn = inC;
-  if (inC > .01 && b?.atm) { const up = upAt(b, here), mu = up.dot(b.sunDir), d = Math.max(.03, Math.min(1, mu * 2.2 + .35)), c = b.atm.cloudC, g = inC / (inC + .25); fog = fog + inC * .02; u_fog.lerp(V(c.x * b.sunCol.x, c.y * b.sunCol.y, c.z * b.sunCol.z).multiplyScalar(.62 * d), g); }
-  // Extra fog: up to ~1.5 km visibility at full, coloured like the haze.
-  if (fogOver > 0 && b?.atm && b.terrain) { const d = .0025 * fogOver * fogOver; if (d > fog) { const up = upAt(b, here), day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)), t = b.atm.tau, m = Math.max(t.x, t.y, t.z);
+  if (inC > .01 && b?.atm) { const up = upAt(b, here), mu = up.dot(b.sunDir), d = Math.max(.03, Math.min(1, mu * 2.2 + .35)), c = b.atm.cloudC, g = inC / (inC + .25); u_fog.lerp(V(c.x * b.sunCol.x, c.y * b.sunCol.y, c.z * b.sunCol.z).multiplyScalar(.62 * d), g); }
+  // Extra fog: down to ~100 m of visibility at full, coloured like the haze.
+  if (fogOver > 0 && b?.atm && b.terrain) { const d = .03 * fogOver ** 2.5; if (d > fog) { const up = upAt(b, here), day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)), t = b.atm.tau, m = Math.max(t.x, t.y, t.z);
       const c = V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m).multiply(b.sunCol).multiplyScalar(day * .75); u_fog.lerp(c, fog > 0 ? Math.min(1, (d - fog) / d) : 1); fog = d; } }
-  for (const q of bodies) { const tu = q.terrain?.u || q.u; if (!tu) continue; tu.uFog.value = q === b ? fog : 0; if (tu.uCov && q.atm && q.terrain) { const wet = q === b && ['rain', 'storm', 'snow', 'blizzard', 'acid'].includes(K) ? f : 0, want = q.atm.cloud + (1.05 - q.atm.cloud) * Math.min(1, wet * 1.3) * (q.atm.cloud > .02 ? 1 : 0); tu.uCov.value += (want - tu.uCov.value) * Math.min(1, dt * .6); } tu.uFogC.value.copy(u_fog); tu.uFlash.value = q === b ? fl : 0; if (q.kind === 'gas' && q === b) { const dep = Math.max(0, 1 - h / (q.atm.H * 1.2)); tu.uFog.value = dep > 0 ? dep * dep * .0012 : 0; tu.uFogC.value.copy(q.pal[0]).multiplyScalar(.5 * Math.max(.05, upAt(q, P.pos).dot(q.sunDir))); } }
+  mist.set(b?.terrain && b.atm && !cave && !walk.diving ? { ground: fog, even: inC * .02, height: Math.max(0, camPos.distanceTo(b.pos) - b.R - b.terrain.height(upAt(b, camPos))), from: inside ? 14 : 0, up: upAt(b, camPos), colour: u_fog } : {});
+  for (const q of bodies) { const tu = q.terrain?.u || q.u; if (!tu) continue; if (tu.uFog) tu.uFog.value = 0; if (tu.uCov && q.atm && q.terrain) { const wet = q === b && ['rain', 'storm', 'snow', 'blizzard', 'acid'].includes(K) ? f : 0, want = q.atm.cloud + (1.05 - q.atm.cloud) * Math.min(1, wet * 1.3) * (q.atm.cloud > .02 ? 1 : 0); tu.uCov.value += (want - tu.uCov.value) * Math.min(1, dt * .6); } tu.uFlash.value = q === b ? fl : 0; if (q.kind === 'gas' && q === b) { const dep = Math.max(0, 1 - h / (q.atm.H * 1.2)); tu.uFog.value = dep > 0 ? dep * dep * .0012 : 0; tu.uFogC.value.copy(q.pal[0]).multiplyScalar(.5 * Math.max(.05, upAt(q, P.pos).dot(q.sunDir))); } }
 }
 let gravSaid = '', walkT = 0, THR = 0, cloudIn = 0, takeT = 0, kickF = 0; const shipRel = V(), u_fog = V(), camMove = V(), lastCam = V(), camQ = new THREE.Quaternion();
 function camera(dt, move) {
@@ -1282,7 +1284,7 @@ function camera(dt, move) {
     const {up,jets,blocked}=walk.diving||walk.swimming?swim(walk,b,contacts,motion,dt,space,down,shift):advanceSuit(walk,world,contacts,dt,motion,controls.lift,controls.boost,heading);
     if(!cave) elevRide(dt);
     if(walk.rover || walk.diving || dead || elev.ride) falls.reset();
-    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),velocity:walk.velocity,vy:walk.vy,grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash,body:world,contacts,sea:!cave && swimmable(b)});
+    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash});
     if(walk.rover) {
       walk.obstructed=blocked ? (walk.obstructed||0)+dt : 0;
       if(walk.home && walk.obstructed>.45) {
@@ -1418,7 +1420,7 @@ function camera(dt, move) {
         tu.uField.value.set(p.x,p.y,p.z,walk.rover?1+walk.pressure*.4+walk.burst*6:.65);
       } } else b.sync(camPos); }
   perf?.end('bodyMs');
-  pump(); (props.fogC ||= new THREE.Color()).setRGB(u_fog.x, u_fog.y, u_fog.z); props.fogK = nb?.terrain?.u.uFog.value ?? cloudIn*.02; props.update(nb ? camPos.clone().sub(nb.pos) : V(1, 0, 0), nb, P.state === 'fly' ? alt : Math.min(alt, 100), P.w);
+  pump(); props.update(nb ? camPos.clone().sub(nb.pos) : V(1, 0, 0), nb, P.state === 'fly' ? alt : Math.min(alt, 100), P.w);
   // Natural caves around wherever you are near the ground.
   if (nb?.terrain && nb.terrain.edits) { const loc = camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi); if (loc.length() < nb.R + 20000) (nb.caves ||= new Caves(nb)).update(loc, nb.terrain.edits); }
   holeView.update(nb?.terrain ? nb : null, camPos);
@@ -1580,6 +1582,7 @@ function frameBody(now) {
       walk.rover ? 'rover' : walk.flying ? 'jets' : 'walk');
     if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); } else { simulate(dt); laserStep(dt); botsStep(dt); hud(dt); } }
     if(recording) profile.rendering();
+    mist.prepare(renderer, post.rt);
     if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
     perf?.frame(raw, gpuTimer.ms);
     if(recording) profile.end(raw,post.scale,nb?.terrain?.drawn||0,

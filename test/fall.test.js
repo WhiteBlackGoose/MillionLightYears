@@ -10,26 +10,25 @@ function drop(height, { g = 9.81, lift = () => 0, deck = null } = {}) {
   const walk = { pos: new Vector3(0, R + 1.75 + height, 0), velocity: new Vector3(), vy: 0, grounded: false }, w = new FallWatch(), seen = [];
   for (let i = 0; i < 60 * 12; i++) {
     const l = lift(walk); advanceSuit(walk, body, contacts, 1 / 60, new Vector3(), l, true);
-    seen.push(w.step(1 / 60, { pos: walk.pos, velocity: walk.velocity, vy: walk.vy, grounded: walk.grounded, thrusting: l > 0, impact: walk.impact, body, contacts }));
+    seen.push(w.step(1 / 60, { pos: walk.pos, grounded: walk.grounded, thrusting: l > 0, impact: walk.impact }));
     if (walk.grounded) break;
   }
-  return { live: seen.filter(s => s?.live), end: seen.at(-1), w };
+  return { early: seen.slice(0, -1).filter(Boolean), end: seen.at(-1) };
 }
 
-test('a hop is not a fall', () => { const { live, end } = drop(2); assert.equal(live.length, 0); assert.equal(end, null); });
-test('6 m risks injury, 25 m is lethal, and the warning predicts the landing', () => {
+test('a hop is not a fall', () => { const { end } = drop(2); assert.equal(end, null); });
+test('6 m risks injury, 25 m is lethal, shown only on impact', () => {
   for (const [h, level] of [[6, 1], [25, 2]]) {
-    const { live, end } = drop(h);
-    assert.equal(live[0].level, level); assert.equal(end.level, level); assert.equal(end.live, false);
+    const { early, end } = drop(h);
+    assert.equal(early.length, 0); assert.equal(end.level, level);
     assert.ok(Math.abs(end.speed - Math.sqrt(2 * 9.81 * h)) < .6, 'speed ' + end.speed);
-    assert.ok(Math.abs(live[0].speed - end.speed) < .8, live[0].speed + ' vs ' + end.speed);
     assert.ok(Math.abs(end.height - h) < .6, 'height ' + end.height);
   }
 });
 test('low gravity makes the same drop harmless', () => assert.equal(drop(6, { g: 1.62 }).end, null));
-test('a deck below shortens the predicted fall', () => assert.equal(drop(25, { deck: 23 }).live.length, 0));
-test('the jetpack clears the warning', () => {
-  const { live, end } = drop(60, { lift: w => (w.vy < -12 || w.pos.y - 6e6 < 30) && w.vy < -3 ? 1 : 0 });
-  assert.ok(live.length > 0); assert.equal(end, null);
+test('a deck part of the way down stops the fall there', () => assert.equal(drop(25, { deck: 23 }).end, null));
+test('braking with the jetpack makes the landing safe', () => {
+  const { end } = drop(60, { lift: w => (w.vy < -12 || w.pos.y - 6e6 < 30) && w.vy < -3 ? 1 : 0 });
+  assert.equal(end, null);
 });
 test('water is softer', () => { assert.equal(fallLevel(12, true), 0); assert.equal(fallLevel(30, true), 2); });

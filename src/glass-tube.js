@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clock } from './glsl.js';
+import { fogU } from './fog.js';
 
 // Glass of the lift tubes: clear, with a faint hexagonal carbon lattice
 // (a nanotube's honeycomb rolled into a cylinder), bright at grazing angles
@@ -11,7 +12,7 @@ export function nanoGlass(around = 24, along = 1, log = true) {
   return new THREE.ShaderMaterial({
     defines: log ? {} : { NOLOG: 1 },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    uniforms: { uTime: clock, uRun: { value: 0 }, uRep: { value: new THREE.Vector2(around, along) }, uLen: { value: 1 } },
+    uniforms: { uFogD: fogU, uTime: clock, uRun: { value: 0 }, uRep: { value: new THREE.Vector2(around, along) }, uLen: { value: 1 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -28,7 +29,7 @@ export function nanoGlass(around = 24, along = 1, log = true) {
       }`,
     fragmentShader: /* glsl */`
       varying vec2 vUv; varying vec3 vN, vV;
-      uniform vec2 uRep; uniform float uTime, uRun;
+      uniform vec2 uRep; uniform float uTime, uRun, uFogD;
       #include <logdepthbuf_pars_fragment>
       // Distance to the edges of a hexagonal grid.
       float hexEdge(vec2 p) {
@@ -47,6 +48,9 @@ export function nanoGlass(around = 24, along = 1, log = true) {
         float pulse = uRun * smoothstep(.9, 1., sin(vUv.y * .6 - uTime * 5.) * .5 + .5);
         vec3 c = vec3(.55, .85, 1.) * (line * (.22 + 1.6 * pulse) + fr * .5) + vec3(.03, .05, .07);
         gl_FragColor = vec4(c, clamp(.08 + fr * .5 + line * .35, 0., .85));
+        #ifndef NOLOG
+        gl_FragColor.a *= exp(-uFogD * length(vV)); // drawn over the fog layer
+        #endif
       }`
   });
 }

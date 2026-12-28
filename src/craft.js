@@ -696,7 +696,7 @@ function outerLift(body, { metal, light }) {
   const glassM = nanoGlass(22, 33);
   const segs = Array.from({ length: L.seg }, (_, i) => {
     const r = L.r * (1 - i * .025), g = pivot(tube, V());
-    mesh(g, new THREE.CylinderGeometry(r, r, 1, 40, 1, true).rotateX(PI / 2).translate(0, 0, .5), glassM);
+    mesh(g, new THREE.CylinderGeometry(r, r, 1, 40, 1, true).rotateX(PI / 2).translate(0, 0, .5), glassM).renderOrder = 14;
     return g;
   });
   const collars = segs.map((g, i) => { const c = pivot(tube, V()), b = batch(c, 'Lift collar', metal); b.ring(steel, 0, L.r * (1 - i * .025), .006, 40); b.flush(); return c; });
@@ -750,7 +750,7 @@ function outerLift(body, { metal, light }) {
   for (const a of [.62, PI - .62, PI + .62, -.62]) cb.rod(silver, V(Math.cos(a) * L.cr * .96, Math.sin(a) * L.cr * .96, 0), V(Math.cos(a) * L.cr * .96, Math.sin(a) * L.cr * .96, -L.cap), .006);
   cb.flush();
   const capGlass = nanoGlass(10, 18); capGlass.uniforms.uLen.value = L.cap;
-  for (const c of [PI / 2, 3 * PI / 2]) mesh(car, new THREE.CylinderGeometry(L.cr * .95, L.cr * .95, L.cap, 16, 1, true, c - .95, 1.9).rotateX(PI / 2).translate(0, 0, -L.cap / 2), capGlass);
+  for (const c of [PI / 2, 3 * PI / 2]) mesh(car, new THREE.CylinderGeometry(L.cr * .95, L.cr * .95, L.cap, 16, 1, true, c - .95, 1.9).rotateX(PI / 2).translate(0, 0, -L.cap / 2), capGlass).renderOrder = 14;
   // The ground station: a plinth reaching down into the soil, posts that
   // carry the end of the tube, and a ramp down from the doorway.
   const st = pivot(tube, V()), sb = batch(st, 'Lift station', metal);

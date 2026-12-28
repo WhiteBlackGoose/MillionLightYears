@@ -18,7 +18,7 @@ let idx; { const M = N + 2, a = []; for (let j = 0; j < M - 1; j++) for (let i =
 
 // ---------- atmosphere
 export const ATM = /* glsl */`
-uniform bool uEconomy;uniform vec3 uCamP,uTau,uSunDir,uSunCol,uFogC;uniform float uRk,uHk,uTop,uMie,uFog,uHasAtm,uFlash;
+uniform bool uEconomy;uniform vec3 uCamP,uTau,uSunDir,uSunCol;uniform float uRk,uHk,uTop,uMie,uHasAtm,uFlash;
 vec2 sph(vec3 o,vec3 d,float r){float b=dot(o,d);vec3 p=o-b*d;float q=r*r-dot(p,p);if(q<0.)return vec2(1.,-1.);q=sqrt(q);return vec2(-b-q,-b+q);}
 vec3 sunT(vec3 p){float l=length(p),h=max(l-uRk,0.),mu=dot(p/l,uSunDir);float dip=sqrt(2.*h/uRk);return exp(-(uTau+uMie)*exp(-h/uHk)/(max(mu+dip*.4,0.)+.035))*smoothstep(-.05,.07,mu+dip);}
 vec3 scatter(vec3 o,vec3 d,float t0,float t1,int n,out vec3 T){float c=dot(d,uSunDir);float pr=.0597*(1.+c*c),pm=.0796*(1.-.58)/pow(max(1.58-1.52*c,.02),1.5);vec3 tau=vec3(0),L=vec3(0);float pv=t0;
@@ -44,7 +44,7 @@ export class Terrain {
     this.waves=[]; this.group = new THREE.Group(); this.roots = []; this.frame = 0; this.count = 0;
     this.maxL = Math.max(1, Math.ceil(Math.log2(b.R * 1.5708 / (N - 1) / 1.1)));
     const a = b.atm, p = b.pal;
-    this.u = { ...holeU, ...heat.u, uHot:{value:0}, uDive:{value:0}, uPxR:{value:1e3}, uImpactR:{value:17}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
+    this.u = { ...holeU, ...heat.u, uHot:{value:0}, uDive:{value:0}, uPxR:{value:1e3}, uImpactR:{value:17}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFlash: { value: 0 },
       uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4(0,0,0,0)},uSwimmer:{value:new THREE.Vector4(0,0,0,0)},uSwimDir:{value:V()},uField:{value:new THREE.Vector4(0,0,0,0)}, uLamp: { value: V() }, uLampI: { value: 0 },
       ...detailU, ...groundMaps(), ...shU, ...lamps, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uFor: { value: (() => { const c = b.plantC || b.B[1]; return new THREE.Vector4(c.x, c.y, c.z, b.plants && !b.frozen ? b.type === 'terran' ? 2 : 1 : 0); })() }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
     this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive,uPxR;uniform vec3 uCamP;attribute vec4 aux,morph;attribute vec3 tile;attribute float heat;varying float vHeat;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
@@ -284,8 +284,7 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
        vec3 c=alb*lit*(1.-uM2.y*.35*rk)*(1.-.8*hk)+sp+spec*uSunCol*sT*cs+emi;
        c+=skyc*uM2.y*alb*.9*rk;
        float vein=uM2.x*(1.-water)*(pow(a2.g*f2+(1.-f2)*m1.g*.7,4.)*1.6+pow(a3.g,5.)*f3*1.2);c+=uGlow*vein*(.25+.75*(1.-day))*(1.-hk);
-       if(uHasAtm>.5){float t1=D*.001;vec2 a=sph(uCamP,-Vw,uTop);float t0=max(a.x,0.);vec3 T;if(a.y>t0&&t1>t0){vec3 L=scatter(uCamP,-Vw,t0,t1,D<6000.?2:D<60000.?4:6,T);c=c*T+L;}
-        float fg=1.-exp(-pow(D*uFog,1.2));c=mix(c,uFogC,fg);}
+       if(uHasAtm>.5){float t1=D*.001;vec2 a=sph(uCamP,-Vw,uTop);float t0=max(a.x,0.);vec3 T;if(a.y>t0&&t1>t0){vec3 L=scatter(uCamP,-Vw,t0,t1,D<6000.?2:D<60000.?4:6,T);c=c*T+L;}}
        if(uDive>0.){
          float wave=sin(uTime*1.7+a3.g*18.+a2.r*13.);
          c=c*vec3(.32,.83,.97)*exp(-uDive*.008)+alb*(.6+.17*wave)/(1.+D*D*.005);
@@ -306,9 +305,8 @@ gl_FragDepth=logd(vLW);
       void main(){vec3 d=unab(normalize(vP));vec2 a=sph(uCamP,d,uTop);if(a.y<=0.||a.x>a.y)discard;vec2 g=sph(uCamP,d,uRk*.998);float t0=max(a.x,0.),t1=a.y;bool hit=g.y>0.&&g.x>0.;if(hit)discard;
        vec3 T;vec3 L=scatter(uCamP,d,t0,t1,uEconomy?9:14,T);
        vec3 up=normalize(uCamP);float alt=length(uCamP)-uRk;float mu=dot(d,uSunDir);if(!hit)L+=uSunCol*sunT(uCamP)*pow(max(mu,0.),400.)*uMie*3.*exp(-alt/uHk);
-       float fg=uFog>0.?1.-exp(-uFog*900./max(dot(d,up),.02)):0.;L=mix(L,uFogC,fg);
        float lum=dot(L,vec3(.3,.5,.2));float hide=1.-exp(-lum*22.);// Keep direct sunlight subject to extinction, without the faint-star fade.
-       float tr=dot(T,vec3(.333))*(1.-hide*(1.-smoothstep(.998,.9999,mu)))*(1.-fg);
+       float tr=dot(T,vec3(.333))*(1.-hide*(1.-smoothstep(.998,.9999,mu)));
        // Resolve a direct stellar disc in the sky pass even when the distant
        // star mesh falls below its orbital visibility threshold.
        if(uSunRadius>0.){
@@ -322,7 +320,7 @@ gl_FragDepth=logd(vLW);
          L/=1.+1.65*peak;
          tr*=1.-disc;
          vec3 direct=pow(max(T,vec3(0.)),vec3(.62))*mix(uSunCol,vec3(1.),.36);
-         L+=direct*(disc*26.+halo*.32)*(1.-fg)*smoothstep(-.012,.003,dot(up,d)+sqrt(max(0.,2.*alt/uRk)));
+         L+=direct*(disc*26.+halo*.32)*smoothstep(-.012,.003,dot(up,d)+sqrt(max(0.,2.*alt/uRk)));
        }
        // Depth of the far atmosphere boundary. Terrain shades its own air.
        gl_FragDepth=logd(t1*1000.*max(dot(normalize(vP),uFwd),1e-6));
@@ -352,7 +350,6 @@ gl_FragDepth=logd(vLW);
        if(ta<.006)discard;float tm=tw/ta;float Al=1.-tr;
        float fadeN=smoothstep(0.,th*.05,tm);col*=fadeN;Al*=fadeN;
        vec2 tp=sph(uCamP,d,uTop);vec3 T;float s0=max(tp.x,0.);vec3 L=scatter(uCamP,d,s0,max(tm,s0+.001),5,T);col=col*T+L*Al;
-       float fg=1.-exp(-pow(tm*1000.*uFog*.4,1.2));col=mix(col,uFogC*Al,fg);
        float hz=smoothstep(th*60.,th*20.,tm-0.)*(1.-far)+far;if(alt<uCA){float g2=smoothstep(.0,.035,dot(d,normalize(uCamP)));col*=g2;Al*=g2;}
        gl_FragColor=vec4(doppler(col,d),Al);gl_FragDepth=logd(tm*1000.*max(dot(normalize(vP),uFwd),1e-6));}` })); cl.renderOrder = 12; cl.frustumCulled = false; this.group.add(cl); this.cloud = cl; }
   }
