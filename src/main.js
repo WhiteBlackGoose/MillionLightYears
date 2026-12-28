@@ -47,7 +47,7 @@ import { Shadows } from './shadow.js';
 import { bakeDetail } from './detail.js';
 import { noise } from './height.js';
 import { buildShip, groundBlast } from './craft.js';
-import { SCALE, DECKS, WARDROBE, RAD, floorY, deckOf, CAPS, TUBE, stepBody, N as NDECK } from './interior.js';
+import { SCALE, DECKS, WARDROBE, RAD, floorY, deckOf, levelOf, STOPS, stopOf, CAPS, TUBE, stepBody, N as NDECK } from './interior.js';
 import { Tutorial } from './tutorial.js';
 import { Trails, dustField, Sparks, weatherField, tagLD } from './ship.js';
 import { Audio } from './audio.js';
@@ -242,7 +242,7 @@ $('#visit-wardrobe').onclick=()=>{
   inside.spot=ship.interior.spots.find(s=>s.id==='wardrobe');
   mouse.x=mouse.y=0;
   setPause(false);
-  toast('Deck 08 · Wardrobe · E to change');
+  toast('Deck '+String(stopOf(WARDROBE)+1).padStart(2,'0')+' · Wardrobe · E to change');
 };
 $('#visit-seat').onclick=()=>{
   liftSel=null;
@@ -566,7 +566,7 @@ const look = { on: false, yaw: 0, pitch: 0, q: new THREE.Quaternion() }, camBase
 let wheelA=0,lastRoverScroll=-Infinity,lastSpreadScroll=-Infinity,scrollDirection=0;
 addEventListener('wheel',e=>{
   const delta=e.deltaY*(e.deltaMode?30:1);
-  if(inLift()){ const cur=liftSel??inside.deck; liftSel=Math.max(0,Math.min(NDECK-1,cur+(delta<0?1:-1))); liftWait=.8; return; }
+  if(inLift()){ const cur=liftSel??inside.deck; liftSel=STOPS[Math.max(0,Math.min(STOPS.length-1,stopOf(cur)+(delta<0?1:-1)))]; liftWait=.8; return; }
   if(mode==='map'){
     e.preventDefault();
     gmap.zoom(delta);
@@ -618,9 +618,9 @@ addEventListener('keydown', e => {
   // Lift: a number goes straight there; Space and X (or the wheel) step the
   // choice and the car leaves on its own a moment after the last press.
   if (inLift()) { const I = inside, cur = liftSel ?? I.deck;
-    const dg = /^Digit(\d)$/.exec(e.code), num = dg ? (+dg[1] || 10) - 1 : e.code === 'Minus' ? 10 : -1;
-    if (num >= 0 && num < NDECK) { if (num !== I.deck) { liftSel = num; liftGo(num); } return; }
-    if (e.code === 'Space' || e.code === 'KeyX') { liftSel = e.code === 'Space' ? Math.min(NDECK - 1, cur + 1) : Math.max(0, cur - 1); liftWait = .8; return; }
+    const dg = /^Digit(\d)$/.exec(e.code), num = dg ? +dg[1] - 1 : -1;
+    if (num >= 0 && num < STOPS.length) { const to = STOPS[num]; if (to !== I.deck) { liftSel = to; liftGo(to); } return; }
+    if (e.code === 'Space' || e.code === 'KeyX') { liftSel = STOPS[Math.max(0, Math.min(STOPS.length - 1, stopOf(cur) + (e.code === 'Space' ? 1 : -1)))]; liftWait = .8; return; }
     if ((e.code === 'KeyE' || e.code === 'Enter') && liftSel != null && liftSel !== I.deck) { liftGo(liftSel); return; } }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg) { const d = +dg[1]; setSpeed(d < 2 ? d : gid(d, 0)); return; }
   switch (e.code) {
@@ -1026,12 +1026,12 @@ let liftSel = null, liftWait = 0;
 const inLift = () => !!(inside && inside.tube && !inside.buck && !inside.lift && inside.g > .15 && mode === 'flight' && helpHidden() && !paused);
 function updLift() { let el = $('#lift'); if (!el) { el = document.createElement('div'); el.id = 'lift'; document.body.append(el); } const I = inside, on = !!(I && (I.lift || (I.tube && I.g > .15 && !I.buck)));
   el.classList.toggle('on', on); if (!on) return; const sel = I.lift ? I.lift.to : liftSel ?? I.deck, key = I.deck + ':' + sel; if (el.dataset.k === key) return; el.dataset.k = key;
-  el.innerHTML = '<b>Lift</b>' + DECKS.map((d, i) => `<div class="${i === I.deck ? 'cur' : ''} ${i === sel ? 'sel' : ''}"><i>${i + 1}</i>${d}</div>`).reverse().join(''); }
-function liftGo(to) { const I = inside, n = Math.abs(to - I.deck); I.lift = { to, y0: I.p.y, y1: floorY(to) + .42, t: 0, T: .45 + .34 * Math.sqrt(n) }; audio.tone(220, .25, .08, 'sine', 440); }
+  el.innerHTML = '<b>Lift</b>' + STOPS.map((i, k) => `<div class="${i === levelOf(floorY(I.deck) + .3) ? 'cur' : ''} ${i === sel ? 'sel' : ''}"><i>${k + 1}</i>${DECKS[i]}</div>`).reverse().join(''); }
+function liftGo(to) { const I = inside, n = Math.abs(stopOf(to) - stopOf(I.deck)); I.lift = { to, y0: I.p.y, y1: floorY(to) + .42, t: 0, T: .45 + .34 * Math.sqrt(n) }; audio.tone(220, .25, .08, 'sine', 440); }
 // Pick-and-wait: the car leaves .8 s after the last Space/X/wheel step.
 function liftAuto(dt) { const I = inside; if (!I || I.lift || liftSel == null || !inLift()) { liftWait = 0; return; } if (liftWait > 0 && (liftWait -= dt) <= 0 && liftSel !== I.deck) liftGo(liftSel); }
 function liftCar() { const I = inside, car = ship.interior?.liftCar; if (!car || !I) return; const y = I.lift ? I.p.y - .42 : floorY(I.deck); car.position.y += (y - car.position.y) * (I.lift ? 1 : .2); if (ship.interior.liftGlass) ship.interior.liftGlass.uniforms.uRun.value = I.lift ? 1 : 0; }
-function liftStep(I, dt) { const L = I.lift; L.t += dt; const s = Math.min(1, L.t / L.T); I.p.set(TUBE.x, L.y0 + (L.y1 - L.y0) * ease(s), TUBE.z); I.v.set(0, 0, 0); I.deck = deckOf(I.p.y + .3); if (s >= 1) { I.lift = null; liftSel = null; toast(DECKS[I.deck]); audio.tone(330, .2, .07, 'sine', 330); } }
+function liftStep(I, dt) { const L = I.lift; L.t += dt; const s = Math.min(1, L.t / L.T); I.p.set(TUBE.x, L.y0 + (L.y1 - L.y0) * ease(s), TUBE.z); I.v.set(0, 0, 0); I.deck = levelOf(I.p.y + .3); if (s >= 1) { I.lift = null; liftSel = null; toast(DECKS[I.deck]); audio.tone(330, .2, .07, 'sine', 330); } }
 function apLeg(goal, arr) { const x0 = Math.max(1, goal.distanceTo(P.pos) - arr); return { x0, t: 0, T: Math.min(12, 2.5 + .55 * Math.log10(Math.max(x0, 1e3) / 1e3)) }; }
 function apDetour(A) { const L = A.distanceTo(P.pos), u = A.clone().sub(P.pos).divideScalar(Math.max(L, 1)); let best = null;
   for (const b of bodies) { if (b === target) continue; const m = b.kind === 'blackhole' || b.kind === 'quasar' ? b.R * 30 : b.kind === 'star' || b.kind === 'pulsar' ? b.R * 2 : (b.R + (b.atm ? b.atm.top : 0)) * 1.15; const o = b.pos.clone().sub(P.pos), t = o.dot(u); if (t <= 0 || t >= L) continue; const off = u.clone().multiplyScalar(t).sub(o), q = off.length(); if (q > m) continue; if (!best || t < best.t) best = { t, b, m, off: q > 1 ? off.divideScalar(q) : V(0, 1, 0).cross(u).normalize() }; }
@@ -1327,7 +1327,7 @@ function camera(dt, move) {
     suit.quaternion.copy(cabinQ).multiply(I.q);
     const speed=I.buck || I.lift?0:Math.hypot(I.v.x,I.v.z);
     astronaut.animate(dt,speed,!I.buck && !I.lift && !I.tube && !I.ground,null,I.buck,I.buck);
-    $('#deck-name').textContent='Deck '+String(I.deck+1).padStart(2,'0')+'  ·  '+DECKS[I.deck]+'  /  P  Ship menu';
+    $('#deck-name').textContent='Deck '+String(stopOf(I.deck)+1).padStart(2,'0')+'  ·  '+DECKS[I.deck]+'  /  P  Ship menu';
     inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); inn.u.uAlarm.value = hole ? 1 : 0; inn.update(dt, THR, I.q); inn.pod.visible = true; inn.gimA.visible = true;
     if ((inn.tt -= dt) < 0) { inn.tt = .25; const [n, un] = speedText(P.w); inn.text([P.state === 'landed' ? `Landed on ${nb?.name}` : `${n} ${un}`, hold ? `Gear ${gearName(hold.n)}, ${hold.t}` : glide ? 'Autopilot' : 'Manual', `Waypoint: ${target?.name || 'none'}`, `Felt gravity ${gees(gI.length())}`, `Energy spent: ${si(st.spent || 0, 'J').replace(/<sup>/g, '^').replace(/<[^>]+>/g, '')}`]); }
     cam.quaternion.copy(cabinQ).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
