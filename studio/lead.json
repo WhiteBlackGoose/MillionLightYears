@@ -1,0 +1,19 @@
+{
+ "world": "terran",
+ "seed": 519817853,
+ "site": 2,
+ "fov": 3.5,
+ "lift": 0.15,
+ "side": 0.15,
+ "fog": 0.5,
+ "from": 410,
+ "rock": 8.5,
+ "trees": 1.6,
+ "gap": 0.24,
+ "pose": {
+  "turn": 38,
+  "head": 48,
+  "hip": -1
+ },
+ "meadow": 0.55
+}

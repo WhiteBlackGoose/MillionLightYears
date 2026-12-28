@@ -3,3 +3,6 @@ dist
 archive
 
 .performance/
+
+studio/out
+studio/local.json
