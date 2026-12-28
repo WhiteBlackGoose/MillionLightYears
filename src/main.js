@@ -1202,7 +1202,7 @@ let nearHole = null, lastList = [], voidT = false, galNear = [];
 const arrive = b => Math.max(safeR(b), arrive0(b));
 const arrive0 = b => b.type === 'asteroid' ? b.R * 2.2 + 120 : b.kind === 'rock' ? b.R * 1.35 + (b.atm ? b.atm.top : 0) + 300 : b.kind === 'gas' ? b.R * (b.ring ? 3 : 1.9) : b.kind === 'star' ? b.R * 3.2 : b.kind === 'pulsar' ? b.R * 60 : b.R * 18;
 // Set from the Insert menu: a fixed weather (kind, intensity) and extra fog.
-let wxOver = null, fogOver = 0, shotWanted = false;
+let wxOver = null, fogOver = 0, shotWanted = false, fogNow = 0, cloudFog = 0;
 function weatherStep(dt, dens, inAir, h, move) {
   const b = nb; let k = 'clear', i = 0; const here = P.state === 'walk' ? walk.pos : P.pos;
   if (b && inAir && b.weather.length && h < b.atm.cloudH * 1.2 + 500 && b.kind === 'rock') { const u = upAt(b, here), n = noise(u.x * 7 + clock.value * .004, u.y * 7, u.z * 7 + clock.value * .003, 5) + .12; k = b.weather[Math.min(b.weather.length - 1, Math.floor((noise(u.x * 3, u.y * 3, u.z * 3, 9) * .7 + .5) * b.weather.length))] || b.weather[0]; i = Math.max(0, Math.min(1, (n + .25) * 2.2)) * Math.max(0, Math.min(1, (b.atm.cloudH * 1.2 + 500 - h) / 1500)); if (k === 'clear') i = 0; }
@@ -1217,7 +1217,7 @@ function weatherStep(dt, dens, inAir, h, move) {
   // Extra fog: down to ~100 m of visibility at full, coloured like the haze.
   if (fogOver > 0 && b?.atm && b.terrain) { const d = .03 * fogOver ** 2.5; if (d > fog) { const up = upAt(b, here), day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)), t = b.atm.tau, m = Math.max(t.x, t.y, t.z);
       const c = V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m).multiply(b.sunCol).multiplyScalar(day * .75); u_fog.lerp(c, fog > 0 ? Math.min(1, (d - fog) / d) : 1); fog = d; } }
-  mist.set(b?.terrain && b.atm && !cave && !walk.diving ? { ground: fog, even: inC * .02, height: Math.max(0, camPos.distanceTo(b.pos) - b.R - b.terrain.height(upAt(b, camPos))), from: inside ? 14 : 0, up: upAt(b, camPos), colour: u_fog } : {});
+  fogNow = fog; cloudFog = inC * .02;
   for (const q of bodies) { const tu = q.terrain?.u || q.u; if (!tu) continue; if (tu.uFog) tu.uFog.value = 0; if (tu.uCov && q.atm && q.terrain) { const wet = q === b && ['rain', 'storm', 'snow', 'blizzard', 'acid'].includes(K) ? f : 0, want = q.atm.cloud + (1.05 - q.atm.cloud) * Math.min(1, wet * 1.3) * (q.atm.cloud > .02 ? 1 : 0); tu.uCov.value += (want - tu.uCov.value) * Math.min(1, dt * .6); } tu.uFlash.value = q === b ? fl : 0; if (q.kind === 'gas' && q === b) { const dep = Math.max(0, 1 - h / (q.atm.H * 1.2)); tu.uFog.value = dep > 0 ? dep * dep * .0012 : 0; tu.uFogC.value.copy(q.pal[0]).multiplyScalar(.5 * Math.max(.05, upAt(q, P.pos).dot(q.sunDir))); } }
 }
 let gravSaid = '', walkT = 0, THR = 0, cloudIn = 0, takeT = 0, kickF = 0; const shipRel = V(), u_fog = V(), camMove = V(), lastCam = V(), camQ = new THREE.Quaternion();
@@ -1420,6 +1420,10 @@ function camera(dt, move) {
         tu.uField.value.set(p.x,p.y,p.z,walk.rover?1+walk.pressure*.4+walk.burst*6:.65);
       } } else b.sync(camPos); }
   perf?.end('bodyMs');
+  // Here, with the camera placed for this frame: the planet covers hundreds of
+  // metres between frames, so an older position would be off by that much.
+  { const b = nb, on = b?.terrain && b.atm && !cave && !walk.diving, up = on && upAt(b, camPos);
+    mist.set(on ? { ground: fogNow, even: cloudFog, height: camPos.distanceTo(b.pos) - b.R - b.terrain.height(up), from: inside ? 14 : 0, up, colour: u_fog } : {}); }
   pump(); props.update(nb ? camPos.clone().sub(nb.pos) : V(1, 0, 0), nb, P.state === 'fly' ? alt : Math.min(alt, 100), P.w);
   // Natural caves around wherever you are near the ground.
   if (nb?.terrain && nb.terrain.edits) { const loc = camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi); if (loc.length() < nb.R + 20000) (nb.caves ||= new Caves(nb)).update(loc, nb.terrain.edits); }
