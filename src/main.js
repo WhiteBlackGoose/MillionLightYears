@@ -23,6 +23,8 @@ import { advanceSuit } from './locomotion.js';
 import { FallWatch } from './fall.js';
 import { fogLayer } from './fog.js';
 import { SolarHolo, icon } from './holo.js';
+import { Title } from './title.js';
+import { readSaves, keepSave, dropSave } from './saves.js';
 import { makeAstronaut } from './astronaut.js';
 import '@fontsource/italiana'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
@@ -414,7 +416,14 @@ function setAnchor(s) {
   { const rn = P.ref?.name; initMotion(); for (const s0 of st.splits?.[splitKey()] || []) { const b = bodies.find(q => q.name === s0.name); const tr = performance.now(); if (b) { if (s0.v === 2) breakApart(b, s0.t, false, s0.blast && { c: V().fromArray(s0.blast.c), r: s0.blast.r, E: s0.blast.E }); else breakBody(b, V().fromArray(s0.n), s0.off, s0.t, false, s0.speed ?? null, s0.rubble ?? b.R < 260); } perf?.event('replay', { body: s0.name, ms: Math.round(performance.now() - tr) }); } motionStep(true); P.ref = rn ? bodies.find(b => b.name === rn) || null : null; if (tracking && !tracking.star && !bodies.includes(tracking)) tracking = null; }
   hover = null; buildMarkers(); $('#place h2').textContent = sys.name; $('#place p').textContent = `${starClass(s)}, ${bodies.length - 1} known bodies, ${cur.name}`; audio.chord(s.k === 'star' ? ['star', 'binary', 'nebula'][s.seed % 3] : s.k);
 }
-function spawn(saved) { const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
+// Down on the world picked under "Start from", before the picture opens.
+async function settle(dest) {
+  const b = target, db = dryGround(b, P.pos.clone().sub(b.pos).normalize()), u = db.clone().applyQuaternion(b.spinQ);
+  P.pos.copy(b.pos).addScaledVector(u, b.R + Math.max(0, b.terrain.raw(u)) + 2500); P.w = 0; P.ref = b;
+  for (let i = 0; i < 400; i++) { simulate(.0001); if (nb === b && b.terrain.ready) break; await new Promise(r => setTimeout(r, 20)); }
+  if (nb !== b) return; devLand(db); if (dest.how === 'walk') stepOut();
+}
+function spawn(saved, dest) { const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
   target = null; anchor = null; P.landing=null;
   if (saved) { setGalaxy(uni.byId(saved.g)); const sid = saved.star.id.split('|').pop(), m = stars.marks.find(m => m.id.split('|').pop() === sid); setAnchor(m || { ...saved.star, G: cur }); P.pos.fromArray(saved.pos); P.q.fromArray(saved.q); target = sys.main;
     // Load terrain around the current location of the saved site, even when
@@ -427,6 +436,13 @@ function spawn(saved) { const setOrigin = () => { if (!st.origin) { const u = un
       P.landing=null;
       P.ref=host;
     }
+  }
+  else if (dest) {
+    setAnchor(stars.marks.find(m => m.id === dest.mark.id) || stars.marks[0]);
+    const b = bodies.find(b => b.name === dest.body) || sys.main, lit = b.sunDir?.lengthSq() > .5;
+    const n = lit ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .9) : V(.35, .25, 1); if (lit) n.y += .2; n.normalize();
+    const k = { asteroid: 4, blackhole: 22, quasar: 26, pulsar: 40, nebula: 60, binary: 14, star: 7, gas: 3.4 }[dest.kind] || 2.7;
+    P.pos.copy(b.pos).addScaledVector(n, b.R * k); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b;
   }
   else { setAnchor(stars.marks[0]); const b = bodies.find(b => b.type === 'terran' && !b.moon), n = b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .95); n.y = .22; n.normalize(); P.pos.copy(b.pos).addScaledVector(n, b.R * 2.7); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b; }
   F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); trip = null; picked = false; hold = null; EN.last = 0; EN.skip = true; setTimeout(setOrigin); P.w = 0; P.thr = .3; P.drift.set(0, 0, 0); P.hull = 100; P.state = 'fly'; P.inv = 3; galPos(); stars.update(gal, 0, px()); sky.bakeNow(stars, gal); envMap(); trails.reset();
@@ -739,6 +755,8 @@ function leaveCave() {
   cave.dispose();cave=null;walk.caveEntry=null;
   saveNow();
 }
+// Dev only: a camera for the pictures, up => ({ position, look, up? }).
+let photo = null;
 const walk = { velocity: V(), grounded:true, pos: V(), yaw: 0, pitch: 0, vy: 0, fwd: V() }; let land = null;
 const upAt = (b, p) => p.clone().sub(b.pos).normalize();
 const LH = 3.94 * SCALE, K9 = SCALE / 9; // height of the ship's centre when it stands on its legs
@@ -1326,7 +1344,7 @@ function camera(dt, move) {
     const drive=walk.rover ? Math.max(walk.airDrive,Math.min(1,walk.velocity.length()/40)) : 0;
     audio.propulsion(walk.rover ? .012+.043*drive+walk.burst*3 : firing,walk.rover ? .11+.23*drive+walk.pressure*.26 : 0);
     walk.riderEye = walk.rover && walk.pov ? astronaut.eye(V()).applyQuaternion(suit.quaternion).add(walk.pos).addScaledVector(up,-1.75) : null;
-    const {position,look}=chaseView(walk,world,up,f,contacts,dt);
+    const {position,look}=photo?.(up) ?? chaseView(walk,world,up,f,contacts,dt);
     camPos.copy(position);
     cave?.update(camPos,walk.pos);
     if(walk.diving) {
@@ -1372,6 +1390,7 @@ function camera(dt, move) {
     cam.quaternion.copy(cabinQ).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
   else if (gaze && target && !target.star) { if (!gz) { const l = target.sunDir && target.sunDir.lengthSq(); const d = P.pos.clone().sub(target.pos); gz = { a: l ? Math.atan2(target.sunDir.x, target.sunDir.z) + .8 : Math.atan2(d.x, d.z), p: 0 }; } gz.a += dt * .05; gz.p += dt * .1; const D = target.kind === 'rock' ? target.R * 2.6 : arrive(target) * 1.15; camPos.set(Math.sin(gz.a) * D, D * (.16 + .12 * Math.sin(gz.p)), Math.cos(gz.a) * D).add(target.pos); m4.lookAt(camPos, target.pos, V(0, 1, 0)); cam.quaternion.setFromRotationMatrix(m4); P.w = 0; P.pos.copy(camPos); P.q.copy(cam.quaternion); }
   else { const tall = nb && (P.state === 'landed' || (P.state === 'descend' && land && (land.phase === 'down' || F.dot(upAt(nb, P.pos)) > .55)) || (leaving && alt < 420)); if (tall) { const u = upAt(nb, P.pos), hh = (land?.h || V(1, 0, 0).applyQuaternion(P.q)).clone(); hh.addScaledVector(u, -hh.dot(u)); if (hh.lengthSq() < .01) hh.set(1, 0, 0).applyQuaternion(P.q).addScaledVector(u, -u.x); hh.normalize().addScaledVector(u, P.state === 'landed' ? -.02 : -.12); m4.lookAt(V(), hh, u); camQ.setFromRotationMatrix(m4); } else camQ.copy(P.q); camBase.slerp(camQ, 1 - Math.exp(-dt * 5.5)); if (!look.on && !look.pinned) { look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.exp(-dt * 4); look.pitch *= Math.exp(-dt * 4); } look.q.setFromEuler(eul.set(look.pitch, look.yaw, 0, 'YXZ')); eul.order = 'XYZ'; cam.quaternion.copy(camBase).multiply(look.q); A.set(0, tall ? 1.2 : 3.4, tall ? 15 : 19).multiplyScalar(SCALE).applyQuaternion(cam.quaternion); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); if (nb?.terrain && alt < 400) { const u = upAt(nb, camPos), g = nb.R + nb.terrain.height(u) + 1.2, d = camPos.distanceTo(nb.pos); if (d < g) { camPos.addScaledVector(u, g - d); shipRel.addScaledVector(u, d - g); } } }
+  if (photo && P.state !== 'walk' && !inside) { const u = nb?.terrain ? upAt(nb, P.pos) : V(0, 1, 0).applyQuaternion(P.q), v = photo(u); camPos.copy(v.position); cam.quaternion.setFromRotationMatrix(m4.lookAt(V(), v.look, v.up || u)); shipRel.copy(P.pos).sub(camPos); }
   if(P.state==='landed' && walk.parked && nb?.terrain)showParked(parkedPose(walk.parked,nb,exterior,dt),nb,dt);
   if (P.state === 'walk' || (gaze && !inside)) shipRel.copy(P.pos).sub(camPos); camMove.copy(camPos).sub(lastCam); lastCam.copy(camPos); if (P.pos.length() > 1e14) camMove.copy(move); if (camMove.length() > 1e5) camMove.setLength(60);
   ship.group.visible = !dead && (!gaze || !!inside); ship.group.position.copy(shipRel); { const on = (P.state === 'fly' || P.state === 'descend') && !gaze && !dead, accG = on && !hole ? ACC.length() : 0, liftW = 0; if (takeT > 0) ACC.z = Math.min(ACC.z, -.95);  takeT = Math.max(0, takeT - dt); THR = Math.max(accG, GH.acc.length() * .8, liftW * .55);
@@ -1606,7 +1625,7 @@ function frameBody(now) {
       P.state==='walk' ? walk.velocity.length() : P.w,
       Number(P.state==='walk' && astronaut.wake.ports.some(port=>port.level>.1)));
   }
-  else { post.u.uHeat.value = post.u.uBend.value = post.u.uSpeed.value = 0; if (mode === 'title') gmap.a += dt * .015; if (mode === 'map') { const k = 700 * dt; if (keys.KeyA) gmap.pan(k, 0); if (keys.KeyD) gmap.pan(-k, 0); if (keys.KeyW) gmap.pan(0, k); if (keys.KeyS) gmap.pan(0, -k); } gmap.update(dt, mode !== 'map'); post.render(gmap.scene, mapCam); }
+  else { post.u.uHeat.value = post.u.uBend.value = post.u.uSpeed.value = 0; if (mode === 'title') { title.update(dt); if (!title.live) return; gmap.a += dt * .015; } if (mode === 'map') { const k = 700 * dt; if (keys.KeyA) gmap.pan(k, 0); if (keys.KeyD) gmap.pan(-k, 0); if (keys.KeyW) gmap.pan(0, k); if (keys.KeyS) gmap.pan(0, -k); } gmap.update(dt, mode !== 'map'); post.render(gmap.scene, mapCam); }
 }
 { // Hostiles: one switch, and which kinds at what difficulty.
   const on = $('#host-on'), lvl = $('#host-level'), kinds = $('#host-kinds');
@@ -1620,9 +1639,7 @@ function frameBody(now) {
   sync();
 }
 $('#htut').onclick = () => { showHelp(false); tut.open(); }; $('#ptut').onclick = () => { setPause(false); tut.open(); }; $('#resume').onclick = () => setPause(false); $('#phelp').onclick = () => { setPause(false); showHelp(true); }; $('#pmap').onclick = () => { setPause(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); };
-function begin(isNew) { audio.start(); if (isNew) { Object.assign(st, fresh()); delete st.at; loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; $('#title').classList.add('off'); setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; spawn(at); started = true; await ready(); restoreMotion(at); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
-$('#begin').onclick = () => begin(false);
-// Landing page: Play opens the choice of continuing or starting over (with no save it just starts).
+function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); if (isNew) { const seed = st.seed, outfit = st.outfit; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; spawn(at, dest); started = true; await ready(); restoreMotion(at); if (dest && dest.how !== 'far') await settle(dest); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
 // Solar arrays: total output, and a switch for each of the six arrays
 // (port and starboard, fore to aft) and for all of them.
 const solarHolo = new SolarHolo($('#sol-grid'), { set: (k, on) => { ship.setArray(k, on); solarT = 0; }, all: on => { ship.setArray(-1, on); solarT = 0; } });
@@ -1640,23 +1657,16 @@ function solarStep(dt) { const el = $('#solar'), show = mode === 'flight' && !wa
   $('#sol-head b').textContent = watts(tot); el.classList.toggle('dark', f <= 0);
   const ic = f > 0 ? 'sun' : 'eclipse', h = $('#sol-head span'); if (h.dataset.i !== ic) { h.dataset.i = ic; h.innerHTML = icon(ic); $('#sol-head').title = f > 0 ? 'Solar arrays' : 'Solar arrays · in shadow'; }
   if (!$('#sol-grid').hidden) solarHolo.update(A, f > 0, w.map(watts)); }
-// Landing page gallery: a strip of shots, the full grid, and a large view.
-const SHOTS = [['pov-ship', 'First person, looking up at the ship from the grass'], ['walk-chase', 'On foot under the landing legs'], ['lift-ground', 'The glass lift from the ground'], ['lift-ride', 'Riding the capsule down the glass tube'], ['lift-station', 'Arriving at the ground station'], ['launch', 'Lift-off on the blue drive'], ['exotic-landed', 'Landed on an exotic world'], ['lava', 'A lava world'], ['canyon', 'Canyon world, the ship on the ridge'], ['rover-fire', 'Hover rover firing over the sea'], ['orbit', 'One radius above a temperate world'], ['black-hole', 'A black hole and its disc'], ['black-hole-2', 'Turning away from the event horizon'], ['pulsar', 'Pulsar beams sweeping past a nebula'], ['galaxy-map', 'The galaxy map'], ['asteroid-blast', 'A missile hits an asteroid'], ['asteroid-debris', 'Molten core in the debris'], ['split-charge', 'Splitting charge: the blast disc'], ['split-seam', 'The asteroid parts along a molten seam'], ['split-flythrough', 'Flying through the split asteroid'], ['cockpit', 'In the pilot capsule'], ['lift-shaft', 'The glass lift inside the ship'], ['title', 'This page']];
-{ const thumb = ([f, t], i) => `<figure data-i="${i}"><img loading="lazy" src="shots/thumbs/${f}.jpg" alt="${t}"><figcaption>${t}</figcaption></figure>`;
-  $('#gal-grid').innerHTML = SHOTS.map(thumb).join('');
-  $('#gal-strip').innerHTML = [1, 3, 11, 19, 7].map(i => thumb(SHOTS[i], i)).join('') + `<button id="gal-open" class="alt">All ${SHOTS.length} shots</button>`;
-  const show = i => { const v = $('#gal-view'); if (i == null) { v.hidden = true; return; } v.querySelector('img').src = `shots/${SHOTS[i][0]}.jpg`; v.querySelector('p').textContent = SHOTS[i][1]; v.dataset.i = i; v.hidden = false; };
-  const open = v => { $('#gallery').hidden = !v; if (!v) show(null); };
-  for (const f of document.querySelectorAll('#gal-grid figure, #gal-strip figure')) f.onclick = () => { open(true); show(+f.dataset.i); };
-  $('#gal-open').onclick = () => open(true); $('#gal-close').onclick = () => open(false); $('#gal-view').onclick = () => show(null);
-  addEventListener('keydown', e => { if ($('#gallery').hidden) return; const v = $('#gal-view');
-    if (e.code === 'Escape') { if (!v.hidden) show(null); else open(false); }
-    else if (!v.hidden && (e.code === 'ArrowRight' || e.code === 'ArrowLeft')) show((+v.dataset.i + (e.code === 'ArrowRight' ? 1 : SHOTS.length - 1)) % SHOTS.length);
-    e.stopPropagation(); }, true); }
-$('#play').onclick = () => { if (!save) { begin(true); return; } $('#play-menu').hidden = !$('#play-menu').hidden; $('#play').classList.toggle('open', !$('#play-menu').hidden); };
-{ let sure = false; $('#again').onclick = () => { if (!save || sure) { begin(true); return; } sure = true; $('#again').classList.add('sure'); $('#again small').textContent = 'Your save will be replaced · click again to start over'; setTimeout(() => { sure = false; $('#again').classList.remove('sure'); $('#again small').textContent = 'Start over from the first star'; }, 4000); }; }
-if (save) { const crew = save.landed ? ` · ${save.landed} landing${save.landed > 1 ? 's' : ''}` : ''; $('#save-info').textContent = `Universe ${roman(save.n || 1)}${crew}`; $('#play').textContent = 'Play'; }
-$('#title .lede').innerHTML = 'Every star you can see is a place you can reach.<br>Fly close to light, land anywhere, walk out under another sky.';
+// Landing page. The game in the save slot moves to the earlier saves before
+// another one takes its place.
+const keepCurrent = () => keepSave(localStorage, save, Date.now());
+const title = new Title($('#title'), { save, saves: () => readSaves(localStorage), places: () => stars.marks,
+  onPlay: () => begin(!save),
+  onNew: () => keepCurrent() && (begin(true), true),
+  onDrop: id => dropSave(localStorage, id),
+  onLoad: s => { if (!keepCurrent()) return false; try { localStorage.setItem(KEY, JSON.stringify(s.save)); } catch { return false; } dropSave(localStorage, s.id);
+    save = s.save; for (const k in st) delete st[k]; Object.assign(st, fresh(), save); astronaut.equip(st.outfit); loadGalaxy(); begin(false); return true; },
+  onStart: dest => { if (!keepCurrent()) return false; begin(true, dest); return true; } });
 gmap.D = gmap.tD = 57000; gmap.e = .42; loadGalaxy(); { const m = stars.marks[0]; sky.bakeNow(stars, V(m.x, m.y, m.z)); } drawSpectrum(); requestAnimationFrame(frame);
 // Dev only: ?surface continues the game and, unless already on the ground,
 // puts the ship down on the nearest world with terrain and steps outside.
@@ -1765,4 +1775,4 @@ if (import.meta.env.DEV && devSurface !== null) {
     goSurface(b, devSurface === 'ship' ? 'ship' : 'walk');
   },200);
 }
-if (import.meta.env.DEV) window.__g = { goStar, ship, elev, D, F, bots, HOST, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };
+if (import.meta.env.DEV) window.__g = { set photo(f) { photo = f; }, set wx(v) { wxOver = v; }, set fog(v) { fogOver = v; }, title, begin, goStar, ship, elev, D, F, bots, HOST, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };

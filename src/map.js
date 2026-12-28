@@ -18,7 +18,7 @@ export class GMap {
     btn('#mYou', () => this.goYou(60)); btn('#mGal', () => { this.tF.set(...this.G.pos); this.tD = this.G.R * 2.3; }); btn('#mUni', () => { this.tD = 4.5e6; });
     for (const s of ['mousedown', 'mouseup', 'wheel', 'dblclick']) { $('#mapinfo').addEventListener(s, e => e.stopPropagation()); $('#mapbtn').addEventListener(s, e => e.stopPropagation()); }
   }
-  setUniverse(uni) { this.uni = uni; this.data.uni = uni; for (const o of this.objs.values()) this.freeObj(o); this.objs.clear(); this.G = null; this.sel = this.hot = null; $('#mapinfo').classList.remove('on'); }
+  setUniverse(uni) { this.nl = null; this.uni = uni; this.data.uni = uni; for (const o of this.objs.values()) this.freeObj(o); this.objs.clear(); this.G = null; this.sel = this.hot = null; $('#mapinfo').classList.remove('on'); }
   freeObj(o) { this.scene.remove(o.g); o.g.traverse(x => { x.geometry?.dispose(); x.material?.dispose(); }); }
   // you: {p: universe position (ly), anchor, G}
   open(you) { this.you = you; this.way = you.way; this.sel = null; $('#mapinfo').classList.remove('on'); this.tF.copy(you.p); this.focus.copy(you.p); if (!this.opened || this.tD < 1) { this.tD = this.D = 60000; } if (this.lastYou && this.lastYou.distanceTo(you.p) > this.tD * 2) this.tD = Math.max(this.tD, 300); this.lastYou = you.p.clone(); this.opened = true; }
