@@ -364,3 +364,23 @@ body:not(.flying) #contacts,body:not(.flying) #suitbar,body:not(.flying) #hitmar
 #gal-view p{margin:0;font-size:13px;color:#d8d0c4;letter-spacing:.04em}
 @media (max-width:1100px){#gal-strip figure:nth-child(n+4){display:none}}
 @media (max-width:760px){#gal-strip{display:none}}
+
+/* Solar arrays panel */
+#solar{position:fixed;right:30px;bottom:272px;z-index:6;font-size:11px;letter-spacing:.06em;display:flex;flex-direction:column-reverse;align-items:flex-end}
+#sol-grid{margin:0 0 6px!important}
+#solar[hidden],#sol-grid[hidden]{display:none}
+body.nohud #solar{display:none}
+#sol-head{display:flex;gap:10px;align-items:baseline;padding:7px 12px;background:#07060cb0;text-transform:uppercase;letter-spacing:.16em;font-size:10.5px}
+#sol-head b{font-weight:500;color:#ffe2a8;letter-spacing:.04em;font-size:13px;text-transform:none}
+#sol-head kbd{font:inherit;color:var(--dim);border:1px solid #fff3;padding:0 5px;border-radius:3px}
+#solar.dark #sol-head b{color:var(--dim)}
+#sol-grid{display:grid;grid-template-areas:"a s b" "c s d" "e s f" "g g g";grid-template-columns:128px 26px 128px;gap:6px;margin-top:6px;padding:10px;background:#07060cd8;border:1px solid #ffffff22}
+.sol-ship{grid-area:s;border-radius:13px 13px 6px 6px;background:linear-gradient(#ffd9ae44,#ffd9ae18);border:1px solid #ffd9ae55}
+#sol-grid button{position:relative;margin:0;padding:7px 9px;text-align:left;background:#14131c;border:1px solid #6fa8ff55;color:var(--ink);font-size:10.5px;letter-spacing:.04em;overflow:hidden}
+#sol-grid button span{display:block;color:var(--dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.12em}
+#sol-grid button b{display:block;font-weight:500;font-size:13px;color:#cfe4ff;margin-top:2px}
+#sol-grid button i{position:absolute;left:0;bottom:0;height:2px;background:#6fb4ff;transition:width .25s}
+#sol-grid button.off{border-color:#ffffff1f;background:#0d0c12}
+#sol-grid button.off b{color:#8a8590}
+#sol-grid button:hover{border-color:var(--amber)}
+#sol-all{text-align:center!important;text-transform:uppercase;letter-spacing:.14em!important}

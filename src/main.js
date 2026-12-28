@@ -667,6 +667,7 @@ addEventListener('keydown', e => {
     case 'KeyV': if (P.state === 'walk' && !walk.rover && !inside) { walk.pov = !walk.pov; toast(walk.pov ? 'First person · V for the chase view' : 'Chase view'); break; }
       shared.uMeas.value = 1 - shared.uMeas.value; toast(shared.uMeas.value ? 'Measured: pure length contraction' : 'Seen: aberration and Doppler shift'); break;
     case 'KeyZ': body.classList.toggle('nohud'); break;
+    case 'KeyO': if (!inside || inside.buck) { solarOpen(); break; } break;
     // H: missile (held: keeps firing). Shift+H: the two-stage splitting charge.
     case 'KeyH': if (!e.repeat && P.state === 'walk' && walk.rover && !inside && !dead && !warp) { keys.roverFire = keys.roverTap = true; break; }
       if (!e.repeat && P.state !== 'walk' && !inside) { if (e.shiftKey) splitQ = true; else if (reload <= 0) missileQ = true; } break;
@@ -1522,6 +1523,7 @@ function frameBody(now) {
   const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active){wardrobe.render(dt);return;} if (paused) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
   measureFrame(raw);
+  solarStep(dt);
   if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; Promise.resolve(warp.fn()).catch(e => console.error(e)).then(() => { warp.ready = true; warp.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
   flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * 700 : 0, post.u.uBend.value > .2);
   if (mode === 'flight' || (mode === 'warp' && started && warp?.done && anchor)) {
@@ -1553,6 +1555,30 @@ $('#htut').onclick = () => { showHelp(false); tut.open(); }; $('#ptut').onclick 
 function begin(isNew) { audio.start(); if (isNew) { Object.assign(st, fresh()); delete st.at; loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; $('#title').classList.add('off'); setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; spawn(at); started = true; await ready(); restoreMotion(at); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
 $('#begin').onclick = () => begin(false);
 // Landing page: Play opens the choice of continuing or starting over (with no save it just starts).
+// Solar arrays: total output, and a switch for each of the six arrays
+// (port and starboard, fore to aft) and for all of them.
+const SOL_NAMES = ['Fore port', 'Fore starboard', 'Mid port', 'Mid starboard', 'Aft port', 'Aft starboard'];
+{ const g = $('#sol-grid');
+  g.insertAdjacentHTML('afterbegin', SOL_NAMES.map((n, k) => `<button class="sol-a" data-k="${k}" style="grid-area:${'abcdef'[k]}"><span>${n}</span><b></b><i></i></button>`).join('') + '<button id="sol-all" style="grid-area:g">All arrays</button>');
+  for (const b of g.querySelectorAll('.sol-a')) b.onclick = () => { const k = +b.dataset.k; ship.setArray(k, !ship.arrays()[k].on); solarT = 0; };
+  $('#sol-all').onclick = () => { const on = !ship.arrays().every(a => a.on); ship.setArray(-1, on); solarT = 0; };
+  $('#sol-head').onclick = () => solarOpen(); }
+function solarOpen() { const g = $('#sol-grid'); g.hidden = !g.hidden; solarT = 0; }
+let solarT = 0;
+const watts = w => w >= 1e9 ? (w / 1e9).toFixed(2) + ' GW' : w >= 1e6 ? (w / 1e6).toFixed(2) + ' MW' : w >= 1e3 ? (w / 1e3).toFixed(1) + ' kW' : w.toFixed(0) + ' W';
+// Sunlight on the ship in W/m² (none in a shadow), and what the cells make
+// of it: 32 % efficient, both faces, by how squarely each array faces it.
+function solarFlux() { const m0 = sys?.main; if (!m0?.pos || m0.kind !== 'star') return 0; if (shipSun().day === false) return 0;
+  const Ls = (m0.R / 6.957e8) ** 2 * (m0.T / 5780) ** 4 * 3.828e26, d = P.pos.distanceTo(m0.pos); return Ls / (4 * Math.PI * d * d) * (P.state === 'landed' || P.state === 'walk' ? .75 : 1); }
+function solarStep(dt) { const el = $('#solar'), show = mode === 'flight' && !warp && !dead && !hole && (!inside || inside.buck);
+  el.hidden = !show; if (!show || (solarT -= dt) > 0) return; solarT = .25;
+  const f = solarFlux(), A = ship.arrays(), w = A.map(a => f * a.area * a.exposure * .32), tot = w.reduce((s, x) => s + x, 0);
+  $('#sol-head b').textContent = watts(tot); el.classList.toggle('dark', f <= 0);
+  if ($('#sol-grid').hidden) return;
+  A.forEach((a, k) => { const b = $(`#solar .sol-a[data-k="${k}"]`); b.classList.toggle('off', !a.on); const ground = a.on && a.out > .98 && a.exposure === 0 && P.state !== 'fly', out = ground ? 0 : a.out;
+    b.querySelector('b').textContent = ground ? 'Stowed · ground' : out < .02 ? (a.on ? 'Folded' : 'Off') : f <= 0 ? 'In shadow' : watts(w[k]);
+    b.querySelector('i').style.width = (out * 100).toFixed(0) + '%'; });
+  $('#sol-all').textContent = A.every(a => a.on) ? 'Fold all arrays' : 'Deploy all arrays'; }
 // Landing page gallery: a strip of shots, the full grid, and a large view.
 const SHOTS = [['pov-ship', 'First person, looking up at the ship from the grass'], ['walk-chase', 'On foot under the landing legs'], ['lift-ground', 'The glass lift from the ground'], ['lift-ride', 'Riding the capsule down the glass tube'], ['lift-station', 'Arriving at the ground station'], ['launch', 'Lift-off on the blue drive'], ['exotic-landed', 'Landed on an exotic world'], ['lava', 'A lava world'], ['canyon', 'Canyon world, the ship on the ridge'], ['rover-fire', 'Hover rover firing over the sea'], ['orbit', 'One radius above a temperate world'], ['black-hole', 'A black hole and its disc'], ['black-hole-2', 'Turning away from the event horizon'], ['pulsar', 'Pulsar beams sweeping past a nebula'], ['galaxy-map', 'The galaxy map'], ['asteroid-blast', 'A missile hits an asteroid'], ['asteroid-debris', 'Molten core in the debris'], ['split-charge', 'Splitting charge: the blast disc'], ['split-seam', 'The asteroid parts along a molten seam'], ['split-flythrough', 'Flying through the split asteroid'], ['cockpit', 'In the pilot capsule'], ['lift-shaft', 'The glass lift inside the ship'], ['title', 'This page']];
 { const thumb = ([f, t], i) => `<figure data-i="${i}"><img loading="lazy" src="shots/thumbs/${f}.jpg" alt="${t}"><figcaption>${t}</figcaption></figure>`;
