@@ -47,6 +47,23 @@ uniform vec4 uSelf;uniform float uBury;uniform vec4 uHole[${NHOLE}];`)
   return m;
 }
 
+// Along rays from the body's centre through the cavity's footprint: is the
+// ground below the far side of the sphere on any of them?
+const OFF = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7], [.4, 0], [-.4, 0], [0, .4], [0, -.4]];
+export function cutsSurface(h, R, E) {
+  const l = Math.hypot(h[0], h[1], h[2]) || 1, cx = h[0] / l, cy = h[1] / l, cz = h[2] / l, r = h[3] * .98;
+  let ax = Math.abs(cx) < .9 ? 1 : 0, ay = ax ? 0 : 1;
+  let tx = cy * 0 - cz * ay, ty = cz * ax - cx * 0, tz = cx * ay - cy * ax; const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+  const bx = cy * tz - cz * ty, by = cz * tx - cx * tz, bz = cx * ty - cy * tx, a = Math.min(1.2, r / l * .95);
+  for (const [p, q] of OFF) {
+    let ux = cx + (tx * p + bx * q) * a, uy = cy + (ty * p + by * q) * a, uz = cz + (tz * p + bz * q) * a; const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const t = h[0] * ux + h[1] * uy + h[2] * uz, d2 = l * l - t * t;
+    if (d2 > r * r) continue;
+    const far = t + Math.sqrt(r * r - d2), near = t - Math.sqrt(r * r - d2), g = R + E.height(ux, uy, uz, 2);
+    if (g < far - .5 && g > near - r) return true;
+  }
+  return false;
+}
 export class HoleView {
   constructor(scene, env) {
     this.scene = scene; this.env = env;
@@ -84,6 +101,9 @@ export class HoleView {
       P.setXYZ(i, ux * k, uy * k, uz * k);
       const x = h[0] + ux * k, y = h[1] + uy * k, z = h[2] + uz * k, l = Math.hypot(x, y, z);
       above[i] = l - R - ground(i);
+      // Near the cut line the coarse grid is not good enough on a slope: the
+      // wall stood out above the grass as a thin sliver past the rim.
+      if (Math.abs(above[i]) < h[3] * .35) above[i] = l - R - E.height(x / l, y / l, z / l, 2);
       // The planet's own ground, cut open: soil and roots at the rim, then
       // bedrock in strata, glassy scorch where the blast was hottest.
       const depth = -above[i], band = Math.sin(l / strata + noise(x * .02, y * .02, z * .02, 41) * 2.5);
@@ -122,7 +142,12 @@ export class HoleView {
     // the few kept. Caves put thousands of spheres in the list.
     const cb = camPos.clone().sub(body.pos).applyQuaternion(body.terrain.qi);
     const open = this.open ||= new WeakMap(), R = body.R;
-    const isOpen = h => { let v = open.get(h); if (!v || v.r !== h[3]) { const l = Math.hypot(h[0], h[1], h[2]) || 1; v = { r: h[3], o: l + h[3] > R + E.height(h[0] / l, h[1] / l, h[2] / l, 2) - .5 }; open.set(h, v); } return v.o; };
+    // Open: the ground surface passes through the sphere somewhere, not
+    // only straight above its centre (a tunnel shot sideways into a cliff
+    // has the cliff above it, and stayed drawn as solid wall).
+    // Natural caves (thousands of spheres) keep the cheap test straight up.
+    const cv = this._cv && this._cv.n === (E.caves?.length || 0) && this._cv.b === body ? this._cv.s : (this._cv = { b: body, n: E.caves?.length || 0, s: new Set(E.caves || []) }).s;
+    const isOpen = h => { let v = open.get(h); if (!v || v.r !== h[3]) { const l = Math.hypot(h[0], h[1], h[2]) || 1; v = { r: h[3], o: cv.has(h) ? l + h[3] > R + E.height(h[0] / l, h[1] / l, h[2] / l, 2) - .5 : cutsSurface(h, R, E) }; open.set(h, v); } return v.o; };
     // The sorted order is redone only after 4 m of travel or an edit.
     const C = this.sorted;
     if (!C || C.stamp !== E.stamp || C.n !== E.holes.length || C.at.distanceTo(cb) > 4) {

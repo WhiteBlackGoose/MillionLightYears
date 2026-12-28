@@ -63,13 +63,15 @@ export class Quality {
     const before=this.level, budget=this.period*.88;
     // The window right after a change still holds frames of the old level.
     if (this.settle) { this.settle = 0; this.elapsed = this.frames = this.gpu = this.gpuN = 0; return false; }
-    if (this.gpuN >= 3) {
+    // GPU timers can report far less than a frame really takes (other
+    // passes, the compositor, a throttled GPU): slow frames count anyway.
+    const cost = this.elapsed / this.frames;
+    if (this.gpuN >= 3 && cost < this.period * 1.6) {
       const g = this.gpu / this.gpuN;
       if (g > budget) { this.good = 0; this.level = Math.min(levels.length - 1, this.level + (g > budget * 1.8 ? 2 : 1)); }
       else if (g < budget * .72) { if (++this.good >= 3) { this.level = Math.max(this.mode === 'Auto' ? 1 : 0, this.level - 1); this.good = 0; } }
       else this.good = 0;
     } else {
-      const cost=this.elapsed/this.frames;
       if(cost>this.period*1.25) { this.good=0; this.level=Math.min(levels.length-1,this.level+(cost>this.period*2.6?2:1)); }
       else if(cost<this.period*1.05) { if(++this.good>=7) { this.level=Math.max(1,this.level-1); this.good=0; } }
       else this.good=0;

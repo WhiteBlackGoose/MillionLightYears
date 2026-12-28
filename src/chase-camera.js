@@ -31,6 +31,17 @@ export function chaseView(walk,body,up,forward,contacts,dt) {
     rig.height.value=height+rise;
   } else walk.chase=null;
 
+  // First person, on foot: the eye behind the visor, the view straight
+  // along the mouse heading and pitch.
+  // Riding the outside lift: a still view from beside the glass.
+  if(walk.liftView && !walk.pov) return {position:walk.liftView.clone(),look:walk.pos.clone().sub(walk.liftView).normalize()};
+  if(walk.pov && !walk.rover) {
+    const look=forward.clone().multiplyScalar(Math.cos(walk.pitch)).addScaledVector(up,Math.sin(walk.pitch));
+    walk.boom=0;
+    // Looking down, the head leans out over the chest plate.
+    const lean=Math.max(0,-Math.sin(walk.pitch));
+    return {position:walk.pos.clone().addScaledVector(up,-.1-.1*lean).addScaledVector(forward,.13+.22*lean),look,pov:true};
+  }
   // Orbit only the view. Steering and suspension keep the original heading.
   const orbit=cameraOrbit(walk,dt);
   if(orbit) {

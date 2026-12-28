@@ -106,6 +106,10 @@ export function shipContacts(ship,props) {
       if (!active) return;
       ship.group.updateMatrixWorld(true);
       for(const {mesh,surface} of parts) {
+        // Hidden parts (a stowed lift, an open gate) are not there to stand
+        // on, except ghost groups marked solid (panel collision proxies).
+        let o=mesh; surface.off=false; while(o&&o!==ship.body&&!o.userData.solid){ if(!o.visible){surface.off=true;break;} o=o.parent; }
+        if(surface.off)continue;
         const m=surface.matrix.copy(mesh.matrixWorld);
         m.elements[12]-=ship.group.position.x;
         m.elements[13]-=ship.group.position.y;
@@ -122,6 +126,7 @@ export function shipContacts(ship,props) {
       if (!active) return hit;
       local.copy(point).sub(centre);
       for (const {surface} of parts) {
+        if(surface.off)continue;
         const n=pushSurface(surface,local,radius);
         if(n) { hit=n; point.copy(local).add(centre); }
       }

@@ -93,3 +93,11 @@ test('jet steering disengages after touchdown',()=>{
   assert.equal(w.flying,false);
   assert.equal(jets.length(),0);
 });
+
+test('jetpack in a fall brakes first instead of kicking upward',async()=>{
+  const {suitControls}=await import('../src/surface-controls.js');
+  const walk={grounded:false,grace:0,vy:-12,flying:false};
+  const {lift}=suitControls(walk,1/60,9.8,true,false,false);
+  assert.equal(lift,1);
+  assert.equal(walk.vy,-12);
+});

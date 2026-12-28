@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, clock, V } from './glsl.js';
 import { Interior, SCALE, H, Y0, hullN, WIN, SEG, BIG } from './interior.js';
+import { nanoGlass } from './glass-tube.js';
 
 const PI = Math.PI, TAU = 2 * PI, signs = [1, -1];
 const ease = (a, b, dt, k) => a + (b - a) * (1 - Math.exp(-dt * k));
@@ -117,7 +118,14 @@ function batch(parent, name, standard) {
     }
     bins.clear();
   }
-  return { ...frame(new THREE.Matrix4()), flush };
+  function instances(material, count) {
+    const parts = new THREE.InstancedMesh(mergeGeometries(bins.get(material)), material, count);
+    parts.name = name;
+    parts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    parent.add(parts);
+    return parts;
+  }
+  return { ...frame(new THREE.Matrix4()), flush, instances };
 }
 
 // Loft a sequence of circular or elliptical sections, including partial
@@ -267,7 +275,8 @@ function pressureVessel(b, mats) {
   // External cable trays, expansion joints and engine skirt stiffeners.
   for (let i = 0; i < 8; i++) {
     const a = i * PI / 4;
-    for (const [z0, z1] of [[-3.22, -2.31], [-1.8, -.9], [.35, 1.17], [1.79, 2.95]]) {
+    // The ventral tray stops above the airlock door.
+    for (const [z0, z1] of [[-3.22, -2.31], [-1.8, i === 6 ? -1.22 : -.9], [.35, 1.17], [1.79, 2.95]]) {
       const path = Array.from({ length: 6 }, (_, j) => onHull(z0 + (z1 - z0) * j / 5, a, .043));
       b.pipe(i % 2 ? steel : copper, path, .026);
       for (const pt of [path[1], path[4]]) b.at(pt, a).box(silver, 0, 0, 0, .064, .076, .035);
@@ -423,6 +432,337 @@ function radiator(body, s, metal) {
   return { hinge, s, tip, lamp };
 }
 
+// A common drive head and folding bay for all three pairs. The .64 hinge
+// pitch leaves room for the rails to meet at an acute angle when parked.
+const bay = .64, boom = .84;
+function solarArrays(body, frame, metal) {
+  const carrier = pivot(body, V());
+  const stations = [
+    // The forward saddle straddles the spine between the observation decks.
+    { x: 1.13, y: .24, z: -2.94, count: 8, fan: .95, sweep: -.09, tilt: .69 },
+    { x: 2.03, y: 0, z: -1.18, count: 10, fan: .04, sweep: -.17, tilt: .8 },
+    { x: 2.29, y: -.64, z: 1.24, count: 6, fan: -.92, sweep: -.12, tilt: .76 }
+  ];
+  let count = 0;
+  for (const { x, y, z, count: n } of stations) {
+    count += 2 * n;
+    for (const s of signs) {
+      const fork = frame.at(V(s * x, y, z));
+      // Two load paths from the hull or pod to each cheek of the fork.
+      // Keep the aft saddle beneath the full sweep of the heat exchanger.
+      const aft = z > 0;
+      const foot = V(s * (aft ? 1.75 : y ? .65 : 1.8), aft ? -.29 : 0, z);
+      const base = frame.at(foot);
+      base.box(charcoal, 0, 0, 0, .17, .18, .32);
+      for (const k of signs) {
+        const joint = V(s * (x - .115), y + k * .15, z);
+        for (const j of signs) {
+          const anchor = V(foot.x, foot.y + k * .064, z + j * .138);
+          frame.rod(j > 0 ? pearl : steel, anchor, joint, .048, .04);
+        }
+        fork.box(pearl, -s * .079, k * .15, 0, .31, .052, .19);
+        fork.rod(gold, V(0, k * .176, 0), V(0, k * .2, 0), .082, .082, 16);
+        fork.rod(carbon, V(0, k * .2, 0), V(0, k * .211, 0), .047);
+      }
+      fork.rod(steel, V(0, -.18, 0), V(0, .18, 0), .112, .112, 16);
+    }
+  }
+
+  // Box truss with a flared, banded torque tube and twin diagonal webs.
+  const arm = batch(carrier, 'Solar truss', metal);
+  arm.rod(steel, V(), V(.34, 0, 0), .104, .068, 16);
+  arm.rod(orange, V(.135, 0, 0), V(.206, 0, 0), .105, .105, 16);
+  arm.rod(gold, V(.235, 0, 0), V(.272, 0, 0), .087, .087, 16);
+  for (const k of signs) {
+    arm.rod(silver, V(.23, 0, 0), V(.38, k * .105, 0), .045, .032);
+    for (const j of signs) {
+      arm.rod(pearl, V(.32, k * .091, j * .055), V(boom, k * .074, j * .025), .023, .017);
+      for (let i = 0; i < 3; i++) {
+        const x = .34 + i * .16, h = i % 2 ? -.082 : .082;
+        arm.rod(j > 0 ? steel : copper, V(x, j * h, k * .039), V(x + .16, -j * h, k * .039), .013);
+      }
+    }
+  }
+  arm.box(steel, boom, 0, 0, .046, .205, .067);
+  const arms = arm.instances(metal, stations.length * 2);
+
+  // Hexagonal arrays: each wing a cluster of 19 hex tiles (a centre and two
+  // rings) in the finish and blues of the heat-exchanger panels on the
+  // thrusters, copper-rimmed, with steel bars. Stowed, the tiles fold in
+  // ring by ring, outer ring first, and stack into a hex column on the hub.
+  const HEX = [];
+  for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) { const k = -q - r; if (Math.abs(k) > 2) continue;
+    HEX.push({ x: Math.sqrt(3) * 1.07 * (q + r / 2), y: 1.5 * 1.07 * r, ring: Math.max(Math.abs(q), Math.abs(r), Math.abs(k)) }); }
+  HEX.sort((a, b) => a.ring - b.ring || Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+  const hexGeo = (rr, t) => new THREE.CylinderGeometry(rr, rr, t, 6).rotateX(PI / 2);
+  const tile = c => { const b = batch(carrier, 'Solar array', metal);
+    b.put(hexGeo(1.06, .02), copper);
+    b.put(hexGeo(.97, .045), c);
+    for (const zf of [1, -1]) {
+      for (const y of [-.42, 0, .42]) b.box(steel, 0, y, zf * .026, 1.62 - Math.abs(y) * 1.1, .035, .012);
+      b.box(steel, 0, 0, zf * .027, .035, 1.85, .012);
+    }
+    return b; };
+  const rhs = [.47, .57, .45], extra = [0, 1.1, 0], per = HEX.length;
+  const kind = HEX.map((_, i) => i % 3 === 1 ? 1 : 0);
+  const na = kind.filter(k => !k).length, nb = per - na;
+  count = stations.length * 2 * per;
+  const tA = tile(0x203953).instances(metal, stations.length * 2 * na), tB = tile(0x344c65).instances(metal, stations.length * 2 * nb);
+  // Yoke and hub: from the truss head out to the cluster's centre.
+  const yk = batch(carrier, 'Solar yoke', metal);
+  for (const k of signs) yk.rod(steel, V(0, k * .05, 0), V(1, k * .02, 0), .026, .02, 6);
+  yk.rod(orange, V(.47, 0, 0), V(.53, 0, 0), .05, .05, 12);
+  const yokes = yk.instances(metal, stations.length * 2);
+  const hb = batch(carrier, 'Solar hub', metal);
+  hb.put(hexGeo(.2, .2).translate(0, 0, -.06), gold); hb.rod(steel, V(0, 0, .04), V(0, 0, .1), .09, .07, 6);
+  const hubs = hb.instances(metal, stations.length * 2);
+  // shipContacts skips instances. Share one simple slab for the walker
+  // and camera probes, outside the render passes.
+  const contacts = pivot(carrier, V());
+  contacts.visible = false; contacts.userData.solid = true;
+  const slab = new THREE.BoxGeometry(1.7, 1.7, .05);
+  for (let i = 0; i < count; i++) mesh(contacts, slab, metal).matrixAutoUpdate = false;
+  // The trusses, yokes and hubs are solid too: a box per part.
+  const beamGeo = [new THREE.BoxGeometry(.4, .22, .22).translate(.2, 0, 0), new THREE.BoxGeometry(1, .12, .06).translate(.5, 0, 0), new THREE.CylinderGeometry(.2, .2, .16, 8).rotateX(PI / 2)];
+  const beams = Array.from({ length: stations.length * 2 }, () => beamGeo.map(g => { const q = mesh(contacts, g, metal); q.matrixAutoUpdate = false; return q; }));
+  // The instances move inside this fixed envelope. Never cull an open
+  // wing against a bounding sphere computed while it was folded.
+  for (const part of [arms, tA, tB, yokes, hubs]) part.boundingSphere = new THREE.Sphere(V(), 14);
+
+  // Stowed, the tiles become hull armour: hex-lattice slots over the upper
+  // and lower flanks of the core, from the nose taper back to the pods.
+  // One side's slots, mirrored for the other.
+  const rcAt = z => Math.min(.94, .52 + (z + 4.5) * .21) + .1;
+  const slotsFor = n => { for (let r = .3; r > .12; r -= .005) {
+      const out = [], cp = Math.sqrt(3) * r * 1.05, rp = 1.5 * r * 1.05;
+      for (let row = 0; ; row++) { const z = -4.45 + row * rp; if (z > -.85) break;
+        const rc = rcAt(z), off = row % 2 ? cp / 2 : 0;
+        for (const dir of [1, -1]) for (let u = .38 + off; u / rc < 1.28; u += cp) { const phi = dir * u / rc; out.push({ phi, z, rc, r }); } }
+      if (out.length >= n) return out.sort((a, b) => a.z - b.z || Math.abs(a.phi) - Math.abs(b.phi)).slice(0, n);
+    } };
+  const slots = slotsFor(stations.length * per);
+  const angles = new THREE.Euler(0, 0, 0, 'YXZ');
+  const root = new THREE.Matrix4(), m = new THREE.Matrix4(), t = new THREE.Matrix4(), sc = new THREE.Matrix4(), hubM = new THREE.Matrix4();
+  const Z = V(0, 0, 1), ax = V(), sunC = V(0, 0, 1), sunL = V(), cq = new THREE.Quaternion(), gq = new THREE.Quaternion(), id = new THREE.Quaternion();
+  const pA = V(), qA = new THREE.Quaternion(), sA = V(), pB = V(), qB = new THREE.Quaternion(), sB = V(), basis = new THREE.Matrix4(), xb = V(), yb = V(), zb = V();
+  const ss = THREE.MathUtils.smoothstep;
+  let last = -1, lastSun = V(9, 9, 9);
+  // stow: 0 deployed, 1 hull armour. sun: direction to the star, world space.
+  const zr = V(), gq2 = new THREE.Quaternion(), nz = V(), cen = V(), RC = 2.6;
+  let lastFloor = Infinity;
+  // Per array (station i, side k at index i * 2 + k): how far it is out
+  // (spread) and how squarely its cells face the star, area-weighted.
+  const exposure = new Float32Array(stations.length * 2), lastStow = new Float32Array(stations.length * 2).fill(-1), sunW = V();
+  const fold = (stows, sun, floor = Infinity) => {
+    if (sun) { carrier.getWorldQuaternion(cq).invert(); sunC.copy(sun).applyQuaternion(cq).normalize(); }
+    if (stows.every((v, k) => v === lastStow[k]) && sunC.distanceTo(lastSun) < .002 && floor === lastFloor) return exposure;
+    lastStow.set(stows); lastSun.copy(sunC); lastFloor = floor;
+    let ia = 0, ib = 0, ic = 0, hub = 0;
+    for (let i = 0; i < stations.length; i++) {
+      const { x, y, z, fan, sweep, tilt } = stations[i], rh = rhs[i];
+      for (let side = 0; side < 2; side++) {
+        const s = signs[side], open = ss(1 - stows[i * 2 + side], .01, .99);
+        // The aft pack clears first. Swing the truss before the tiles leave
+        // the hull so that each station has a clear path past its neighbour.
+        const start = (2 - i) * .14;
+        // On the ground, a station too low to clear the trees stays folded.
+        const o = floor < Infinity && i === stations.length - 1 ? 0 : open;
+        const swing = ss(o, start, start + .46);
+        const spread = ss(o, start + .2, start + .72);
+        const yaw = PI / 2 + (sweep - PI / 2) * swing;
+        // The yoke telescopes out as the tiles come off the hull.
+        const reach = boom + (rh * 4.6 + .12 + extra[i]) * (.25 + .75 * spread);
+        angles.set(-tilt * swing, s * yaw, s * fan * swing);
+        root.makeRotationFromEuler(angles).setPosition(s * x, y, z);
+        if (s < 0) root.multiply(m.makeRotationY(PI));
+        arms.setMatrixAt(hub, root);
+        yokes.setMatrixAt(hub, m.copy(root).multiply(t.makeTranslation(boom, 0, 0)).multiply(sc.makeScale(reach - boom, 1, 1)));
+        beams[hub][0].matrix.copy(root); beams[hub][1].matrix.copy(m);
+        // Gimbal at the hub: the cluster faces the star (either face works,
+        // both carry cells), easing in as it spreads.
+        sunL.copy(sunC).applyQuaternion(cq.setFromRotationMatrix(root).invert());
+        if (sunL.z < 0) sunL.negate();
+        gq.setFromUnitVectors(Z, sunL);
+        if (floor < Infinity) {
+          // Lowest point of the disc: centre + radius * sin(tilt from level).
+          // Turn toward level (cells to the sky) until it clears the floor.
+          zr.set(0, 0, 1).applyQuaternion(cq); if (zr.dot(sunL) < 0) zr.negate();
+          gq2.setFromUnitVectors(Z, zr);
+          cen.set(reach, 0, 0).applyMatrix4(root);
+          const low = q => { nz.set(0, 0, 1).applyQuaternion(q).applyQuaternion(cq.clone().invert()); return cen.z + RC * rh * Math.sqrt(Math.max(0, 1 - nz.z * nz.z)); };
+          const g0 = gq.clone();
+          for (let k = 1; k <= 8 && low(gq) > floor; k++) gq.copy(g0).slerp(gq2, k / 8);
+        }
+        gq.slerp(id, 1 - spread);
+        hubM.copy(root).multiply(t.makeTranslation(reach, 0, 0)).multiply(t.makeRotationFromQuaternion(gq));
+        // Both faces carry cells: |cos| of the cluster normal to the star.
+        sunW.set(0, 0, 1).applyQuaternion(gq).applyQuaternion(cq.clone().setFromRotationMatrix(root));
+        exposure[i * 2 + side] = spread * Math.abs(sunW.dot(sunC));
+        beams[hub][2].matrix.copy(hubM);
+        hubs.setMatrixAt(hub++, hubM);
+        HEX.forEach((h, k) => {
+          // Outer ring leaves the hull last and returns first.
+          const c = 1 - ss(spread, (2 - h.ring) * .2, (2 - h.ring) * .2 + .6);
+          // Deployed pose in the cluster.
+          m.copy(hubM).multiply(t.makeTranslation(h.x * rh, h.y * rh, .05)).multiply(sc.makeScale(rh, rh, 1));
+          m.decompose(pA, qA, sA);
+          // Armour pose: radial normal, pointing along the hull axis.
+          // Mirrored across the hull's vertical plane for the port side.
+          const sl = slots[i * per + k], ang = s > 0 ? sl.phi : PI - sl.phi;
+          zb.set(Math.cos(ang), Math.sin(ang), 0); yb.set(0, 0, 1); xb.crossVectors(yb, zb);
+          basis.makeBasis(xb, yb, zb); qB.setFromRotationMatrix(basis);
+          pB.set(zb.x * sl.rc, zb.y * sl.rc, sl.z); sB.set(sl.r, sl.r, .7);
+          // The flight between: an arc out and round, so tiles clear the hull.
+          const e = c * c * (3 - 2 * c), lift = Math.sin(PI * e) * .9;
+          pA.lerp(pB, e).addScaledVector(zb, lift); qA.slerp(qB, e); sA.lerp(sB, e);
+          m.compose(pA, qA, sA);
+          (kind[k] ? tB : tA).setMatrixAt(kind[k] ? ib++ : ia++, m);
+          contacts.children[ic++].matrix.copy(m);
+        });
+      }
+    }
+    for (const q of [arms, tA, tB, yokes, hubs]) q.instanceMatrix.needsUpdate = true;
+    return exposure;
+  };
+  // Cell area of one array in m²: 19 hexagonal tiles (circumradius .97 tile
+  // units, scaled by the station's rh), in ship units then metres.
+  fold.area = rhs.flatMap(rh => [rh, rh]).map(rh => HEX.length * 3 * Math.sqrt(3) / 2 * (.97 * rh) ** 2 * SCALE * SCALE);
+  return fold;
+}
+
+// The airlock door halfway up the hull, the deck that slides out of it and
+// the glass lift that telescopes from the deck's end down to the ground.
+// Ship units; +z is down when the ship stands on its legs.
+// Ground below the ship centre when it stands on its legs (units; LH in main).
+const LH_UNITS = 3.94;
+export const LIFT = (() => { const zd = -Y0 / SCALE, door = .8, deck = .36, r = .105, house = { x: .17, y: .13, h: .24, door: .085 }; return { zd, door, deck, y: -(door + deck - .02 + house.y), r, seg: 6, cap: .2, cr: r * .8, plinth: r * 1.5, ramp: .3, house }; })();
+function outerLift(body, { metal, light }) {
+  const L = LIFT, root = pivot(body, V(0, 0, L.zd)), dz = -.25, D = -L.door, V2 = (x, y) => new THREE.Vector2(x, y);
+  // A lit vestibule outside the pressure hull: side walls, ceiling panel
+  // and the inner door, so the open airlock reads as a room.
+  const fr = batch(root, 'Airlock', metal);
+  const back = -.655;
+  for (const k of signs) { fr.box(pearl, k * .145, (back + D) / 2, dz / 2, .012, D - back, -dz); fr.box(steel, k * .138, (back + D) / 2, dz * .5, .004, (D - back) * .9, .01); }
+  fr.box(pearl, 0, (back + D) / 2, dz - .006, .3, D - back, .012);
+  fr.box(ice, 0, (back + D) / 2, dz + .004, .2, (D - back) * .7, .004, light);
+  fr.box(steel, 0, (back + D) / 2, .0071, .29, D - back, .012);
+  fr.box(charcoal, 0, back, dz / 2, .3, .01, -dz);
+  fr.box(silver, 0, back - .006, dz * .45, .14, .006, -dz * .85);
+  for (const k of signs) fr.box(ice, k * .085, back - .008, dz * .45, .008, .004, -dz * .8, light);
+  fr.box(orange, 0, back - .008, dz * .9 - .004, .14, .005, .01);
+  // The outer frame.
+  for (const k of signs) fr.box(gold, k * .152, D - .006, dz / 2, .018, .022, -dz + .02);
+  fr.box(gold, 0, D - .006, dz - .01, .322, .022, .02);
+  fr.box(orange, 0, D - .008, .006, .32, .024, .012);
+  fr.flush();
+  const leafPivots = signs.map(k => { const lp = pivot(root, V()), b = batch(lp, 'Airlock leaf', metal); b.box(pearl, k * .072, D - .02, dz / 2, .144, .012, -dz - .004); b.box(steel, k * .11, D - .027, dz / 2, .012, .004, -dz * .7); b.flush(); return lp; });
+  // The deck, sliding out of the vestibule floor.
+  const deckP = pivot(root, V());
+  const dk = batch(deckP, 'Airlock deck', metal);
+  dk.box(steel, 0, D - L.deck / 2 + .02, .012, .3, L.deck, .024);
+  for (let i = 0; i < 6; i++) dk.box(carbon, 0, D - .04 - i * .055, -.001, .27, .012, .004);
+  for (const k of signs) { dk.rod(pearl, V(k * .145, D - .02, -.075), V(k * .145, D - L.deck + .05, -.075), .006); for (let i = 0; i < 3; i++) dk.rod(pearl, V(k * .145, D - .03 - i * .14, 0), V(k * .145, D - .03 - i * .14, -.075), .005); }
+  dk.flush();
+  // The shaft: nested glass sections from the deck to the station on the
+  // ground; the capsule rides inside and stands in the open at either end.
+  const tube = pivot(deckP, V(0, L.y, 0));
+  const glassM = nanoGlass(22, 33);
+  const segs = Array.from({ length: L.seg }, (_, i) => {
+    const r = L.r * (1 - i * .025), g = pivot(tube, V());
+    mesh(g, new THREE.CylinderGeometry(r, r, 1, 40, 1, true).rotateX(PI / 2).translate(0, 0, .5), glassM);
+    return g;
+  });
+  const collars = segs.map((g, i) => { const c = pivot(tube, V()), b = batch(c, 'Lift collar', metal); b.ring(steel, 0, L.r * (1 - i * .025), .006, 40); b.flush(); return c; });
+  const head = batch(tube, 'Lift head', metal);
+  head.ring(gold, .03, L.r * 1.06, .009, 40); head.ring(charcoal, .045, L.r * 1.06, .008, 40);
+  // The landing: the deck carries on past the shaft as one square plate
+  // (cut only where the capsule floor sits), so there is nothing to step
+  // into, and on it the lift house: walls, a lit roof and sliding doors
+  // toward the ship. The capsule parks inside it at the top.
+  const HX = L.house.x, HY = L.house.y, HZ = L.house.h, DW = L.house.door;
+  { const sh = new THREE.Shape([V2(-HX, -HY), V2(HX, -HY), V2(HX, HY), V2(-HX, HY)]);
+    sh.holes.push(new THREE.Path().absarc(0, 0, L.cr + .004, 0, 2 * PI, true));
+    head.put(new THREE.ShapeGeometry(sh, 40).rotateY(PI), steel);                     // top face, toward -z (up)
+    head.put(new THREE.ShapeGeometry(sh, 40).translate(0, 0, .024), charcoal);         // underside
+    head.put(new THREE.LatheGeometry([V2(L.cr + .004, .024), V2(L.cr + .004, 0)], 40).rotateX(PI / 2), steel);
+    for (const k of signs) { head.box(steel, k * HX, 0, .012, .004, HY * 2, .024); head.box(steel, 0, k * HY, .012, HX * 2, .004, .024); }
+    for (let i = 1; i < 4; i++) for (const k of signs) head.box(carbon, k * (L.cr + .04 + (HX - L.cr - .06) * (i - 1) / 3), 0, -.0008, .01, HY * 1.7, .002);
+    head.put(new THREE.RingGeometry(L.cr + .006, L.cr + .012, 40).rotateY(PI).translate(0, 0, -.0008), orange); }
+  // Walls (+z is down: the roof is at -HZ).
+  for (const k of signs) { head.box(pearl, k * (HX - .006), 0, -HZ / 2, .012, HY * 2, HZ); head.box(ice, k * (HX - .013), -HY * .5, -HZ / 2, .003, .01, HZ * .8, light); }
+  head.box(pearl, 0, -HY + .006, -HZ / 2, HX * 2, .012, HZ);
+  for (const k of signs) head.box(pearl, k * (HX + DW) / 2, HY - .006, -HZ / 2, HX - DW, .012, HZ);
+  head.box(pearl, 0, HY - .006, -HZ + .02, DW * 2, .012, .04);
+  head.box(steel, 0, 0, -HZ - .007, HX * 2 + .012, HY * 2 + .012, .014);
+  head.box(ice, 0, 0, -HZ + .002, HX * 1.1, HY * 1.1, .004, light);
+  // Door frame and a sign strip over the doorway, outside.
+  for (const k of signs) head.box(gold, k * (DW + .005), HY + .002, -(HZ - .04) / 2, .012, .008, HZ - .04);
+  head.box(gold, 0, HY + .002, -(HZ - .04), DW * 2 + .022, .008, .012);
+  head.box(orange, 0, HY + .002, -HZ + .016, DW * 1.6, .006, .012, light);
+  for (const k of signs) head.box(orange, k * HX, HY, -HZ / 2, .014, .014, HZ);
+  head.flush();
+  // The two door leaves: slide apart into the front wall's pockets.
+  const cabLeaves = signs.map(k => { const lp = pivot(tube, V()), b = batch(lp, 'Lift door', metal);
+    b.box(silver, k * DW / 2, HY - .016, -(HZ - .04) / 2, DW + .004, .008, HZ - .04);
+    b.box(ice, k * .006, HY - .021, -(HZ - .04) / 2, .003, .002, (HZ - .04) * .8, light);
+    b.flush(); return lp; });
+  // A lit iris over the shaft while the capsule is away.
+  const gate = mesh(tube, new THREE.CylinderGeometry(L.r * 1.02, L.r * 1.02, .006, 40).rotateX(PI / 2).translate(0, 0, .003), new THREE.MeshStandardMaterial({ color: 0x2a4660, emissive: 0x1f6f9f, emissiveIntensity: .6, metalness: .6, roughness: .3, transparent: true, opacity: .55 }));
+  // The capsule: floor, roof, four posts clear of the two doorways (toward
+  // the ship and away from it), and curved glass on the closed sides.
+  const car = pivot(tube, V());
+  const cb = batch(car, 'Lift capsule', metal);
+  cb.drum(steel, .002, .012, L.cr, L.cr, 36); cb.ring(ice, -.003, L.cr * .9, .004, 36, light);
+  cb.drum(pearl, -L.cap - .008, .016, L.cr, L.cr, 36); cb.ring(gold, -L.cap, L.cr, .006, 36); cb.drum(ice, -L.cap + .001, .004, L.cr * .6, L.cr * .6, 24, light);
+  for (const a of [.62, PI - .62, PI + .62, -.62]) cb.rod(silver, V(Math.cos(a) * L.cr * .96, Math.sin(a) * L.cr * .96, 0), V(Math.cos(a) * L.cr * .96, Math.sin(a) * L.cr * .96, -L.cap), .006);
+  cb.flush();
+  const capGlass = nanoGlass(10, 18); capGlass.uniforms.uLen.value = L.cap;
+  for (const c of [PI / 2, 3 * PI / 2]) mesh(car, new THREE.CylinderGeometry(L.cr * .95, L.cr * .95, L.cap, 16, 1, true, c - .95, 1.9).rotateX(PI / 2).translate(0, 0, -L.cap / 2), capGlass);
+  // The ground station: a plinth reaching down into the soil, posts that
+  // carry the end of the tube, and a ramp down from the doorway.
+  const st = pivot(tube, V()), sb = batch(st, 'Lift station', metal);
+  // Separate heights (+z down): capsule floor above the plate, plate above the body.
+  sb.drum(charcoal, .506, 1, L.plinth, L.plinth * 1.05, 48); sb.drum(steel, .005, .01, L.plinth * .98, L.plinth * .98, 48);
+  sb.ring(orange, .002, L.plinth * .99, .006, 48); sb.ring(ice, .001, L.cr * 1.05, .004, 36, light);
+  for (const a of [.7, PI - .7, PI + .7, -.7]) sb.rod(steel, V(Math.cos(a) * L.r * 1.2, Math.sin(a) * L.r * 1.2, 0), V(Math.cos(a) * L.r * 1.2, Math.sin(a) * L.r * 1.2, -L.cap - .02), .009);
+  sb.ring(gold, -L.cap - .02, L.r * 1.12, .01, 40);
+  sb.flush();
+  const rampP = pivot(st, V(0, -L.plinth + .01, 0)), rb = batch(rampP, 'Lift ramp', metal);
+  rb.box(steel, 0, -L.ramp / 2, .008, .13, L.ramp, .016);
+  for (let i = 1; i < 8; i++) rb.box(carbon, 0, -i * L.ramp / 8, -.001, .12, .008, .003);
+  for (const k of signs) rb.box(orange, k * .066, -L.ramp / 2, -.001, .006, L.ramp, .004);
+  rb.flush();
+  let state = {};
+  // out: 0 stowed .. 1 deployed; len: deck to the plinth top (units);
+  // car: 0 at the deck .. 1 below; door 0..1 open; drop: plinth top to the
+  // ground at the ramp's foot.
+  return (out, len, carK, door, moving, drop = 0, cab = 0) => {
+    glassM.uniforms.uRun.value = capGlass.uniforms.uRun.value = moving ? 1 : 0;
+    if (out === state.out && len === state.len && carK === state.car && door === state.door && drop === state.drop && cab === state.cab) return;
+    state = { out, len, car: carK, door, drop, cab };
+    cabLeaves.forEach((lp, i) => { lp.position.x = signs[i] * (DW + .002) * cab; });
+    const slide = THREE.MathUtils.smoothstep(out, 0, .3), drop2 = THREE.MathUtils.smoothstep(out, .25, 1);
+    deckP.position.y = (1 - slide) * (L.deck + .4);
+    tube.visible = out > .002;
+    const span = Math.max(.01, len - L.cap - .02), reach = Math.max(.001, len * drop2), part = span / L.seg;
+    segs.forEach((g, i) => {
+      const k = THREE.MathUtils.clamp(Math.min(reach, span) / part - i, 0, 1);
+      g.position.z = i * part; g.scale.set(1, 1, Math.max(.001, part * k + .004)); g.visible = k > 0;
+      g.children[0].material.uniforms.uLen.value = part;
+      collars[i].position.z = i * part + part * k; collars[i].visible = k > 0;
+    });
+    st.visible = drop2 > .995; st.position.z = len;
+    // Down to the ground at its foot (+z is down; a negative turn about x
+    // tips the far end down), stretched so the end always touches.
+    const tip = Math.min(.6, Math.atan2(Math.max(0, drop), L.ramp));
+    rampP.rotation.x = -tip; rampP.scale.y = 1 / Math.cos(tip) + .04;
+    car.visible = out > .3;
+    car.position.z = Math.min(reach, carK * len);
+    gate.visible = car.position.z > .02;
+    leafPivots.forEach((lp, i) => { lp.position.x = signs[i] * .146 * door; });
+  };
+}
+
 function landingGear(body, b, angle, metal) {
   const mount = b.at(V(), angle);
   mount.box(charcoal, .964, 0, 1.94, .46, .328, .35);
@@ -446,26 +786,29 @@ function landingGear(body, b, angle, metal) {
   const arm = pivot(hub, V());
   const leg = batch(arm, 'Oleo strut', metal);
   const length = 2.3;
+  // The lower piston telescopes out of the cylinder so that each foot
+  // reaches the ground; it runs well up inside, hidden at any extension.
+  const slider = pivot(arm, V()), low = batch(slider, 'Oleo piston', metal);
   leg.drum(charcoal, .648, 1.27, .12, .079, 12);
-  leg.drum(silver, 1.67, .92, .066, .066, 12);
-  leg.drum(steel, 2.177, .215, .105, .078, 12);
+  low.drum(silver, 1.315, 1.63, .066, .066, 12);
+  low.drum(steel, 2.177, .215, .105, .078, 12);
   for (const z of [.2, .37, 1.16, 1.24, 2.09, 2.18])
     leg.drum(z === .37 || z === 2.09 ? orange : gold, z, .048, z < .5 ? .134 : .111, z < .5 ? .134 : .111, 12);
   for (const k of signs) {
     leg.rod(white, V(.027, k * .112, .128), V(.047, k * .084, 1.13), .056, .035);
     leg.rod(steel, V(0, k * .155, .11), V(0, k * .109, 1.47), .034, .032);
-    leg.rod(silver, V(0, k * .109, 1.44), V(0, k * .061, 2.19), .018);
+    low.rod(silver, V(0, k * .109, 1.44), V(0, k * .061, 2.19), .018);
     leg.pipe(copper, [V(-.083, k * .088, .09), V(-.133, k * .08, .37),
       V(-.114, k * .071, 1.1), V(-.068, k * .065, 1.25)], .014);
     // Scissor links keep the lower piston from twisting.
     const knee = V(.169, k * .057, 1.664);
-    for (const z of [1.23, 2.102]) leg.rod(steel, V(.049, k * .061, z), knee, .022);
+    for (const z of [1.23, 2.102]) low.rod(steel, V(.049, k * .061, z), knee, .022);
   }
-  leg.rod(gold, V(.169, -.084, 1.664), V(.169, .084, 1.664), .038);
-  leg.rod(charcoal, V(0, -.125, length), V(0, .125, length), .079);
-  leg.flush();
+  low.rod(gold, V(.169, -.084, 1.664), V(.169, .084, 1.664), .038);
+  low.rod(charcoal, V(0, -.125, length), V(0, .125, length), .079);
+  leg.flush(); low.flush();
 
-  const ankle = pivot(arm, V(0, 0, length));
+  const ankle = pivot(slider, V(0, 0, length));
   const pad = batch(ankle, 'Landing shoe', metal);
   pad.drum(steel, .063, .095, .114, .264, 12);
   pad.drum(orange, .111, .032, .269, .279, 12);
@@ -476,7 +819,7 @@ function landingGear(body, b, angle, metal) {
     rib.box(steel, .187, 0, .154, .145, .052, .018);
   }
   pad.flush();
-  return { arm, ankle };
+  return { hub, arm, slider, ankle, length };
 }
 
 const viewVertex = /* glsl */`
@@ -501,13 +844,32 @@ function exhaust(parent, at, radius, glow, quad = false) {
       varying vec3 vP, vN, vV;
       uniform vec3 uG;
       uniform float uTime, uI, uD;
+      // Blue fire: turbulent tongues streaming off the plume, a white-hot
+      // core near the throat and standing shock diamonds inside it.
+      float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float vn(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      float fbm(vec3 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + 1.7; a *= .5; } return s; }
       void main() {
-        float z = vP.z;
+        float z = clamp(vP.z, 0., 1.);
         float facing = abs(dot(normalize(vN), normalize(vV)));
-        float shock = pow(.5 + .5 * cos(z * uD - uTime * 3.), 6.) * (1. - smoothstep(.05, .9, z));
-        float e = pow(max(1. - z, 0.), 1.5) * pow(facing, 1.7) * (.54 + shock * .87);
-        e *= .92 + .08 * sin(uTime * 63. + z * 21.);
-        vec3 c = mix(uG, vec3(.75,.87,1.), clamp(e + uI * .21, 0., 1.));
+        float ang = atan(vP.y, vP.x);
+        // Noise rides downstream fast; the tail breaks up into tongues.
+        vec3 q = vec3(cos(ang) * 1.6, sin(ang) * 1.6, z * 6. - uTime * 9.);
+        float n = fbm(q);
+        float tongue = smoothstep(.15, .65, n * 1.35 - z * 1.05 + .32);
+        float body = pow(max(1. - z, 0.), 1.1) * pow(facing, 1.3);
+        float hot = pow(facing, 4.) * (1. - smoothstep(0., .45, z));
+        float shock = pow(.5 + .5 * cos(z * uD - uTime * 3.), 8.) * (1. - smoothstep(.05, .6, z)) * pow(facing, 2.);
+        float e = body * (.25 + 1.1 * tongue) + hot * 1.3 + shock * .9;
+        e *= .9 + .1 * sin(uTime * 71. + z * 23. + n * 6.);
+        vec3 deep = vec3(.06, .12, .95), mid = vec3(.22, .52, 1.), white = vec3(.86, .94, 1.);
+        vec3 c = mix(deep, mid, clamp(e * 1.4, 0., 1.));
+        c = mix(c, white, clamp(hot * 1.2 + shock * .6, 0., 1.) * clamp(uI, 0., 1.));
+        c += vec3(.18, .05, .35) * (1. - facing) * tongue * .6;
         gl_FragColor = vec4(c * e * uI * 3.2, 1.);
       }`
   }), at);
@@ -679,7 +1041,8 @@ export function buildShip() {
   // Keep the outboard equipment visible through the observation decks.
   const drives = pivot(body, V());
   const frame = batch(drives, 'Propulsion frame', metal);
-  const core = luminous(glow, .06);
+  // The throat lights blue like the plume, and only under thrust.
+  const core = luminous({ value: V(.32, .58, 1) }, 0);
   const main = engine(drives, frame, 0, glow, core);
   const engines = [main];
   for (const s of signs) {
@@ -690,7 +1053,11 @@ export function buildShip() {
     for (const k of signs)
       pods.push(thruster(body, frame, metal, glow, V(s * 1.49, k * .438, 1.713), 1, k));
   }
+  const foldArrays = solarArrays(body, frame, metal);
+  const arrayOn = Array(6).fill(true), arrayStow = new Float32Array(6); let arrayExp = new Float32Array(6);
   const legs = Array.from({ length: 4 }, (_, i) => landingGear(body, frame, PI / 4 + i * PI / 2, metal));
+  const legN = V(), legQ = new THREE.Quaternion(), legQ2 = new THREE.Quaternion();
+  const lift = outerLift(body, mats);
   frame.flush();
   const { rotor, petals } = nozzle(body, metal);
   const wings = signs.map(s => radiator(body, s, metal));
@@ -700,10 +1067,19 @@ export function buildShip() {
     new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 6 }), V(0, 1.162, 1.31));
   const { halo, shield, shock } = fields(body, glow);
 
-  const st = { spread: 1, gear: 0, spin: 0, pow: 0, lift: 0, open: -.28, ch: 0 };
+  const st = { spread: 1, gear: 0, stow: 0, spin: 0, pow: 0, lift: 0, open: -.28, ch: 0 };
   let last = -1;
   const ship = {
     group: g, body, tips, glow, thrust, flame: main.m.material, st,
+    // Solar arrays, index station * 2 + side (station 0 fore .. 2 aft; side 0
+    // port, 1 starboard): the pilot's switches, and what each is doing.
+    setArray(k, on) { if (k < 0) arrayOn.fill(on); else arrayOn[k] = on; },
+    arrays() { return arrayOn.map((on, k) => ({ on, out: 1 - arrayStow[k], exposure: arrayExp[k], area: foldArrays.area[k] })); },
+    // Airlock deck and glass lift: { out, len, car, door, moving } from the game.
+    // Ship-frame point under leg i's sole when deployed with extension e.
+    footAt(i, e = 0) { const L = legs[i]; return V(0, 0, L.length + e).applyAxisAngle(V(0, 1, 0), .62).applyAxisAngle(V(0, 0, 1), PI / 4 + i * PI / 2).add(L.hub.position).add(V(0, 0, .163)); },
+    legCount: 4, legs,
+    setLift(o) { lift(o.out, o.len, o.car, o.door, o.moving, o.drop, o.cab); },
     kick() {
       const oldest = shock.reduce((a, b) => b.t > a.t ? b : a);
       oldest.t = 0;
@@ -719,21 +1095,46 @@ export function buildShip() {
       last = Math.floor(a.g);
       st.gear = ease(st.gear, landed || a.final ? 1 : 0, dt, 2.2);
       st.spread = ease(st.spread, landed ? .12 : st.ch > .5 ? .66 : 1, dt, landed ? 1.6 : 2.6);
-      for (const { arm, ankle } of legs) {
+      // Each leg reaches its own patch of ground (a.legs from the game:
+      // extension e along the strut and the ground normal n, ship frame).
+      legs.forEach((L, i) => {
+        const { arm, slider, ankle, hub } = L, g = a.legs?.[i];
         arm.rotation.y = (.985 * PI) * (1 - st.gear) + .62 * st.gear;
-        ankle.rotation.y = -arm.rotation.y;
-      }
+        L.e = ease(L.e || 0, g && st.gear > .9 ? g.e : 0, dt, 2.5);
+        slider.position.z = L.e;
+        L.n = (L.n || V(0, 0, -1)).lerp(g && st.gear > .9 ? g.n : V(0, 0, -1), 1 - Math.exp(-dt * 3)).normalize();
+        // Shoe flat on the ground: its +z (down through the sole) along -n,
+        // tilting no more than 30 degrees from the ship's axis.
+        const n = legN.copy(L.n); const tilt = Math.acos(THREE.MathUtils.clamp(-n.z, -1, 1));
+        if (tilt > .52) n.lerp(V(0, 0, -1), 1 - .52 / tilt).normalize();
+        legQ.copy(hub.quaternion).multiply(arm.quaternion).invert().multiply(legQ2.setFromUnitVectors(V(0, 0, 1), n.negate()));
+        ankle.quaternion.copy(legQ);
+      });
       body.position.set(0, 0, 0);
       if (st.pow > .2) {
         body.position.set(Math.sin(193 * t), Math.cos(157 * t), 0)
           .clampLength(0, 1).multiplyScalar(.006 * Math.min(st.pow, 1));
       }
-      wings.forEach(({ hinge, tip, s, lamp }, i) => {
-        hinge.rotation.z = s * (.104 + (1 - st.spread) * 1.17) + bank * .096;
+      // Arrays stow when landed, and when cruising fast (debris and gas at
+      // tens of km/s), whatever the engines are doing at the time.
+      // Out in sunlight, facing the star; armour at night, in a planet's
+      // shadow, on the final approach, and when cruising fast.
+      const fast = a.rel > 0 ? 1 : THREE.MathUtils.smoothstep(a.w || 0, 2e4, 6e4);
+      const auto = st.force ?? Math.max(fast, a.day === false ? 1 : 0, a.final ? 1 : 0);
+      st.stow = ease(st.stow, auto, dt, 1.2);
+      // Each array also has the pilot's own switch; switched off, it folds
+      // onto the hull whatever the automatic logic wants.
+      for (let k = 0; k < arrayOn.length; k++) arrayStow[k] = ease(arrayStow[k], arrayOn[k] ? auto : 1, dt, 1.2);
+      if (a.sun) st.sun = (st.sun || a.sun.clone()).lerp(a.sun, 1 - Math.exp(-dt * 1.5)).normalize();
+      // On its legs, every cluster keeps above the tree tops (25 m up).
+      arrayExp = foldArrays(arrayStow, st.sun, st.gear > .5 ? LH_UNITS - 25 / SCALE : Infinity);
+      for (let i = 0; i < wings.length; i++) {
+        const { hinge, tip, s, lamp } = wings[i];
+        hinge.rotation.z = s * (.104 + Math.max(1 - st.spread, .88 * st.gear) * 1.17) + bank * .096;
         hinge.updateMatrix();
         tips[i].copy(tip).applyMatrix4(hinge.matrix).add(body.position);
         lamp.visible = Math.sin(t * 4) > .55 || rel > .5;
-      });
+      }
       strobe.visible = t % 1.3 < .07;
 
       const firing = acc > .01;
@@ -749,7 +1150,8 @@ export function buildShip() {
         jet.m.scale.set(width, width, jet.v * jet.length * (1 + .05 * Math.sin(t * 47)));
         jet.u.uD.value = 14 + 14 * jet.v;
       }
-      core.uniforms.uK.value = .06 + main.v * 2;
+      // Dark in the throat at rest; it lights only with the drive.
+      core.uniforms.uK.value = main.v * 2;
       halo.material.uniforms.uI.value = st.pow * 1.5;
       halo.visible = st.pow > .01 && !ship.inside;
 

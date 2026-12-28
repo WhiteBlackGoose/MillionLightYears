@@ -17,9 +17,12 @@ float sunShadow(vec3 p,vec3 n){if(uShOn<.5)return 1.;float s=1.;vec3 c=(uShM[0]*
 export class Shadows {
   constructor() {
     // Removed ground inside cavities casts no shadow, so light reaches into holes.
-    this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: holeU, vertexShader: 'varying vec3 vHw;void main(){vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\nvHw=(modelMatrix*p).xyz;gl_Position=projectionMatrix*modelViewMatrix*p;}', fragmentShader: 'varying vec3 vHw;' + HOLEGLSL + 'void main(){\n#ifdef HOLES\nif(inHole(vHw))discard;\n#endif\nvec4 e=vec4(1.,255.,65025.,16581375.)*gl_FragCoord.z;e=fract(e);e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}' });
+    this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: holeU, vertexShader: 'varying vec3 vHw;void main(){vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\nvHw=(modelMatrix*p).xyz;gl_Position=projectionMatrix*modelViewMatrix*p;}', fragmentShader: 'varying vec3 vHw;' + HOLEGLSL + 'void main(){\n#ifdef HOLES\nfor(int i=0;i<HOLES;i++){vec4 h=uHole[i];if(h.w<=0.)break;if(distance(vHw,h.xyz)<h.w)discard;}\n#endif\nvec4 e=vec4(1.,255.,65025.,16581375.)*gl_FragCoord.z;e=fract(e);e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}' });
     // With no open cavity nearby, no discard: the depth test can then reject early.
-    this.matH = this.mat.clone(); this.matH.defines = { HOLES: 1 }; this.matH.uniforms = holeU;
+    // With some, only the nearest (the list is sorted by distance) are cut out
+    // of the casters: testing all 64 for every texel of every caster took
+    // half the frame on a well-dug world.
+    this.matH = this.mat.clone(); this.matH.defines = { HOLES: 12 }; this.matH.uniforms = holeU;
     this.c = DEF.map(([r, n, every], i) => { const rt = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); shU['uSh' + i].value = rt.texture; const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0, r * 4); cam.layers.set(i === 2 ? 2 : 1); if (i === 1) cam.layers.enable(3); return { rt, cam, r, every, org: V(), spin: new THREE.Quaternion(), m: new THREE.Matrix4() }; }); this.f = 0; this.off = V();
   }
   // camP: camera position relative to the body (metres), dir: to the sun
@@ -31,7 +34,7 @@ export class Shadows {
     if (this.body !== terrain) { this.body = terrain; this.f = 0; }
     if (!this.f || local.distanceTo(this.anchor) > 4000) this.anchor = local.clone();
     const upv = Math.abs(dir.y) < .95 ? V(0, 1, 0) : V(1, 0, 0);
-    this.c.forEach((c, i) => { if (this.f === 0 || (this.f + i * 2) % (economy && i>0 ? c.every*2 : c.every) === 0) { c.org.copy(local); c.spin.copy(terrain.q); const tx = c.r * 2 / c.rt.width; c.cam.position.copy(dir).multiplyScalar(c.r * 2); c.cam.up.copy(upv); c.cam.lookAt(0, 0, 0); c.cam.updateMatrixWorld(); // snap to texels so edges stay still
+    this.c.forEach((c, i) => { if (this.f === 0 || (this.f + i * 2) % (economy ? (i ? c.every * 2 : c.every + 1) : c.every) === 0) { c.org.copy(local); c.spin.copy(terrain.q); const tx = c.r * 2 / c.rt.width; c.cam.position.copy(dir).multiplyScalar(c.r * 2); c.cam.up.copy(upv); c.cam.lookAt(0, 0, 0); c.cam.updateMatrixWorld(); // snap to texels so edges stay still
           const o = local.clone().sub(this.anchor).applyQuaternion(terrain.q).applyQuaternion(c.cam.quaternion.clone().invert()), sx = ((o.x % tx) + tx) % tx, sy = ((o.y % tx) + tx) % tx; const s = V(-sx, -sy, 0).applyQuaternion(c.cam.quaternion); c.cam.position.add(s); c.cam.updateMatrixWorld(); c.cam.matrixWorldInverse.copy(c.cam.matrixWorld).invert();
           c.m.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(c.cam.projectionMatrix).multiply(c.cam.matrixWorldInverse);
           scene.overrideMaterial = holeU.uHole.value[0].w > 0 ? this.matH : this.mat; renderer.setClearColor('#fff', 1); renderer.autoClear = true; renderer.setRenderTarget(c.rt); if(i<2) props?.filterView(c.cam); renderer.render(scene, c.cam); }

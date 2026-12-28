@@ -2,7 +2,7 @@
 // empty: xyz camera-relative world position, w radius (0: unused).
 import * as THREE from 'three';
 
-export const NHOLE = 32;
+export const NHOLE = 64;
 export const holeU = { uHole: { value: Array.from({ length: NHOLE }, () => new THREE.Vector4(0, 0, 0, 0)) } };
 export const HOLEGLSL = /* glsl */`
 uniform vec4 uHole[${NHOLE}];

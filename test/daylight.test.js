@@ -54,3 +54,9 @@ test('a shallow evening may have sunset but no civil dusk',()=>{
   close(events.sunset,day/4);
   assert.equal(events.dusk,null);
 });
+
+test('wait finds the next sunrise, rising crossings only',()=>{
+  const b=planet();
+  close(forecastEvening(b,x,0).sunrise,day*.75);
+  close(forecastEvening(b,x,day/2).sunrise,day/4);
+});

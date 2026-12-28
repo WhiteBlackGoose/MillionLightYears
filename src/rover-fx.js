@@ -10,7 +10,7 @@ const random=()=>V().randomDirection();
 // Keep the whole effect in rotating planet coordinates. Upload only
 // camera-relative positions to avoid precision loss on large planets.
 export function roverEffects(scene,audio){
-  let debris=null; // fast rock fragments thrown by each hit (laser.js spray)
+  let debris=null,botHit=null; // botHit(b,from,to): a craft or turret on the shot's way (hostiles.js) // fast rock fragments thrown by each hit (laser.js spray)
   const max=2400,geo=new T.BufferGeometry();
   const attr=(name,n)=>{
     const a=new T.BufferAttribute(new Float32Array(max*n),n).setUsage(T.DynamicDrawUsage);
@@ -121,7 +121,7 @@ export function roverEffects(scene,audio){
     const liquid=body.P.sea && raw<=0 && !body.frozen;
     if(hit==='ground' && liquid && !body.lava){splash(p);return;}
     burst(p);
-    if(hit==='ship' || !hit)return;
+    if(hit==='ship' || hit==='bot' || !hit)return;
     const gap=groundGap(body,p);
     if(!liquid && !body.frozen && gap<3.5){
       // A wall, a shallow shot or the inside of a cavity: blast a cavity into
@@ -226,6 +226,7 @@ export function roverEffects(scene,audio){
           hit=traceProps(props,old,segment.normalize(),length);
           if(hit){s.p.copy(old).addScaledVector(segment,hit.distance);break;}
         }
+        if(botHit){const bh=botHit(b,old,s.p);if(bh){s.p.copy(bh.p);hit='bot';break;}}
         if(groundGap(b,s.p)<=.035){hit='ground';break;}
         probe.copy(s.p).applyQuaternion(q);
         if(contacts.shipOnly(probe,.22)){hit='ship';break;}
@@ -267,5 +268,5 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  return {update,clear,get progress(){return 1-cooldown/reload;},set debris(f){debris=f;}};
+  return {update,clear,get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
 }

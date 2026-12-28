@@ -2,12 +2,19 @@ import {suits} from './outfits.js';
 // Inside of the ship, in metres. y points to the nose: "down" is toward the engines when the ship thrusts or stands on its legs.
 import * as THREE from 'three';
 import { V, rng, clock } from './glsl.js';
-export const SCALE = 13, H = 4.5, Y0 = -20;
-export const DECKS = ['Cargo bay and airlock', 'Rover garage', 'Reactor', 'Antimatter store', 'Life support', 'Water recycling', 'Workshop', 'Wardrobe', 'Hydroponics', 'Laboratory', 'Observatory', 'Medical bay', 'Gym', 'Crew quarters', 'Galley', 'Lounge', 'Navigation', 'Cockpit'];
+import { nanoGlass } from './glass-tube.js';
+// The lower half of the hull is machinery (reactor, antimatter, tanks,
+// recycling) with no decks: the airlock opens halfway up, onto the platform
+// and the glass lift down to the ground.
+const ALL = ['Cargo bay and airlock', 'Rover garage', 'Reactor', 'Antimatter store', 'Life support', 'Water recycling', 'Workshop', 'Wardrobe', 'Hydroponics', 'Laboratory', 'Observatory', 'Medical bay', 'Gym', 'Crew quarters', 'Galley', 'Lounge', 'Navigation', 'Cockpit'];
+const KEEP = ['Cargo bay and airlock', 'Life support', 'Wardrobe', 'Hydroponics', 'Laboratory', 'Observatory', 'Crew quarters', 'Galley', 'Lounge', 'Navigation', 'Cockpit'];
+const pick = a => KEEP.map(n => a[ALL.indexOf(n)]);
+export const SCALE = 13, H = 4.5, Y0 = -20 + (ALL.length - KEEP.length) * H;
+export const DECKS = KEEP;
 export const WARDROBE=DECKS.indexOf('Wardrobe');
-export const N = DECKS.length, TUBE = { x: 0, z: 2.6, r: 1.05 }, SEG = 8, BIG = [10, 15, 17];
-export const WIN = [[2], [], [], [], [1, 5], [], [3], [], [0, 3, 6], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7], [1, 6], [2, 6], [0, 2, 5, 7], [1, 3, 5], [0, 1, 2, 3, 4, 5, 6, 7], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7]];
-const TONE = [[1, .95, .86], [1, .93, .84], [.6, .9, 1.1], [.95, .7, 1.15], [.8, 1, .95], [.7, .9, 1.1], [1.05, .92, .8], [1, .95, .86], [1.05, .8, 1.15], [.95, 1, 1.05], [.55, .6, .8], [.9, 1, 1.05], [1, .95, .9], [1.05, .9, .8], [1.05, .92, .8], [1, .85, .75], [.7, .85, 1.1], [.6, .7, .9]];
+export const N = DECKS.length, TUBE = { x: 0, z: 2.6, r: 1.05 }, SEG = 8, BIG = ['Observatory', 'Lounge', 'Cockpit'].map(n => KEEP.indexOf(n));
+export const WIN = pick([[2], [], [], [], [1, 5], [], [3], [], [0, 3, 6], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7], [1, 6], [2, 6], [0, 2, 5, 7], [1, 3, 5], [0, 1, 2, 3, 4, 5, 6, 7], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7]]);
+const TONE = pick([[1, .95, .86], [1, .93, .84], [.6, .9, 1.1], [.95, .7, 1.15], [.8, 1, .95], [.7, .9, 1.1], [1.05, .92, .8], [1, .95, .86], [1.05, .8, 1.15], [.95, 1, 1.05], [.55, .6, .8], [.9, 1, 1.05], [1, .95, .9], [1.05, .9, .8], [1.05, .92, .8], [1, .85, .75], [.7, .85, 1.1], [.6, .7, .9]]);
 // hull half-height by ship z, must match the hull in craft.js
 export const hullN = z => { const t = (z + 6.6) / 9.6, n = Math.pow(Math.sin(Math.min(1, t * 1.22 + .02) * Math.PI / 2), .8), tail = t > .78 ? 1 - Math.pow((t - .78) / .22, 2) * .35 : 1; return n * tail; };
 const radius = i => Math.min(...[0, 1].map(k => hullN(-(Y0 + (i + k) * H) / SCALE) * .7 * SCALE)) - .35;
@@ -130,6 +137,14 @@ export class Interior {
       float lv=d>${N - 1.5}?.5:1.;vec3 lit=tone*(df*1.5+.17+.12*max(N.y,0.))*lv*ao;vec3 col=al*lit+tone*sp*lv+uSunC*max(dot(N,uSunD),0.)*al*.12;col=mix(col,vC*(.45+vE*.85)*(.94+.06*sin(uTime*2.+vO.x*3.+vO.z*5.)),step(.01,vE));col+=vec3(.6,.05,.02)*uAlarm*(.5+.5*sin(uTime*5.))*.15;gl_FragColor=vec4(col,1.);}` })); m.frustumCulled = false; this.group.add(m);
     // glass in the windows
     const gl = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vO,vN;void main(){vO=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vO,vN;uniform vec3 uEye;void main(){float f=1.-abs(dot(normalize(vN),normalize(uEye-vO)));gl_FragColor=vec4(.6,.75,.9,.025+pow(f,4.)*.22);}' }); WIN.forEach((w, i) => { if (!w.length) return; const c = new THREE.Mesh(new THREE.CylinderGeometry(RAD[i] - .02, RAD[i] - .02, 2.6, 48, 1, true).translate(0, floorY(i) + 2, 0), gl); this.group.add(c); }); this.group.add(new THREE.Mesh(new THREE.SphereGeometry(Rt, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 4.2 / Rt, 1).translate(0, top - .3, 0), gl));
+    // The lift: a glass nanotube up the shaft through every deck, and the
+    // car's floor, which the game moves with whoever rides it.
+    { const h = floorY(N - 1) + 3 - floorY(0), m = nanoGlass(30, 30 / (2 * Math.PI * TUBE.r), false); m.uniforms.uLen.value = h; this.liftGlass = m;
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(TUBE.r, TUBE.r, h, 48, 1, true).translate(TUBE.x, floorY(0) + h / 2, TUBE.z), m); t.renderOrder = 2; this.group.add(t);
+      const car = this.liftCar = new THREE.Group(); car.position.set(TUBE.x, floorY(0), TUBE.z); this.group.add(car);
+      const cm = new THREE.MeshStandardMaterial({ color: '#8293a5', metalness: .7, roughness: .35 });
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(TUBE.r - .04, TUBE.r - .04, .08, 40), cm); floor.position.y = -.028; car.add(floor);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(TUBE.r - .05, .025, 8, 48), new THREE.MeshBasicMaterial({ color: '#8fe0ff' })); rim.rotation.x = Math.PI / 2; car.add(rim); }
     // moving things
     const glow = (geo, col, k) => { const q = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(col) }, uK: { value: k } }, vertexShader: 'varying vec3 vN,vV;void main(){vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vN,vV;uniform vec3 uC;uniform float uK;void main(){float f=abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(uC*(.25+f*f)*uK,1.);}' })); this.group.add(q); return q; };
     this.coreM = glow(new THREE.SphereGeometry(.85, 32, 20), '#6fdcff', 1.6); this.coreM.position.y = this.core; this.rings = [0, 1, 2].map(k => { const t = glow(new THREE.TorusGeometry(1.55 + k * .16, .035, 8, 60), '#8fe6ff', 1.5); t.position.y = this.core; return t; }); glow(new THREE.CylinderGeometry(TUBE.r, TUBE.r, H * N - .6, 36, 1, true).translate(TUBE.x, Y0 + H * N / 2, TUBE.z), '#3f7fd0', .09);

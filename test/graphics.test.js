@@ -36,3 +36,9 @@ test('each view culls independently without discarding offscreen contacts',()=>{
     assert.equal(props.sets[0].col.length,2);
   }
 });
+
+test('auto drops resolution on slow frames even when the GPU timer reports little',()=>{
+  const q=new Quality(), start=q.level;
+  for(let i=0;i<40;i++) q.sample(90, 4);
+  assert.ok(q.level>start);
+});

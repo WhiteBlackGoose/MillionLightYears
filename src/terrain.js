@@ -240,7 +240,22 @@ if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9
        }
        lit+=uFlash*vec3(.6,.65,.9);
        if(uLava>.5&&water<.5)lit+=uGlow*smoothstep(uHs*.05+40.,0.,vA.x)*.12;
-       float nh=max(dot(Nb,H),0.);vec3 sp=uSunCol*sT*cs*step(0.,dot(up,uSunDir)+.05)*gloss*(1.-water)*(pow(nh,mix(12.,160.,gloss))*(.3+gloss))*mix(vec3(1.),alb*2.2,uM2.y);
+       // Physically based sun and sky on the ground: GGX microfacets, Smith
+       // visibility, Schlick Fresnel. Rock and soil are dielectric (F0 .04);
+       // the metal factor tints F0 with the albedo. The diffuse above has
+       // its 1/pi folded into the light scale, hence the pi here.
+       float nh=max(dot(Nb,H),0.),nv=max(dot(Nb,Vw),1e-3),nlp=max(dot(Nb,uSunDir),0.),vh=max(dot(Vw,H),0.);
+       float rough=clamp(mix(.92,.28,gloss),.08,1.),a2g=rough*rough*rough*rough;
+       float dd=nh*nh*(a2g-1.)+1.,Dg=a2g/(3.14159265*dd*dd),kg=rough*rough*.5;
+       float Vis=.25/max((nlp*(1.-kg)+kg)*(nv*(1.-kg)+kg),1e-4);
+       vec3 F0=mix(vec3(.04),alb,clamp(uM2.y,0.,1.)),Fs=F0+(1.-F0)*pow(1.-vh,5.);
+       vec3 sp=3.14159265*Dg*Vis*Fs*nlp*uSunCol*sT*cs*1.65*(1.-water)*ao;
+       // Sky seen in the ground's sheen (analytic split-sum fit, Karis 2014).
+       vec4 c0=vec4(-1.,-.0275,-.572,.022),c1=vec4(1.,.0425,1.04,-.04),rr=rough*c0+c1;
+       float a004=min(rr.x*rr.x,exp2(-9.28*nv))*rr.x+rr.y;vec2 AB=vec2(-1.04,1.04)*a004+rr.zw;
+       sp+=(skyc+vec3(.010,.012,.018))*(F0*AB.x+AB.y)*ao*(1.-water)*(.5+.5*dot(Nb,up));
+       // Light the specular takes is not also scattered diffusely.
+       lit*=1.-(Fs.g*nlp*.5+(F0.g*AB.x+AB.y)*.5)*(1.-water);
        float spk=smoothstep(.86,.98,a5.a+a4.a*.12)*f5*gloss;sp+=uSunCol*sT*spk*pow(nh,6.)*1.5;
        // Fresh fracture of a splitting charge: red hot, cooling.
        vec3 hg=heatGlow(vHeat,vT); float hk=smoothstep(.01,.12,dot(hg,vec3(.33))); emi=emi*(1.-hk)+hg; sp*=1.-hk; spec*=1.-hk;
@@ -370,7 +385,9 @@ gl_FragDepth=logd(vLW);
     // (its discard costs early depth rejection, so only those tiles).
     // Variants: HOLES cuts cavities (discard), FAR drops the near-only detail
     // for tiles wholly beyond 300 m, where it contributes nothing.
-    if (!this.matH) { const v = d => { const m = this.mat.clone(); m.defines = { ...this.mat.defines, ...d }; m.uniforms = this.mat.uniforms; return m; }; this.matH = v({ HOLES: 1 }); this.matF = v({ FAR: 1 }); this.matHF = v({ HOLES: 1, FAR: 1 }); }
+    // Shared uniforms: cloning them copied every texture and warned about
+    // each render target (a third of a 50 ms frame when pieces appeared).
+    if (!this.matH) { const v = d => { const u = this.mat.uniforms; this.mat.uniforms = {}; const m = this.mat.clone(); this.mat.uniforms = u; m.defines = { ...this.mat.defines, ...d }; m.uniforms = u; return m; }; this.matH = v({ HOLES: 1 }); this.matF = v({ FAR: 1 }); this.matHF = v({ HOLES: 1, FAR: 1 }); }
     if (!this.warmed && Terrain.warm && now - (this.born ??= now) > 3) { this.warmed = true; Terrain.warm(this.matH); Terrain.warm(this.matF); Terrain.warm(this.matHF); }
     this.waves=this.waves.filter(w=>now-w.start<3);
     this.u.uRipples.value.forEach((v,i)=>{
@@ -381,7 +398,7 @@ gl_FragDepth=logd(vLW);
     });
     this.frame++; this.u.uPxR.value = pxPerRad; const d = cam.length(); this.u.uCamP.value.copy(cam).multiplyScalar(.001); if (this.px) this.px.uOff.value.copy(cam).multiplyScalar(-1); const camW = cam; cam = cam.clone().applyQuaternion(this.qi); fwd = fwd.clone().applyQuaternion(this.qi);
     // A piece of a broken body is a 3D solid, not a height field.
-    if (this.b.P.cut?.grid) { this.solid ??= new RockMesh(this); this.solid.update(cam, camW, pxPerRad, fwd, cosFov); this.ready = this.solid.ready; this.drawn = this.solid.drawn; return; }
+    if (this.b.P.cut?.grid) { this.solid ??= new RockMesh(this); if (!this.solidWarm) { this.solidWarm = 'busy'; Promise.resolve(Terrain.warmAsync?.(this.mat)).then(() => { this.solidWarm = true; }); } this.solid.update(cam, camW, pxPerRad, fwd, cosFov); this.ready = this.solid.ready; this.drawn = this.solid.drawn; return; }
     if (!this.roots.length) for (let f = 0; f < 6; f++) this.roots.push(this.node(f, 0, 0, 0));
     const R = this.b.R, hz = Math.acos(Math.min(1, (R + Math.min(0, this.b.hMin || 0)) / Math.max(d, R))) + Math.acos(R / (R + this.b.hMax)), cd = cam.clone().divideScalar(d), t = V(); let ready = true, tris = 0;
     const light=this.b.sunDir.clone().applyQuaternion(this.qi);

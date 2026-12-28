@@ -34,7 +34,7 @@ function insignia() {
   const c=canvas.getContext('2d');
   c.fillStyle='#192837'; c.textAlign='center';
   c.font='900 148px sans-serif'; c.fillText('E V A',256,140);
-  c.font='bold 45px sans-serif'; c.fillText('A F T E R L I G H T',256,207);
+  c.font='bold 45px sans-serif'; c.fillText('1 . 0 0 0 . 0 0 0  L Y',256,207);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
@@ -477,7 +477,11 @@ export function makeAstronaut() {
       elbow.rotation.z=-s*.13;
     }
     if(swim.weight)swim.pose(hips,chest,head,limbs);
+    // First person: no helmet in front of the eye; the arms keep the same
+    // pose as in the chase view (down at rest, swinging on the stride).
+    head.visible=view.pov<.5;
   }
+  const view={pov:0};
   animate(0,0,false,false);
-  return {group,animate,wake,equip};
+  return {group,animate,wake,equip,view};
 }

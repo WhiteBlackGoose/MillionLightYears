@@ -82,7 +82,7 @@ export function gpuFx(scene, { vlog, noise, time }) {
     fragmentShader: `varying vec2 vQ;varying vec3 vC;void main(){float e=1.-abs(vQ.x);e*=e;gl_FragColor=vec4(vC*e*mix(1.,.35,vQ.y),0.);}`
   });
 
-  function makeBatch(ref, mat, cap, corners, order) {
+  function makeBatch(ref, mat, cap, corners, order, live = true) {
     const g = new T.InstancedBufferGeometry(); quad(g, corners);
     const A = {};
     for (const [k, w] of [['p0', 3], ['v0', 3], ['tm', 4], ['kd', 4], ['col', 4]]) { A[k] = new T.InstancedBufferAttribute(new Float32Array(cap * w), w); g.setAttribute(k, A[k]); }
@@ -95,7 +95,7 @@ export function gpuFx(scene, { vlog, noise, time }) {
       bu.uRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q.rot || q.ref?.spinQ || ID));
       mat.uniformsNeedUpdate = true;
     };
-    scene.add(mesh); batches.push(q);
+    if (live) { scene.add(mesh); batches.push(q); }
     return q;
   }
   function put(q, p, v, birth, life, size, grow, kind, a, drag, seed, c, g) {
@@ -120,10 +120,24 @@ export function gpuFx(scene, { vlog, noise, time }) {
   }
   // n sparks in ref's frame; spawn(i, o) fills o: {p, v, t (delay), life,
   // size, heat 0..1, drag}.
-  function burst(ref, n, spawn) {
-    const q = makeBatch(ref, sparkMat, n, [-1, 0, 1, 0, 1, 1, -1, 1], 12), o = { p: V(), v: V(), t: 0, life: 3, size: 1, heat: 1, drag: null };
-    for (let i = 0; i < n; i++) { o.drag = null; spawn(i, o); put(q, o.p, o.v, now + o.t, o.life, o.size, 1, 3, o.heat, o.drag ?? o.heat * .6 + .15, 0, [0, 0, 0], 0); }
-    flush(q);
+  function burst(ref, n, spawn) { fire(prepare(ref, n, spawn)); }
+  // A burst made ahead of time, a few thousand sparks a frame, and only
+  // switched on by fire(): a big blast costs nothing in the frame it goes off.
+  const SPK = [-1, 0, 1, 0, 1, 1, -1, 1], pend = [];
+  function prepare(ref, n, spawn) {
+    const q = makeBatch(ref, sparkMat, n, SPK, 12, false);
+    q.prep = { i: 0, n, spawn, o: { p: V(), v: V(), t: 0, life: 3, size: 1, heat: 1, drag: null } }; q.relEnd = 0;
+    pend.push(q); return q;
+  }
+  function fill(q, k) {
+    const P = q.prep, o = P.o, e = Math.min(P.n, P.i + k);
+    for (; P.i < e; P.i++) { o.drag = null; o.t = 0; P.spawn(P.i, o); put(q, o.p, o.v, q.t0 + o.t, o.life, o.size, 1, 3, o.heat, o.drag ?? o.heat * .6 + .15, 0, [0, 0, 0], 0); q.relEnd = Math.max(q.relEnd, o.t + o.life); }
+  }
+  function fire(q) {
+    if (!q?.prep) return;
+    fill(q, Infinity); const i = pend.indexOf(q); if (i >= 0) pend.splice(i, 1);
+    q.prep = null; q.t0 = now; q.end = now + q.relEnd; flush(q);
+    scene.add(q.mesh); batches.push(q);
   }
 
   // ---- fireballs: a turbulent shell that swells and cools. c, n in ref's
@@ -168,32 +182,34 @@ export function gpuFx(scene, { vlog, noise, time }) {
   });
   const balls = [];
   function fireball(ref, c, n, R, flat = 1, life = 3, hot = 1) {
-    const m = new T.Mesh(fbGeo, fbMat.clone()); m.frustumCulled = false; m.renderOrder = 12;
-    Object.assign(m.material.uniforms, { uLife: { value: life }, uSeed: { value: Math.random() * 50 }, uHot: { value: hot } });
-    scene.add(m);
-    balls.push({ ref, rot: null, c: c.clone(), q: new T.Quaternion().setFromUnitVectors(V(0, 0, 1), n.clone().normalize()), R, flat, life, t: 0, m });
+    // One shared material (no new program per blast): its uniforms are set
+    // just before each fireball is drawn.
+    const m = new T.Mesh(fbGeo, fbMat); m.frustumCulled = false; m.renderOrder = 12;
+    const f = { ref, rot: null, c: c.clone(), q: new T.Quaternion().setFromUnitVectors(V(0, 0, 1), n.clone().normalize()), R, flat, life, t: 0, m, seed: Math.random() * 50, hot };
+    m.onBeforeRender = () => { const U = fbMat.uniforms; U.uAge.value = f.t; U.uLife.value = f.life; U.uSeed.value = f.seed; U.uHot.value = f.hot; fbMat.uniformsNeedUpdate = true; };
+    scene.add(m); balls.push(f);
   }
 
   let camPos = V();
   function step(dt, cam) {
     now += dt; camPos = cam;
+    { let budget = 1500; for (const q of pend) { if (budget <= 0) break; const k = Math.min(budget, q.prep.n - q.prep.i); fill(q, k); budget -= k; } }
     for (const q of open.values()) flush(q);
     for (let i = batches.length - 1; i >= 0; i--) {
       const q = batches[i];
-      const dead = now > q.end + .05 && (q.n >= q.cap || now - q.made > WINDOW) || (!q.rot && q.ref && !q.ref.terrain);
+      const dead = !q.keep && now > q.end + .05 && (q.n >= q.cap || now - q.made > WINDOW) || (!q.rot && q.ref && !q.ref.terrain);
       if (!dead) continue;
       scene.remove(q.mesh); q.mesh.geometry.dispose(); batches.splice(i, 1);
       if (open.get(q.ref) === q) open.delete(q.ref);
     }
     for (let i = balls.length - 1; i >= 0; i--) {
       const f = balls[i]; f.t += dt;
-      if (f.t > f.life || (!f.rot && f.ref && !f.ref.terrain)) { scene.remove(f.m); f.m.material.dispose(); balls.splice(i, 1); continue; }
+      if (f.t > f.life || (!f.rot && f.ref && !f.ref.terrain)) { scene.remove(f.m); balls.splice(i, 1); continue; }
       const k = f.t / f.life, s = f.R * (.12 + .88 * (1 - (1 - Math.min(1, k * 1.6)) ** 3)) + f.R * .15 * k;
       const rq = f.rot || f.ref?.spinQ || ID;
       f.m.position.copy(f.c).applyQuaternion(rq).add(f.ref ? f.ref.pos : V()).sub(cam);
       f.m.quaternion.copy(rq).multiply(f.q);
       f.m.scale.set(s, s, s * f.flat);
-      f.m.material.uniforms.uAge.value = f.t;
     }
   }
   // b broke up: what was in its frame stops turning with it (keeps b's
@@ -204,17 +220,23 @@ export function gpuFx(scene, { vlog, noise, time }) {
     open.delete(b);
   }
   function clear() {
-    for (const q of batches) { scene.remove(q.mesh); q.mesh.geometry.dispose(); }
-    for (const f of balls) { scene.remove(f.m); f.m.material.dispose(); }
-    batches.length = balls.length = 0; open.clear();
+    for (const q of batches) if (!q.keep) { scene.remove(q.mesh); q.mesh.geometry.dispose(); }
+    for (const f of balls) scene.remove(f.m);
+    batches.splice(0, batches.length, ...batches.filter(q => q.keep)); balls.length = pend.length = 0; open.clear();
   }
   const count = () => { let n = 0; for (const q of batches) n += q.n; return { gpuParts: n, batches: batches.length, fireballs: balls.length }; };
-  // Compile the shaders up front: the first blast otherwise stalls a frame.
-  function warm(renderer, camera) {
-    puff(null, V(0, 0, -1e9), V(), .01, 1, [0, 0, 0]); burst(null, 1, (i, o) => { o.p.set(0, 0, -1e9); o.life = .01; });
-    fireball(null, V(0, 0, -1e9), V(0, 0, 1), 1, 1, .01);
-    for (const f of balls) f.m.position.set(0, 0, -1e9);
-    try { renderer.compile(scene, camera); } catch { /* ignore */ }
+  // One of each kind is always in the scene, drawing nothing (dead
+  // particles, a spent fireball far off): their shaders are compiled in the
+  // real render path with the first frame, not when the first blast goes off.
+  function warm() {
+    const far = V(0, 0, -1e7);
+    for (const [mat, corners, order] of [[puffMat, [-1, -1, 1, -1, 1, 1, -1, 1], 11], [sparkMat, SPK, 12]]) {
+      const q = makeBatch(null, mat, 1, corners, order); q.keep = true;
+      put(q, far, V(), -10, .001, 1, 1, mat === sparkMat ? 3 : 0, 0, 0, 0, [0, 0, 0], 0); flush(q);
+    }
+    const m = new T.Mesh(fbGeo, fbMat); m.frustumCulled = false; m.renderOrder = 12; m.position.copy(far);
+    m.onBeforeRender = () => { const U = fbMat.uniforms; U.uAge.value = 2; U.uLife.value = 1; fbMat.uniformsNeedUpdate = true; };
+    scene.add(m);
   }
-  return { puff, burst, fireball, step, rehome, clear, count, warm };
+  return { puff, burst, prepare, fire, fireball, step, rehome, clear, count, warm };
 }

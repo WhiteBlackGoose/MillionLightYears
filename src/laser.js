@@ -394,10 +394,15 @@ export function shipLaser(scene, audio, env) {
     // At most ~40x40 cavities across the disc, whatever the size (a 400 km
     // body used to ask for 10^8 and hung the game).
     const R = b.R, ext0 = R + Math.max(0, b.hMax || R * .4), sp = Math.max(Math.min(60, Math.max(3, R * .085)) * 1.15, ext0 * 2 / 40), rh = sp / 1.15, ext = ext0 + rh, list = [];
+    // The surface's distance from the centre round the disc, looked up once
+    // per direction when first needed (it was a lookup per cavity: 1600).
+    const NR = 96, rimR = new Float32Array(NR).fill(-1), rimD = V();
+    const rimAt = k => rimR[k] >= 0 ? rimR[k] : (rimD.copy(e1).multiplyScalar(Math.cos(k / NR * 6.2832)).addScaledVector(e2, Math.sin(k / NR * 6.2832)), rimR[k] = R + Ed.height(rimD.x, rimD.y, rimD.z, 2));
+    const kOf = (u, v) => ((Math.round(Math.atan2(v, u) / 6.2832 * NR) % NR) + NR) % NR;
     for (let u = -ext; u <= ext; u += sp) for (let v = -ext; v <= ext; v += sp) {
       if (u * u + v * v > ext * ext) continue;
       const p = e1.clone().multiplyScalar(u).addScaledVector(e2, v).addScaledVector(n, (Math.random() - .5) * rh * .5), l = p.length() || 1;
-      if (l > R + Ed.height(p.x / l, p.y / l, p.z / l, 2) + rh * .6) continue;
+      if (l > rimAt(kOf(u, v)) + rh * .6) continue;
       list.push([p.x, p.y, p.z, rh * rnd(.95, 1.2), heat.now]);
     }
     b._splitT = performance.now(); Ed.carveMany(list);
@@ -410,6 +415,27 @@ export function shipLaser(scene, audio, env) {
     puff(b, hl, hu.clone().multiplyScalar(rh * 1.5), .8, Math.max(8, rh * .8), [30, 14, 3], { grow: 2, drag: 1.5, fall: false });
     puff(b, hl, hu.clone().multiplyScalar(rh), 3, Math.max(10, rh), [.4, .36, .32], { kind: 1, grow: 3, drag: .5, fall: false, a: .7 });
     { const dc0 = b.pos.distanceTo(ctx.camPos); audio.boom(Math.min(.5, 150 / (1 + dc0 / 80)), 90); }
+    // Made now, during the wait for the break-up, so the frame it goes off
+    // in only switches them on.
+    let sheet, embers;
+    { // The sheet of fire: sparks out along the plane from where it breaks the surface.
+      const at = (ang, out) => out.copy(e1).multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang));
+      const tan = V(), sz = Math.max(.25, Math.min(5, rh * .01));
+      sheet = fx.prepare(b, 24000, (i, o) => {
+        const ang = Math.random() * 6.2832, k = Math.floor(ang / 6.2832 * NR) % NR, dk = at(ang, V());
+        o.p.copy(dk).multiplyScalar(rimAt(k) + rh * rnd(-.3, .5)).addScaledVector(n, rnd(-.12, .12) * rh);
+        tan.crossVectors(n, dk);
+        o.v.copy(dk).addScaledVector(tan, rnd(-.35, .35)).addScaledVector(n, rnd(-.012, .012)).normalize().multiplyScalar(40 + 4500 * Math.random() ** 2.2);
+        const hh = Math.random() ** .6; o.t = Math.random() * .6; o.life = rnd(1.5, 4) + (1 - hh) * rnd(1, 5); o.size = sz * rnd(.3, 1.6); o.heat = .1 + .9 * hh; if (hh < .35) o.v.multiplyScalar(.3);
+      });
+      // Embers: slow, lingering about the cut.
+      embers = fx.prepare(b, 8000, (i, o) => {
+        const ang = Math.random() * 6.2832, k = Math.floor(ang / 6.2832 * NR) % NR, dk = at(ang, V());
+        o.p.copy(dk).multiplyScalar(rimAt(k) + rh * rnd(.3, 2.5)).addScaledVector(n, rnd(-.15, .15) * rh);
+        o.v.copy(dk).addScaledVector(V().crossVectors(n, dk), rnd(-.6, .6)).addScaledVector(n, rnd(-.03, .03)).normalize().multiplyScalar(rnd(4, 160));
+        o.t = rnd(0, .8); o.life = rnd(4, 10); o.size = sz * rnd(.4, 1.2); o.heat = rnd(.1, .75);
+      });
+    }
     pending.set(b, { t: 0, fx: () => {
     // The charge's energy runs out along the plane only: a shock front and a
     // glowing sheet of rock vapour, and where it breaks the surface, fire and
@@ -419,33 +445,14 @@ export function shipLaser(scene, audio, env) {
     // bursts out past the rock all round and swells as it cools.
     fx.fireball(b, V(), n, ext * 2.6, .035, 4.5, 1.1);
     fx.fireball(b, V(), n, ext * 1.4, .05, 2.2, 1.3);
-    { // The sheet of fire: sparks out along the plane from where it breaks the surface.
-      const rim = [], NR = 96;
-      for (let k = 0; k < NR; k++) { const ang = k / NR * 6.2832, dk = e1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang)); rim.push(R + Ed.height(dk.x, dk.y, dk.z, 2)); }
-      const at = (ang, out) => out.copy(e1).multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang));
-      const tan = V(), sz = Math.max(.25, Math.min(5, rh * .01));
-      fx.burst(b, 24000, (i, o) => {
-        const ang = Math.random() * 6.2832, k = Math.floor(ang / 6.2832 * NR) % NR, dk = at(ang, V());
-        o.p.copy(dk).multiplyScalar(rim[k] + rh * rnd(-.3, .5)).addScaledVector(n, rnd(-.12, .12) * rh);
-        tan.crossVectors(n, dk);
-        o.v.copy(dk).addScaledVector(tan, rnd(-.35, .35)).addScaledVector(n, rnd(-.012, .012)).normalize().multiplyScalar(40 + 4500 * Math.random() ** 2.2);
-        const hh = Math.random() ** .6; o.t = Math.random() * .6; o.life = rnd(1.5, 4) + (1 - hh) * rnd(1, 5); o.size = sz * rnd(.3, 1.6); o.heat = .1 + .9 * hh; if (hh < .35) o.v.multiplyScalar(.3);
-      });
-      // Embers: slow, lingering about the cut.
-      fx.burst(b, 8000, (i, o) => {
-        const ang = Math.random() * 6.2832, k = Math.floor(ang / 6.2832 * NR) % NR, dk = at(ang, V());
-        o.p.copy(dk).multiplyScalar(rim[k] + rh * rnd(.3, 2.5)).addScaledVector(n, rnd(-.15, .15) * rh);
-        o.v.copy(dk).addScaledVector(V().crossVectors(n, dk), rnd(-.6, .6)).addScaledVector(n, rnd(-.03, .03)).normalize().multiplyScalar(rnd(4, 160));
-        o.t = rnd(0, .8); o.life = rnd(4, 10); o.size = sz * rnd(.4, 1.2); o.heat = rnd(.1, .75);
-      });
-    }
+    fx.fire(sheet); fx.fire(embers);
     const K = 18;
     for (let k = 0; k < K; k++) {
       const ang = k / K * 6.2832 + Math.random() * .25, dk = e1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang));
       const h = Ed.height(dk.x, dk.y, dk.z, 2), rim = dk.clone().multiplyScalar(R + h), fs = Math.min(4000, Math.max(20, rh * 2));
-      spray(b, rim, dk, Math.min(rh * 2, 400), { n: 60, vmin: 150, vmax: 2600, plane: n, hot: .85, size: Math.min(40, Math.max(1.5, rh * .35)) });
+      spray(b, rim, dk, Math.min(rh * 2, 400), { n: 26, vmin: 150, vmax: 2600, plane: n, hot: .85, size: Math.min(40, Math.max(1.5, rh * .35)) });
       // A slow cloud that hangs about the cut for the first seconds.
-      spray(b, rim, dk, Math.min(rh * 2, 400), { n: 40, vmin: 8, vmax: 140, plane: n, hot: .7, size: Math.min(25, Math.max(1, rh * .22)) });
+      spray(b, rim, dk, Math.min(rh * 2, 400), { n: 16, vmin: 8, vmax: 140, plane: n, hot: .7, size: Math.min(25, Math.max(1, rh * .22)) });
     }
     glowE = Math.max(glowE, ext * 25); glow.userData.ref = b; glow.userData.p = V();
     const dc = b.pos.distanceTo(lastCam);
@@ -458,12 +465,16 @@ export function shipLaser(scene, audio, env) {
   // Shock fronts of splitting charges: a thin bright ring and a fading sheet.
   const rings = [], ringGeo = new T.RingGeometry(.93, 1, 160, 1), sheetGeo = new T.CircleGeometry(1, 96);
   const ringMat = () => new T.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+  // Kept in the scene for good, drawn invisible when idle: their shader is
+  // compiled with the first frame, not in the frame a charge goes off.
+  const idle = q => { q.ring.material.opacity = q.sheet.material.opacity = 0; q.mesh.position.set(0, 0, -1e7); q.ring.scale.setScalar(1); q.sheet.scale.setScalar(1); };
+  const ringPool = Array.from({ length: 4 }, () => { const q = { mesh: new T.Group(), ring: new T.Mesh(ringGeo, ringMat()), sheet: new T.Mesh(sheetGeo, ringMat()), busy: false }; q.sheet.material.color.set('#ff7a2a'); q.mesh.add(q.ring, q.sheet); q.ring.frustumCulled = q.sheet.frustumCulled = false; scene.add(q.mesh); idle(q); return q; });
   function stepRings(dt, camPos) {
     for (let i = rings.length - 1; i >= 0; i--) {
       const g = rings[i]; g.t += dt;
-      if (!g.mesh) { g.mesh = new T.Group(); g.ring = new T.Mesh(ringGeo, ringMat()); g.sheet = new T.Mesh(sheetGeo, ringMat()); g.sheet.material.color.set('#ff7a2a'); g.mesh.add(g.ring, g.sheet); g.mesh.frustumCulled = false; g.ring.frustumCulled = g.sheet.frustumCulled = false; scene.add(g.mesh); }
+      if (!g.mesh) { const q = ringPool.find(q => !q.busy); if (!q) { rings.splice(i, 1); continue; } q.busy = true; Object.assign(g, { slot: q, mesh: q.mesh, ring: q.ring, sheet: q.sheet }); }
       const b = g.ref, f = g.t / g.life;
-      if (f >= 1 || !b?.spinQ) { scene.remove(g.mesh); g.ring.material.dispose(); g.sheet.material.dispose(); rings.splice(i, 1); continue; }
+      if (f >= 1 || !b?.spinQ) { g.slot.busy = false; idle(g.slot); rings.splice(i, 1); continue; }
       const r = g.R * (.25 + 2.4 * (1 - (1 - f) ** 2.2));
       g.mesh.position.copy(g.c).applyQuaternion(b.spinQ).add(b.pos).sub(camPos);
       g.mesh.quaternion.setFromUnitVectors(V(0, 0, 1), g.n.clone().applyQuaternion(b.spinQ));
@@ -484,20 +495,26 @@ export function shipLaser(scene, audio, env) {
     const mesh = new T.Mesh(missileGeo, missileMat);
     mesh.frustumCulled = false;
     scene.add(mesh);
-    const dir = aim ? aim.p.clone().sub(ctx.from).normalize() : ctx.aimDir.clone();
+    // A contact near the cursor: the missile homes on it instead.
+    const lock = kind === 'missile' ? ctx.lockOn?.(ctx.aimFrom, ctx.aimDir) || null : null;
+    const dir = lock ? lock.pos(V()).sub(ctx.from).normalize() : aim ? aim.p.clone().sub(ctx.from).normalize() : ctx.aimDir.clone();
     const target = aim ? { b: aim.b, local: aim.p.clone().sub(aim.b.pos).applyQuaternion(aim.b.terrain.qi) } : null;
     const frame = ref ? { pos: ref.pos, spinQ: ID, g: 0, terrain: true } : null;
     if (kind === 'splitter') { mesh.scale.setScalar(2.2); mesh.material = splitterMat; }
-    missiles.push({ kind, ref, frame, p: ctx.from.clone().sub(base).addScaledVector(dir, 6), v: dir.clone().multiplyScalar(1500), dir, target, age: 0, mesh, trail: 0 });
+    missiles.push({ kind, ref, frame, p: ctx.from.clone().sub(base).addScaledVector(dir, 6), v: dir.clone().multiplyScalar(1500), dir, target, lock, age: 0, mesh, trail: 0 });
     audio.boom(.45, 1800); audio.tone(220, .8, .12, 'sawtooth', 900);
   }
+  function dropMissile(m) { const i = missiles.indexOf(m); if (i >= 0) { scene.remove(m.mesh); missiles.splice(i, 1); } }
   function stepMissiles(ctx) {
     const { dt, camPos } = ctx;
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i], base = m.ref ? m.ref.pos : V();
       m.age += dt;
       // Guidance toward the aim point; 400 g up to 40 km/s in the launch frame.
-      if (m.target?.b.terrain) {
+      if (m.lock?.alive()) {
+        const tw = m.lock.pos(V()).sub(base);
+        m.dir.lerp(tw.sub(m.p).normalize(), 1 - Math.exp(-dt * 9)).normalize();
+      } else if (m.target?.b.terrain) {
         const tw = m.target.local.clone().applyQuaternion(m.target.b.spinQ).add(m.target.b.pos).sub(base);
         m.dir.lerp(tw.sub(m.p).normalize(), 1 - Math.exp(-dt * 6)).normalize();
       }
@@ -512,6 +529,9 @@ export function shipLaser(scene, audio, env) {
       // Rock formations stand in the way too.
       const ph = ctx.traceProps?.(from, m.dir, step + 2);
       if (ph && (!hit || ph.distance < hit.p.distanceTo(from))) hit = ph;
+      // Craft: a proximity fuse.
+      const bh = ctx.hitBots?.(from, m.dir, step + 2);
+      if (bh && (!hit || bh.t < hit.p.distanceTo(from))) { scene.remove(m.mesh); missiles.splice(i, 1); ctx.onBotHit?.(bh); continue; }
       // Exhaust spread evenly over the distance covered this frame.
       const k = Math.min(6, Math.max(2, Math.ceil(step / 120)));
       for (let j = 0; j < k; j++) {
@@ -537,8 +557,11 @@ export function shipLaser(scene, audio, env) {
   }
 
   // ctx: {fire, missile, from, aimFrom, aimDir, camPos, bodies, t, dt, camera, keep, ref, onBreak}
+  let lastCtx = null;
+  // A small blast at a world point on b (stray shots, mining lasers).
+  const impact = (b, pw, E, dir) => b.terrain && lastCtx && deposit(b, pw, E, 'laser', { ...lastCtx, dir, onRockHit: null });
   function update(ctx) {
-    const { dt, camPos, t } = ctx;
+    const { dt, camPos, t } = ctx; lastCtx = ctx;
     cam.copy(camPos);
     state.kick = 0;
     beamU.uTime.value += dt;
@@ -654,5 +677,5 @@ export function shipLaser(scene, audio, env) {
 
   const counts = () => ({ ...fx.count(), shards: shards.length, rocks: rocks.length, rings: rings.length, missiles: missiles.length });
   const warm = (renderer, camera) => fx.warm(renderer, camera);
-  return { fx, warm, counts, detonate, update, clear, forget, rehome, state, missiles, rocks, spray, blast };
+  return { fx, warm, counts, detonate, update, clear, forget, rehome, state, missiles, rocks, spray, blast, impact, trace, dropMissile };
 }

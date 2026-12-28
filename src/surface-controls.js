@@ -17,8 +17,12 @@ export function suitControls(walk,dt,g,space,down,boost) {
   } else walk.grace=Math.max(0,(walk.grace||0)-dt);
   if (pressed) {
     const airborne=walk.grace<=0;
-    const impulse=Math.min(8,Math.max(1.2,Math.sqrt(2.4*g)));
-    walk.vy=Math.max(0,walk.vy)+impulse;
+    // A jump only from the ground. In the air the pack lights and has to
+    // brake the fall before it climbs: no kick upward out of nowhere.
+    if (!airborne) {
+      const impulse=Math.min(8,Math.max(1.2,Math.sqrt(2.4*g)));
+      walk.vy=Math.max(0,walk.vy)+impulse;
+    }
     walk.grounded=false;
     walk.footing=null;
     walk.grace=0;

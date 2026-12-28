@@ -1,4 +1,6 @@
 const CH = { title: [98, 146.8, 220, 277.2], star: [110, 164.8, 246.9, 277.2], binary: [98, 146.8, 185, 293.7], nebula: [130.8, 196, 246.9, 329.6], pulsar: [92.5, 138.6, 207.7, 311.1], blackhole: [55, 82.4, 116.5, 174.6], quasar: [73.4, 110, 164.8, 246.9] };
+// Everything a little lower than written: a deeper, heavier sound.
+const PITCH = .78;
 const PENTA = [440, 493.9, 587.3, 659.3, 784, 880, 987.8];
 export class Audio {
   start() {
@@ -8,7 +10,7 @@ export class Audio {
     const rev = this.rev = x.createConvolver(); rev.buffer = ir; const rg = x.createGain(); rg.gain.value = .55; rev.connect(rg).connect(out);
     const f = this.f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = .6; const pg = x.createGain(); pg.gain.value = .028; f.connect(pg); pg.connect(out); pg.connect(rev);
     const lfo = x.createOscillator(), lg = x.createGain(); lfo.frequency.value = .02; lg.gain.value = 90; lfo.connect(lg).connect(f.frequency); lfo.start();
-    this.osc = CH.title.map((h, i) => [-1, 1].map(s => { const o = x.createOscillator(); o.type = i ? 'triangle' : 'sawtooth'; o.frequency.value = h; o.detune.value = s * (5 + i * 2); o.connect(f); o.start(); return o; }));
+    this.osc = CH.title.map((h, i) => [-1, 1].map(s => { const o = x.createOscillator(); o.type = i ? 'triangle' : 'sawtooth'; o.frequency.value = h * PITCH; o.detune.value = s * (5 + i * 2); o.connect(f); o.start(); return o; }));
     const nb = x.createBuffer(1, x.sampleRate * 2, x.sampleRate), nd = nb.getChannelData(0); for (let i = 0, l = 0; i < nd.length; i++) nd[i] = (l = l * .96 + (Math.random() * 2 - 1) * .04) * 6; this.noise = nb;
     const n = x.createBufferSource(); n.buffer = nb; n.loop = true; this.ef = x.createBiquadFilter(); this.ef.frequency.value = 180; this.eg = x.createGain(); this.eg.gain.value = 0; n.connect(this.ef).connect(this.eg).connect(out); n.start();
     // Separate suit feed so short manoeuvres remain audible at zero ship speed.
@@ -22,21 +24,39 @@ export class Audio {
     this.surface={filter,jet,motor,hum};
     this.next = x.currentTime + 4;
   }
-  chord(k) { if (!this.x) return; (CH[k] || CH.star).forEach((h, i) => this.osc[i].forEach(o => o.frequency.setTargetAtTime(h, this.x.currentTime, 1.2))); this.k = k; }
-  tone(freq, dur = 1.5, vol = .1, type = 'sine', to) { if (!this.x) return; const x = this.x, t = x.currentTime, o = x.createOscillator(), g = x.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(this.out); g.connect(this.rev); o.start(); o.stop(t + dur + .05); }
-  boom(vol = .5, f = 500) { if (!this.x) return; const x = this.x, t = x.currentTime, s = x.createBufferSource(), l = x.createBiquadFilter(), g = x.createGain(); s.buffer = this.noise; l.frequency.setValueAtTime(f, t); l.frequency.exponentialRampToValueAtTime(50, t + 1.2); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.4); s.connect(l).connect(g); g.connect(this.out); g.connect(this.rev); s.start(); s.stop(t + 1.5); }
+  chord(k) { if (!this.x) return; (CH[k] || CH.star).forEach((h, i) => this.osc[i].forEach(o => o.frequency.setTargetAtTime(h * PITCH, this.x.currentTime, 1.2))); this.k = k; }
+  tone(freq, dur = 1.5, vol = .1, type = 'sine', to) { if (!this.x) return; const x = this.x, t = x.currentTime, o = x.createOscillator(), g = x.createGain(); o.type = type; o.frequency.setValueAtTime(freq * PITCH, t); if (to) o.frequency.exponentialRampToValueAtTime(to * PITCH, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(this.out); g.connect(this.rev); o.start(); o.stop(t + dur + .05); }
+  // A blast: a filtered noise crack sweeping down, a sub-bass thump under
+  // it, and for the big ones a long low rumble that rolls on in the reverb.
+  boom(vol = .5, f = 500) {
+    if (!this.x) return; const x = this.x, t = x.currentTime, dur = 1.4 + Math.min(1, vol) * 1.8;
+    const s = x.createBufferSource(), l = x.createBiquadFilter(), g = x.createGain(); s.buffer = this.noise;
+    l.frequency.setValueAtTime(f * PITCH, t); l.frequency.exponentialRampToValueAtTime(32, t + dur * .85);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    s.connect(l).connect(g); g.connect(this.out); g.connect(this.rev); s.start(); s.stop(t + dur + .1);
+    const o = x.createOscillator(), og = x.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(74 * PITCH, t); o.frequency.exponentialRampToValueAtTime(21, t + .9);
+    og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(Math.min(.9, vol * 1.1), t + .015); og.gain.exponentialRampToValueAtTime(.001, t + 1.1);
+    o.connect(og).connect(this.out); o.start(); o.stop(t + 1.2);
+    if (vol > .25) {
+      const n = x.createBufferSource(), nl = x.createBiquadFilter(), ng = x.createGain(), tail = 2.5 + vol * 3; n.buffer = this.noise; n.loop = true; nl.frequency.value = 85; nl.Q.value = .9;
+      ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(vol * .7, t + .25); ng.gain.exponentialRampToValueAtTime(.001, t + tail);
+      n.connect(nl).connect(ng); ng.connect(this.out); ng.connect(this.rev); n.start(t); n.stop(t + tail + .1);
+    }
+  }
   zap() { this.tone(1300, .18, .05, 'triangle', 300); }
   chime(i = 0) { this.tone(PENTA[i % 7], 2.5, .12); this.tone(PENTA[i % 7] * 2, 1.6, .03); }
   fanfare() { [0, 2, 4, 6].forEach((n, i) => setTimeout(() => this.chime(n), i * 130)); }
+  // The game opening: a slow, deep swell, no static.
+  arrive() { this.tone(41, 4.5, .16, 'sine', 55); this.tone(61.7, 4, .07, 'triangle', 82.4); this.tone(123.5, 3.2, .025, 'sine', 164.8); }
   warp() { this.tone(60, 3, .25, 'sawtooth', 900); this.boom(.5, 2500); }
-  update(speed, muf) { if (!this.x || !isFinite(speed)) return; const t = this.x.currentTime; this.eg.gain.setTargetAtTime(Math.min(.3, speed / 3800), t, .12); this.ef.frequency.setTargetAtTime(120 + Math.min(1600, speed * .5), t, .2); this.f.Q.setTargetAtTime(muf ? 6 : .6, t, .5);
+  update(speed, muf) { if (!this.x || !isFinite(speed)) return; const t = this.x.currentTime; this.eg.gain.setTargetAtTime(Math.min(.3, speed / 3800), t, .12); this.ef.frequency.setTargetAtTime((120 + Math.min(1600, speed * .5)) * PITCH, t, .2); this.f.Q.setTargetAtTime(muf ? 6 : .6, t, .5);
     if (t > this.next) { this.next = t + 9 + Math.random() * 16; const c = CH[this.k] || CH.title; this.tone(c[Math.random() * c.length | 0] * (Math.random() < .5 ? 4 : 2), 5, .011); } }
   propulsion(level,rover) {
     if (!this.surface) return;
     const {filter,jet,motor,hum}=this.surface, t=this.x.currentTime;
     filter.frequency.setTargetAtTime(420+level*1860,t,.045);
     jet.gain.setTargetAtTime(.42*level,t,.055);
-    motor.frequency.setTargetAtTime(64+level*94+rover*66,t,.08);
+    motor.frequency.setTargetAtTime((64+level*94+rover*66)*PITCH,t,.08);
     hum.gain.setTargetAtTime(.07*level+.055*rover,t,.06);
   }
   mute() { if (!this.x) return; this.m = !this.m; this.out.gain.setTargetAtTime(this.m ? 0 : .5, this.x.currentTime, .1); return this.m; }
