@@ -26,7 +26,7 @@ import { SolarHolo, icon } from './holo.js';
 import { Title } from './title.js';
 import { readSaves, keepSave, dropSave } from './saves.js';
 import { makeAstronaut } from './astronaut.js';
-import '@fontsource/italiana'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
+import '@fontsource/italiana'; import '@fontsource/tenor-sans'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
 import { clock, V, C, rng } from './glsl.js';
 import { C0, LY, AU, FAR, shared, mat, REL, dist, span } from './core.js';

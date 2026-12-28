@@ -23,7 +23,7 @@ const P = {
   ship: '<path d="M12 2c3 3 4 7 4 11v4H8v-4c0-4 1-8 4-11zM8 12l-3 4v4l3-3M16 12l3 4v4l-3-3M10.500 20.500h3"/>',
   arrow: '<path d="M12 3l6 17-6-4-6 4z" fill="currentColor"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',
-  more: '<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>',
+  more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
   back: '<path d="M15 4l-8 8 8 8"/>',
   forward: '<path d="M9 4l8 8-8 8"/>',

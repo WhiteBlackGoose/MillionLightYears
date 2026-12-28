@@ -37,7 +37,7 @@ export class Title {
     $('.prev', el).onclick = () => this.step(-1); $('.next', el).onclick = () => this.step(1);
     for (const [q, n] of [['.prev', 'back'], ['.next', 'forward'], ['#more', 'more'], ['#sf-close', 'close']]) $(q, el).innerHTML = icon(n);
     const h = $('h1', el); let k = 0;
-    h.innerHTML = h.innerHTML.split(/<br\s*\/?>/).map(line => `<span class="ln" aria-hidden="true">${[...line.trim()].map(c => c === ' ' ? ' ' : `<span style="--k:${k++}">${c}</span>`).join('')}</span>`).join('<br>');
+    h.innerHTML = h.innerHTML.split(/<br\s*\/?>/).map(line => `<span class="ln" aria-hidden="true" style="--k:${k++}">${line.trim()}</span>`).join('<br>');
     h.setAttribute('aria-label', '1.000.000 Light Years');
 
     $('#play', el).onclick = () => onPlay();
@@ -47,21 +47,22 @@ export class Title {
     more.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) fill(); };
     const act = r => { if (r === false) $('.note', menu).textContent = 'No room left in the browser to keep your current game. Delete an older one first.'; };
     const fill = () => {
-      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New galaxy</b></button><p class="note" role="status"></p>`;
+      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New galaxy</b></button><button class="mi from">${icon('orbit')}<b>Start from …</b></button><p class="note" role="status"></p>`;
       $('.new', menu).onclick = () => act(onNew());
+      $('.from', menu).onclick = () => { shut(); this.places_(true); };
       for (const s of this.saves()) {
         const row = document.createElement('div'); row.className = 'slot';
         row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button><button class="del" aria-label="Delete this save">${icon('trash')}</button>`;
         $('b', row).textContent = placeOf(s.save); $('small', row).textContent = new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         $('.mi', row).onclick = () => act(onLoad(s));
         const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id); fill(); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
-        $('.new', menu).after(row);
+        $('.from', menu).after(row);
       }
       // Newest on top.
-      const rows = [...menu.querySelectorAll('.slot')].reverse(); $('.new', menu).after(...rows);
+      const rows = [...menu.querySelectorAll('.slot')].reverse(); $('.from', menu).after(...rows);
     };
     menu.onclick = e => e.stopPropagation();
-    $('#from', el).onclick = () => this.places_(true); $('#sf-close', el).onclick = () => this.places_(false);
+    $('#sf-close', el).onclick = () => this.places_(false);
     el.addEventListener('click', e => { shut(); if (e.target === el || e.target.closest('.stage')) el.classList.toggle('bare'); });
     // Wheel, keys and swipes turn the pages.
     let wheelT = 0; el.addEventListener('wheel', e => { if (this.picking) return; const now = performance.now(), d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (now - wheelT < 700 || Math.abs(d) < 8) return; wheelT = now; this.step(Math.sign(d)); }, { passive: true });
@@ -111,7 +112,7 @@ export class Title {
 
   // ---- "Start from": every kind of place there is in this galaxy
   places_(open) {
-    const box = $('#start-from', this.el); if (!open && box.hidden) return; this.picking = open; box.hidden = !open; this.el.classList.toggle('picking', open); if (!open) { $('#from', this.el).focus(); return; }
+    const box = $('#start-from', this.el); if (!open && box.hidden) return; this.picking = open; box.hidden = !open; this.el.classList.toggle('picking', open); if (!open) { $('#more', this.el).focus(); return; }
     if (!this.found) this.found = findPlaces(this.places());
     this.how ??= 'ship'; const how = $('.how', box), grid = $('.grid', box);
     how.innerHTML = [['far', 'orbit', 'In orbit'], ['ship', 'landed', 'Landed'], ['walk', 'person', 'On foot']].map(([k, ic, n]) => `<button data-k="${k}" title="${n}" aria-label="${n}">${icon(ic)}</button>`).join('');
@@ -119,7 +120,7 @@ export class Title {
     how.onclick = e => { const b = e.target.closest('button'); if (b) { this.how = b.dataset.k; mark(); } }; mark();
     grid.replaceChildren(...this.found.map((p, i) => { const b = document.createElement('button'); b.className = 'place ' + p.look; b.style.cssText = `--n:${i};${p.colors.map((c, k) => `--c${k}:${c}`).join(';')}`;
       b.innerHTML = '<span class="orb"><i></i></span><b></b><small></small>'; $('b', b).textContent = p.label; $('small', b).textContent = p.name;
-      b.onclick = () => { if (this.onStart({ ...p, how: p.world ? this.how : 'far' }) === false) $('.note', box).textContent = 'No room left in the browser to keep your current game. Delete an older one first (⋮).'; }; return b; }));
+      b.onclick = () => { if (this.onStart({ ...p, how: p.world ? this.how : 'far' }) === false) $('.note', box).textContent = 'No room left in the browser to keep your current game. Delete an older one first (⋯).'; }; return b; }));
     grid.firstElementChild?.focus({ preventScroll: true });
   }
 }
