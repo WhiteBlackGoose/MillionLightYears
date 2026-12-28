@@ -367,32 +367,45 @@ body:not(.flying) #contacts,body:not(.flying) #suitbar,body:not(.flying) #hitmar
 
 /* Solar arrays panel */
 #solar{position:fixed;right:30px;bottom:272px;z-index:6;font-size:11px;letter-spacing:.06em;display:flex;flex-direction:column-reverse;align-items:flex-end}
-#sol-grid{margin:0 0 6px!important}
 #solar[hidden],#sol-grid[hidden]{display:none}
 body.nohud #solar{display:none}
-#sol-head{display:flex;gap:10px;align-items:baseline;padding:7px 12px;background:#07060cb0;text-transform:uppercase;letter-spacing:.16em;font-size:10.5px}
+#sol-head{display:flex;gap:10px;align-items:center;padding:7px 12px;background:#07060cb0;text-transform:uppercase;letter-spacing:.16em;font-size:10.5px}
 #sol-head b{font-weight:500;color:#ffe2a8;letter-spacing:.04em;font-size:13px;text-transform:none}
 #sol-head kbd{font:inherit;color:var(--dim);border:1px solid #fff3;padding:0 5px;border-radius:3px}
 #solar.dark #sol-head b{color:var(--dim)}
-#sol-grid{display:grid;grid-template-areas:"a s b" "c s d" "e s f" "g g g";grid-template-columns:146px 26px 146px;gap:6px;margin-top:6px;padding:10px;background:#07060cd8;border:1px solid #ffffff22}
-.sol-ship{grid-area:s;border-radius:13px 13px 6px 6px;background:linear-gradient(#ffd9ae44,#ffd9ae18);border:1px solid #ffd9ae55}
-#sol-grid button{position:relative;margin:0;padding:7px 9px;text-align:left;background:#14131c;border:1px solid #6fa8ff55;color:var(--ink);font-size:10.5px;letter-spacing:.04em;overflow:hidden}
-#sol-grid button span{display:block;color:var(--dim);font-size:9.5px;text-transform:uppercase;letter-spacing:.12em}
-#sol-grid button b em{float:right;font-style:normal;color:#ffe2a8}
-#sol-grid button b{display:block;font-weight:500;font-size:12px;color:#cfe4ff;margin-top:2px}
-#sol-grid button i{position:absolute;left:0;bottom:0;height:2px;background:#6fb4ff;transition:width .25s}
-#sol-grid button.off{border-color:#ffffff1f;background:#0d0c12}
-#sol-grid button.off b{color:#8a8590}
-#sol-grid button:hover{border-color:var(--amber)}
-#sol-all{text-align:center!important;text-transform:uppercase;letter-spacing:.14em!important}
+/* The hologram: the ship in light, its arrays are the switches. */
+#sol-grid{--h:#6fe3ff;position:relative;width:310px;margin:0 0 2px;perspective:700px;pointer-events:auto}
+#sol-grid::before{content:"";position:absolute;inset:18% 6% -6px;background:radial-gradient(ellipse at 50% 100%,#6fe3ff40,transparent 68%);clip-path:polygon(0 0,100% 0,62% 100%,38% 100%);pointer-events:none}
+#sol-grid svg:not(.ico){display:block;width:100%;overflow:visible;transform:rotateX(14deg);transform-origin:50% 100%;fill:none;stroke:var(--h);stroke-width:1;stroke-linejoin:round;filter:drop-shadow(0 0 4px #4fd0ff99);-webkit-mask:repeating-linear-gradient(#000 0 2px,#000b 2px 3px);mask:repeating-linear-gradient(#000 0 2px,#000b 2px 3px)}
+#sol-grid g[role]{cursor:pointer;outline:none}
+#sol-grid .hit{fill:#0000;stroke:none;pointer-events:all}
+#sol-grid .ship path{fill:#6fe3ff14;opacity:.8;transition:opacity .15s}
+#sol-grid .boom{opacity:.55;stroke-dasharray:80;stroke-dashoffset:calc(80px*(1 - var(--o,1)));transition:stroke-dashoffset .12s linear}
+#sol-grid .flow{stroke:#ffe2a8;stroke-width:1.6;stroke-dasharray:3 9;opacity:0}
+#sol-grid .live .flow{opacity:.95;animation:sol-flow .8s linear infinite}
+@keyframes sol-flow{to{stroke-dashoffset:-12}}
+#sol-grid .fan{transform:translate(calc(var(--fx) + (var(--x) - var(--fx))*var(--o,1)),calc(var(--y)*var(--o,1))) scale(calc(.24 + .76*var(--o,1)),calc(.5 + .5*var(--o,1)));transition:transform .12s linear}
+#sol-grid .fan path{fill:#6fe3ff12;stroke-opacity:.6;transition:fill .3s,stroke .3s}
+#sol-grid .fan path.lit{fill:#ffce73b8;stroke:#ffe9bf;stroke-opacity:1}
+#sol-grid .arr:not(.on) .fan path{stroke-opacity:.35}
+#sol-grid g[role]:hover path,#sol-grid g[role]:focus-visible path{stroke:#fff;stroke-opacity:1;opacity:1}
+#sol-grid .arr:hover .flow{opacity:0}#sol-grid .live:hover .flow{opacity:.95;stroke:#ffe2a8}
+#sol-grid #sol-all{position:absolute;left:50%;bottom:-2px;margin:0;transform:translateX(-50%);width:30px;height:26px;padding:0;display:grid;place-items:center;background:#06202cb0;border:1px solid #6fe3ff66;color:var(--h)}
+#sol-grid #sol-all:hover{color:#fff;border-color:#fff}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+#sol-head .ico{color:#ffe2a8}#solar.dark #sol-head .ico{color:var(--dim)}
+#admin .wx button{padding:7px;line-height:0}#admin .wx .ico{width:22px;height:22px}
+@media (prefers-reduced-motion:reduce){#sol-grid .live .flow{animation:none}}
 #admin p button.on{border-color:var(--amber);color:var(--amber)}
 #admin p input[type=range]{flex:1;accent-color:var(--amber)}
 #admin p output{min-width:40px;text-align:right;color:var(--dim)}
 #admin p{flex-wrap:wrap}
 
 /* Fall warning, beside the life-support panel */
-#fall{position:absolute;top:24px;right:320px;width:180px;padding:12px 16px;--c:#ffb975;color:#ffe9d2;background:#1a1208e0;border-top:2px solid var(--c);border-right:2px solid var(--c);font:500 12px/1.5 var(--mono);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+#fall{position:absolute;top:24px;right:320px;display:flex;align-items:center;gap:14px;padding:12px 18px 12px 14px;--c:#ffb975;color:#ffe9d2;background:#1a1208e0;border-top:2px solid var(--c);border-right:2px solid var(--c);font:500 12px/1.5 var(--mono);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
 #fall.on{opacity:1;visibility:visible}
 #fall.lethal{--c:#ff5a4a;color:#ffdcd6;background:#22090ae8}
-#fall b{display:block;color:var(--c);font-size:14px;font-weight:650;letter-spacing:.06em;text-transform:uppercase}
-#fall p{margin:2px 0 0;color:#fff}#fall small{opacity:.75;font-size:11px}
+#fall>.ico{width:54px;height:54px;stroke-width:1.4;color:var(--c);filter:drop-shadow(0 0 6px var(--c))}
+#fall b{display:block;font-size:22px;line-height:1.1;font-weight:600;color:#fff}#fall small{font-size:11px;opacity:.7}
+#fall p{display:flex;align-items:center;gap:5px;margin:4px 0 0;color:var(--c)}#fall p .ico{width:15px;height:15px}
+@media (max-height:880px){#sol-grid{width:220px}}

@@ -22,6 +22,7 @@ import { saveExcursion, restoreExcursion } from './surface-save.js';
 import { advanceSuit } from './locomotion.js';
 import { FallWatch } from './fall.js';
 import { fogLayer } from './fog.js';
+import { SolarHolo, icon } from './holo.js';
 import { makeAstronaut } from './astronaut.js';
 import '@fontsource/italiana'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
@@ -893,7 +894,8 @@ function fallHud() {
   e.classList.toggle('on', !!f); if (!f) return;
   const key = [f.level, Math.round(f.speed), Math.round(f.height), f.water].join(); if (e.dataset.k === key) return; e.dataset.k = key;
   e.classList.toggle('lethal', f.level === 2);
-  e.innerHTML = `<b>${f.level === 2 ? 'Lethal fall' : 'Injury-risk fall'}</b><p>${f.water ? 'Hit the water at' : 'Landed at'} ${Math.round(f.speed)} m/s</p><small>Fell ${Math.max(1, Math.round(f.height))} m</small>`;
+  e.setAttribute('aria-label', `${f.level === 2 ? 'Lethal' : 'Injury-risk'} fall: ${Math.round(f.speed)} metres per second`);
+  e.innerHTML = `${icon(f.level === 2 ? 'skull' : 'injury')}<div><b>${Math.round(f.speed)}<small> m/s</small></b><p>${icon(f.water ? 'water' : 'drop')}${Math.max(1, Math.round(f.height))} m</p></div>`;
 }
 function elevRide(dt) {
   elev.moving = false; walk.liftView = null;
@@ -1620,12 +1622,8 @@ $('#begin').onclick = () => begin(false);
 // Landing page: Play opens the choice of continuing or starting over (with no save it just starts).
 // Solar arrays: total output, and a switch for each of the six arrays
 // (port and starboard, fore to aft) and for all of them.
-const SOL_NAMES = ['Fore port', 'Fore starboard', 'Mid port', 'Mid starboard', 'Aft port', 'Aft starboard'];
-{ const g = $('#sol-grid');
-  g.insertAdjacentHTML('afterbegin', SOL_NAMES.map((n, k) => `<button class="sol-a" data-k="${k}" style="grid-area:${'abcdef'[k]}"><span>${n}</span><b></b><i></i></button>`).join('') + '<button id="sol-all" style="grid-area:g">All arrays</button>');
-  for (const b of g.querySelectorAll('.sol-a')) b.onclick = () => { const k = +b.dataset.k; ship.setArray(k, !ship.arrays()[k].on); solarT = 0; };
-  $('#sol-all').onclick = () => { const on = !ship.arrays().every(a => a.on); ship.setArray(-1, on); solarT = 0; };
-  $('#sol-head').onclick = () => solarOpen(); }
+const solarHolo = new SolarHolo($('#sol-grid'), { set: (k, on) => { ship.setArray(k, on); solarT = 0; }, all: on => { ship.setArray(-1, on); solarT = 0; } });
+$('#sol-head').onclick = () => solarOpen();
 function solarOpen() { const g = $('#sol-grid'); g.hidden = !g.hidden; solarT = 0; }
 let solarT = 0;
 const watts = w => w >= 1e9 ? (w / 1e9).toFixed(2) + ' GW' : w >= 1e6 ? (w / 1e6).toFixed(2) + ' MW' : w >= 1e3 ? (w / 1e3).toFixed(1) + ' kW' : w.toFixed(0) + ' W';
@@ -1634,14 +1632,11 @@ const watts = w => w >= 1e9 ? (w / 1e9).toFixed(2) + ' GW' : w >= 1e6 ? (w / 1e6
 function solarFlux() { const m0 = sys?.main; if (!m0?.pos || m0.kind !== 'star') return 0; if (shipSun().day === false) return 0;
   const Ls = (m0.R / 6.957e8) ** 2 * (m0.T / 5780) ** 4 * 3.828e26, d = P.pos.distanceTo(m0.pos); return Ls / (4 * Math.PI * d * d) * (P.state === 'landed' || P.state === 'walk' ? .75 : 1); }
 function solarStep(dt) { const el = $('#solar'), show = mode === 'flight' && !warp && !dead && !hole && (!inside || inside.buck);
-  el.hidden = !show; if (!show || (solarT -= dt) > 0) return; solarT = .25;
+  el.hidden = !show; if (!show || (solarT -= dt) > 0) return; solarT = $('#sol-grid').hidden ? .25 : .08;
   const f = solarFlux(), A = ship.arrays(), w = A.map(a => f * a.area * a.exposure * .32), tot = w.reduce((s, x) => s + x, 0);
   $('#sol-head b').textContent = watts(tot); el.classList.toggle('dark', f <= 0);
-  if ($('#sol-grid').hidden) return;
-  A.forEach((a, k) => { const b = $(`#solar .sol-a[data-k="${k}"]`); b.classList.toggle('off', !a.on);
-    b.querySelector('b').innerHTML = a.on ? `Deployed<em>${watts(w[k])}</em>` : 'Folded';
-    b.querySelector('i').style.width = (a.out * 100).toFixed(0) + '%'; });
-  $('#sol-all').textContent = A.every(a => a.on) ? 'Fold all arrays' : 'Deploy all arrays'; }
+  const ic = f > 0 ? 'sun' : 'eclipse', h = $('#sol-head span'); if (h.dataset.i !== ic) { h.dataset.i = ic; h.innerHTML = icon(ic); $('#sol-head').title = f > 0 ? 'Solar arrays' : 'Solar arrays · in shadow'; }
+  if (!$('#sol-grid').hidden) solarHolo.update(A, f > 0, w.map(watts)); }
 // Landing page gallery: a strip of shots, the full grid, and a large view.
 const SHOTS = [['pov-ship', 'First person, looking up at the ship from the grass'], ['walk-chase', 'On foot under the landing legs'], ['lift-ground', 'The glass lift from the ground'], ['lift-ride', 'Riding the capsule down the glass tube'], ['lift-station', 'Arriving at the ground station'], ['launch', 'Lift-off on the blue drive'], ['exotic-landed', 'Landed on an exotic world'], ['lava', 'A lava world'], ['canyon', 'Canyon world, the ship on the ridge'], ['rover-fire', 'Hover rover firing over the sea'], ['orbit', 'One radius above a temperate world'], ['black-hole', 'A black hole and its disc'], ['black-hole-2', 'Turning away from the event horizon'], ['pulsar', 'Pulsar beams sweeping past a nebula'], ['galaxy-map', 'The galaxy map'], ['asteroid-blast', 'A missile hits an asteroid'], ['asteroid-debris', 'Molten core in the debris'], ['split-charge', 'Splitting charge: the blast disc'], ['split-seam', 'The asteroid parts along a molten seam'], ['split-flythrough', 'Flying through the split asteroid'], ['cockpit', 'In the pilot capsule'], ['lift-shaft', 'The glass lift inside the ship'], ['title', 'This page']];
 { const thumb = ([f, t], i) => `<figure data-i="${i}"><img loading="lazy" src="shots/thumbs/${f}.jpg" alt="${t}"><figcaption>${t}</figcaption></figure>`;
@@ -1736,14 +1731,15 @@ function adminMenu(open = $('#admin').hidden) {
     L.append(r);
   };
   { const kinds = ['clear', 'rain', 'storm', 'snow', 'blizzard', 'dust', 'ash', 'acid', 'mist', 'diamond'], p = document.createElement('p');
-    p.append(Object.assign(document.createElement('span'), { textContent: 'Weather' + (wxOver ? ' · ' + wxOver.k : ' · auto') }));
-    const b0 = Object.assign(document.createElement('button'), { textContent: 'Auto', onclick: () => { wxOver = null; adminMenu(true); } }); if (!wxOver) b0.className = 'on'; p.append(b0);
-    for (const k of kinds) { const bt = Object.assign(document.createElement('button'), { textContent: k[0].toUpperCase() + k.slice(1), onclick: () => { wxOver = { k, i: wxOver?.i ?? 1 }; adminMenu(true); } }); if (wxOver?.k === k) bt.className = 'on'; p.append(bt); }
+    p.className = 'wx';
+    const pick = (name, ic, on, fn) => { const bt = Object.assign(document.createElement('button'), { title: name, innerHTML: icon(ic), onclick: () => { fn(); adminMenu(true); } }); bt.setAttribute('aria-label', name); if (on) bt.className = 'on'; p.append(bt); };
+    pick('Auto', 'auto', !wxOver, () => { wxOver = null; });
+    for (const k of kinds) pick(k[0].toUpperCase() + k.slice(1), k === 'clear' ? 'sun' : k, wxOver?.k === k, () => { wxOver = { k, i: wxOver?.i ?? 1 }; });
     L.append(p);
-    const slider = (label, val, set) => { const q = document.createElement('p'), out = Object.assign(document.createElement('output'), { textContent: Math.round(val * 100) + '%' }), inp = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, value: Math.round(val * 100) });
-      inp.oninput = () => { set(inp.value / 100); out.textContent = inp.value + '%'; }; inp.onkeydown = ev => { if (/^Arrow|^Page|^Home|^End/.test(ev.code)) ev.stopPropagation(); }; inp.onchange = () => inp.blur(); q.append(Object.assign(document.createElement('span'), { textContent: label }), inp, out); L.append(q); };
-    slider('Weather intensity', wxOver?.i ?? 1, v => { if (wxOver) wxOver.i = v; else wxOver = { k: wx.k || 'rain', i: v }; });
-    slider('Fog', fogOver, v => { fogOver = v; }); }
+    const slider = (label, ic, val, set) => { const q = document.createElement('p'), out = Object.assign(document.createElement('output'), { textContent: Math.round(val * 100) + '%' }), inp = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, value: Math.round(val * 100) });
+      inp.oninput = () => { set(inp.value / 100); out.textContent = inp.value + '%'; }; inp.onkeydown = ev => { if (/^Arrow|^Page|^Home|^End/.test(ev.code)) ev.stopPropagation(); }; inp.onchange = () => inp.blur(); inp.setAttribute('aria-label', label); q.title = label; q.append(Object.assign(document.createElement('span'), { innerHTML: icon(ic) }), inp, out); L.append(q); };
+    slider('Weather intensity', 'intensity', wxOver?.i ?? 1, v => { if (wxOver) wxOver.i = v; else wxOver = { k: wx.k || 'rain', i: v }; });
+    slider('Fog', 'mist', fogOver, v => { fogOver = v; }); }
   if (HOST.on) row('Hostiles here', [['Raiders', () => bots.spawn('raider', { bodies })], ['Hunters', () => bots.spawn('hunter', { bodies })], ['Patrol', () => bots.spawn('patrol', { bodies })], ['Freighter', () => bots.spawn('trader', { bodies })], ['Hover drones', () => bots.spawn('hover')], ['Turret', () => bots.spawn('turret')], ['Clear', () => bots.clear()]]);
   const as = bodies.filter(b => b.type === 'asteroid' || b.fragment);
   if (as.length) row('In the ship by an asteroid', [['~300 m', () => goAsteroid(150)], ['~1 km', () => goAsteroid(500)], ['~5 km', () => goAsteroid(2500)], ['largest', () => goAsteroid(1e9)]]);

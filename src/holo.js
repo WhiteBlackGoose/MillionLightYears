@@ -1,0 +1,64 @@
+// Line icons (24 x 24, stroked in the current colour) and the hologram of the
+// ship that works its solar arrays. Names live in tooltips and aria labels.
+const P = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  eclipse: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16a10 10 0 0 0 0-16z" fill="currentColor"/>',
+  auto: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4h-4"/>',
+  rain: '<path d="M7 14a4 4 0 1 1 .8-7.9A5 5 0 0 1 17.4 8 3 3 0 0 1 17 14zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4"/>',
+  storm: '<path d="M7 13a4 4 0 1 1 .8-7.900A5 5 0 0 1 17.400 7 3 3 0 0 1 17 13M13 10l-3 5h4l-3 6"/>',
+  snow: '<path d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M9.500 3.500L12 6l2.500-2.500M9.500 20.500L12 18l2.500 2.500"/>',
+  blizzard: '<path d="M2 8h11a3 3 0 1 0-3-3M2 12h16a3 3 0 1 1-3 3M2 16h7"/><path d="M19 4v4M17.300 5l3.400 2M20.700 5l-3.400 2M8 19v4M6.300 20l3.400 2M9.700 20l-3.400 2"/>',
+  dust: '<path d="M2 7h12a2.500 2.500 0 1 0-2.500-2.500M2 11h17M4 15h13a2.500 2.500 0 1 1-2.500 2.500"/><path d="M4 19h.01M8 21h.01M21 7h.01M20 15h.01"/>',
+  ash: '<path d="M3 21l5-8h8l5 8zM10 13l1 3 2-1 1-2M9 9a2.500 2.500 0 0 1 1-4.500A3 3 0 0 1 15.500 5 2.300 2.300 0 0 1 15 9z"/>',
+  acid: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11zM10 14h.01M14 16h.01M13 11h.01"/>',
+  mist: '<path d="M3 7h13M19 7h2M3 11h4M10 11h11M3 15h12M18 15h3M6 19h12"/>',
+  diamond: '<path d="M7 4h10l4 6-9 11L3 10zM3 10h18M9.500 10L12 21l2.500-11M7 4l2.500 6L12 4l2.500 6L17 4"/>',
+  intensity: '<path d="M4 20v-4M9.300 20v-8M14.700 20V8M20 20V4"/>',
+  skull: '<path d="M5 15.500A8.500 8.500 0 1 1 19 15.500L17 17v3.500H7V17zM10.500 20.500v-2M13.500 20.500v-2M12 14l-1 2h2z"/><circle cx="8.700" cy="11.500" r="1.700" fill="currentColor"/><circle cx="15.300" cy="11.500" r="1.700" fill="currentColor"/>',
+  injury: '<path d="M4.500 14.500l10-10a3.500 3.500 0 0 1 5 5l-10 10a3.500 3.500 0 0 1-5-5zM9 10l5 5M11 11.500h.01M12.500 13h.01M13 10.500h.01"/>',
+  drop: '<path d="M12 3v15M6 12.500l6 6 6-6M4 22h16"/>',
+  water: '<path d="M12 2v9M8 7.500l4 4 4-4M2 16c2.500-2 4.200-2 6.700 0s4.200 2 6.600 0 4.200-2 6.700 0M2 21c2.500-2 4.200-2 6.700 0s4.200 2 6.600 0 4.200-2 6.700 0"/>',
+  open: '<path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6M3 3l6 6M21 3l-6 6M3 21l6-6M21 21l-6-6"/>',
+  fold: '<path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6M9 9L3 3M15 9l6-6M9 15l-6 6M15 15l6 6"/>',
+};
+export const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${P[name]}</svg>`;
+
+// ---- the ship and its arrays, seen from the front (units of the viewBox)
+const NAMES = ['Fore port', 'Fore starboard', 'Mid port', 'Mid starboard', 'Aft port', 'Aft starboard'];
+const ROOT = [[24, 78], [27, 112], [24, 150]], REACH = [[62, -34], [70, 0], [62, 36]], R = 6.6;
+const CELLS = []; // 19 hexagons, centre outward
+for (let ring = 0; ring <= 2; ring++) for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++)
+  if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === ring) CELLS.push([(q + r / 2) * R * 1.8, r * R * 1.56]);
+const hex = ([x, y]) => 'M' + Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 3 * k + Math.PI / 6; return (x + R * .92 * Math.cos(a)).toFixed(1) + ' ' + (y + R * .92 * Math.sin(a)).toFixed(1); }).join('L') + 'Z';
+const SHIP = `<path d="M150 14c9 10 14 26 15 44l1 92-5 22h-22l-5-22 1-92c1-18 6-34 15-44zM134.500 62h31M134 92h32M134 128h32M139 172l-4 14h30l-4-14"/>
+  <path d="M121 66c4 4 6 9 6 15v62l-3 13h-7l-3-13V81c0-6 3-11 7-15zM179 66c-4 4-6 9-6 15v62l3 13h7l3-13V81c0-6-3-11-7-15zM127 88h7M173 88h-7M127 134h7M173 134h-7"/>`;
+
+export class SolarHolo {
+  // set(k, on) flips one array, all(on) every array.
+  constructor(el, { set, all }) {
+    this.el = el;
+    const array = k => { const s = k % 2 ? 1 : -1, i = k >> 1, [rx, ry] = ROOT[i], [dx, dy] = REACH[i], x = 150 + s * rx, X = s * dx;
+      return `<g class="arr" data-k="${k}" role="button" tabindex="0" transform="translate(${x} ${ry})"><title></title>
+        <rect class="hit" x="${s > 0 ? 0 : -112}" y="${Math.min(0, dy) - (i === 1 ? 27 : 12)}" width="112" height="${i === 1 ? 54 : 48}"/>
+        <path class="boom" d="M0 0L${X} ${dy}"/><path class="flow" d="M${X} ${dy}L0 0"/>
+        <g class="fan" style="--x:${X}px;--y:${dy}px;--fx:${-s * 5}px">${CELLS.map(c => `<path d="${hex(c)}"/>`).join('')}</g></g>`; };
+    el.innerHTML = `<svg viewBox="10 6 280 218"><g class="ship" role="button" tabindex="0"><title></title><rect class="hit" x="126" y="8" width="48" height="182"/>${SHIP}</g>${NAMES.map((_, k) => array(k)).join('')}</svg>
+      <button class="alt" id="sol-all"></button>`;
+    this.arr = [...el.querySelectorAll('.arr')]; this.ship = el.querySelector('.ship'); this.btn = el.querySelector('#sol-all');
+    this.state = [];
+    const press = (e, f) => { e.onclick = f; e.onkeydown = ev => { if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); ev.stopPropagation(); f(); } }; };
+    this.arr.forEach((g, k) => press(g, () => { set(k, !this.state[k]); g.blur(); }));
+    const every = () => { all(!this.state.every(Boolean)); this.ship.blur(); this.btn.blur(); };
+    press(this.ship, every); this.btn.onclick = every;
+  }
+  // arrays: { on, out 0..1, exposure 0..1 }, lit: sunlight on the ship, watts: text per array.
+  update(arrays, lit, watts) {
+    this.state = arrays.map(a => a.on);
+    arrays.forEach((a, k) => { const g = this.arr[k], n = lit ? Math.round(CELLS.length * a.exposure) : 0;
+      g.style.setProperty('--o', a.out.toFixed(3)); g.classList.toggle('on', a.on); g.classList.toggle('live', n > 0 && a.out > .5);
+      if (g.dataset.n !== String(n)) { g.dataset.n = n; g.querySelectorAll('.fan path').forEach((c, i) => c.classList.toggle('lit', i < n)); }
+      const t = `${NAMES[k]} · ${a.on ? 'deployed · ' + watts[k] : 'folded'}`; if (g.dataset.t !== t) { g.dataset.t = t; g.setAttribute('aria-label', t); g.setAttribute('aria-pressed', a.on); g.querySelector('title').textContent = t; } });
+    const allOn = this.state.every(Boolean), t = allOn ? 'Fold all arrays' : 'Deploy all arrays';
+    if (this.btn.title !== t) { this.btn.title = t; this.btn.setAttribute('aria-label', t); this.btn.innerHTML = icon(allOn ? 'fold' : 'open'); this.ship.setAttribute('aria-label', t); this.ship.querySelector('title').textContent = t; }
+  }
+}
