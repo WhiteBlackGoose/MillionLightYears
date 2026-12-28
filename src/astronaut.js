@@ -427,54 +427,164 @@ export function makeAstronaut() {
   }
   batches.clear();
   const swim=new SwimCycle();
-  let time=0,phase=0,stride=0,flight=0;
+  const {clamp,lerp,smoothstep}=THREE.MathUtils;
+  const previousInverse=new THREE.Quaternion();
+  const upper=-limbs[0].knee.position.y, lower=-limbs[0].foot.position.y;
+  const local=V(), jets=V(), zero=V();
+  let time=0,phase=0,flight=0,forward=0,side=0,turn=0;
+  let airtime=0,descent=0,impact=0,landing=1;
+
+  // Round off a minimum over a small interval on either side of the limit.
+  function softMin(value,limit,margin) {
+    const overlap=Math.max(0,margin-Math.abs(value-limit));
+    return Math.min(value,limit)-overlap*overlap/(4*margin);
+  }
+
   function animate(dt,speed,airborne,force,riding=false,pilot=false,water=null) {
     swim.step(dt,speed,water);
     if(riding)swim.weight=0;
-    hips.rotation.x=0;
     time+=dt;
-    phase+=dt*(speed>7?14:9);
-    const blend=1-Math.exp(-dt*13);
-    stride+=((airborne?0:Math.min(1,speed/6))-stride)*blend;
-    flight+=((airborne?1:0)-flight)*blend;
-    const thrust=force || V();
-    for(const light of outlets) light(thrust,time,dt);
-    const breath=Math.sin(time*2.35);
-    hips.position.y=.929+.024*stride*Math.abs(Math.sin(phase));
-    hips.position.x=.009*Math.sin(time*1.1)+stride*.018*Math.cos(phase);
-    hips.rotation.y=.108*stride*Math.sin(phase);
-    chest.rotation.y=-.23*stride*Math.sin(phase);
-    chest.rotation.x=-.075-.19*stride-.08*flight+.008*breath+.005*thrust.z;
-    chest.rotation.z=-.004*thrust.x;
-    head.rotation.z=-chest.rotation.z*.85;
-    head.rotation.x=-chest.rotation.x;
-    head.rotation.y=.055*Math.sin(time*.93)-hips.rotation.y-chest.rotation.y;
+    const thrust=force || zero;
+    for(let i=0;i<outlets.length;i++)outlets[i](thrust,time,dt);
+    const blend=1-Math.exp(-dt*16);
+    jets.lerp(thrust,blend);
+    const bank=clamp(jets.x/25,-1,1), push=clamp(-jets.z/25,-1,1), lift=clamp(jets.y/25,-1,1);
+
+    // Outside, velocity is in world space. The cabin supplies just a speed.
+    // Measure yaw about the suit's own up axis, even on a rotating planet.
+    previousInverse.multiply(group.quaternion);
+    const yaw=2*previousInverse.y*Math.sign(previousInverse.w);
+    const yawRate=dt>0 && Math.abs(yaw)<.6?clamp(yaw/dt,-4,4):0;
+    previousInverse.copy(group.quaternion).invert();
+    if(water?.velocity)local.copy(water.velocity).applyQuaternion(previousInverse);
+    else local.set(0,0,-speed);
+    const swimming=water?.swimming || water?.diving;
+    const grounded=!airborne && !riding && !swimming;
+    forward+=((grounded?-local.z:0)-forward)*blend;
+    side+=((grounded?local.x:0)-side)*blend;
+    turn+=((grounded?yawRate:0)-turn)*blend;
+
+    // Ignore brief losses of contact on slopes and transitions into water.
+    if(riding || swimming) {
+      airtime=impact=0;
+    } else if(airborne) {
+      airtime+=dt;
+      descent=Math.max(0,-(water?.vy ?? -10*airtime));
+      impact=0;
+    } else if(airtime) {
+      impact=smoothstep(airtime,.04,.18)*clamp(.24+descent*.09,0,1);
+      landing=airtime=0;
+    }
+    landing+=dt;
+    const crouch=impact*smoothstep(landing,0,.085)*(1-smoothstep(landing,.085,.38));
+    const flying=airborne && !riding && !swimming;
+    flight+=((flying?1:0)-flight)*(1-Math.exp(-dt*(flying?10:26)));
+
+    // Phase counts full left/right cycles. As strides lengthen, shorten
+    // ground contact so the planted boot never has to outrun the leg.
+    const pace=Math.sqrt(forward*forward+side*side);
+    const drive=Math.max(pace,.32*Math.abs(turn));
+    const stride=smoothstep(drive,0,.85), run=smoothstep(pace,1.9,3.8);
+    const sprint=smoothstep(pace,3.8,8);
+    const lateral=Math.abs(side)/Math.max(.5,pace);
+    const cadence=Math.min(2.16,.71+.23*Math.min(drive,2)+.133*Math.max(0,drive-2)+.25*lateral);
+    phase=(phase+dt*cadence*smoothstep(drive,0,.26))%1;
+    const travel=pace/cadence;
+    const stanceLength=(.78+.065*run+.035*sprint)/(1+1.4*lateral*lateral);
+    const contact=Math.min(.62,stanceLength/Math.max(.01,travel));
+    const center=contact*(.46-.045*run+.04*lateral);
+    const angle=2*Math.PI*(center-phase);
+    const swing=Math.sin(angle), support=Math.cos(angle);
+    const pump=forward/Math.max(.9,pace);
+    const reach=pump*swing;
+    const breath=Math.sin(time*1.65), shift=Math.sin(time*.91);
+    const bob=Math.cos(4*Math.PI*(phase-lerp(.045,center,run)));
+    const height=lerp(.89,.849,run)-(.025+.016*run)*bob-.045*lateral;
+    hips.position.y=lerp(.928+.002*breath,height,stride)-.13*crouch;
+    hips.position.x=lerp(.012*shift,(.033-.019*run+.035*lateral)*support,stride);
+    hips.rotation.set(0,(.095+.055*run)*reach,0);
+    chest.rotation.y=-2.05*hips.rotation.y-.032*turn;
+    chest.rotation.x=-.044-(.047+.145*run)*pump-.24*crouch-flight*(.09+.17*push)+.009*breath;
+    chest.rotation.z=-.012*shift*(1-stride)-.032*stride*support-.095*side/Math.max(3,pace)-.16*bank*flight;
+    chest.rotation.z=lerp(chest.rotation.z,-.004*thrust.x,swim.weight);
     if(riding) {
       hips.position.set(0,.68,0);
       hips.rotation.y=chest.rotation.y=0;
       chest.rotation.x=pilot?.04:-.38;
-      head.rotation.x=pilot?-.08:.34;
+      chest.rotation.z=-.004*thrust.x;
     }
-    for(const {s,arm,elbow,thigh,knee,foot} of limbs) {
+    head.rotation.z=-chest.rotation.z*.85;
+    head.rotation.x=riding?(pilot?-.08:.34):-chest.rotation.x;
+    head.rotation.y=.055*Math.sin(time*.93)-hips.rotation.y-chest.rotation.y;
+
+    const hipSin=Math.sin(hips.rotation.y), hipCos=Math.cos(hips.rotation.y);
+    for(let i=0;i<limbs.length;i++) {
+      const {s,arm,elbow,thigh,knee,foot}=limbs[i];
       if(riding) {
         thigh.rotation.set(pilot?1.54:1.32,-s*(pilot?.12:.35),0,'YXZ');
         knee.rotation.x=-1.66;
-        foot.rotation.set(.33,s*.18,0);
+        foot.rotation.set(.33,s*.18,0,'XYZ');
         arm.rotation.set(pilot?.46:.92,0,s*.19);
         elbow.rotation.set(.94,0,-s*.12);
         continue;
       }
-      const swing=s*Math.sin(phase)*stride;
-      thigh.rotation.y=0;
-      thigh.rotation.z=s*(.061-.038*stride);
-      thigh.rotation.x=.104+s*.085+.69*swing+flight*(.32+.18*s);
-      knee.rotation.x=-.183-.93*Math.max(0,s*Math.cos(phase))*stride-.66*flight;
-      foot.rotation.x=-(thigh.rotation.x+knee.rotation.x)*(1-.7*flight);
-      foot.rotation.y=-s*.12;
-      arm.rotation.x=-.20-.61*swing+.022*breath;
-      arm.rotation.z=s*(.179+.26*flight+.015*breath);
-      elbow.rotation.x=.38+.61*stride+.21*flight;
-      elbow.rotation.z=-s*.13;
+
+      // During stance the sole moves back at exactly ground speed. A
+      // smoothstep adds one stride during recovery, matching both end speeds.
+      const t=(phase+(s<0?.5:0))%1;
+      const u=Math.max(0,(t-contact)/(1-contact));
+      const arc=4*u*(1-u);
+      const overrun=(1-contact)*u*(1-u)*(1-2*u)/(1+(1+3*run)*arc);
+      const step=u?contact*(1-smoothstep(u,0,1))+overrun:t;
+      const track=(center-step)/cadence;
+      const pivot=clamp(turn*track,-.45,.45);
+      // Widen the stance for lateral travel so the boots don't cross.
+      const width=.145-.025*stride+Math.abs(side)*(s*side>0?contact-center:center)/cadence;
+      const x=-s*softMin(-(width+s*side*track),-.104,.016);
+      const z=forward*track+x*pivot;
+
+      // Roll from heel to toe, then let the toe hang until late swing.
+      const heel=1-smoothstep(t,0,.23*contact)+smoothstep(u,.65,.95);
+      const toe=smoothstep(t,(.7-.1*run)*contact,contact)*(1-smoothstep(u,.2,.77));
+      const pitch=pump*((.23-.1*run)*heel-(.42+.23*run+.35*arc)*toe);
+      const edge=pitch>0?-.098:.199;
+      const sin=Math.sin(pitch), cos=Math.cos(pitch);
+      const clearance=arc*arc*(.052+.14*run+.048*sprint)*stride*(1.61-1.22*u)*(1-.32*lateral);
+      const ankle=.1045*cos-edge*sin+clearance+.065*arc*arc*Math.abs(turn)/4;
+
+      // Two-link solve in metres, undoing the hip twist and suit scale.
+      // Roll the leg into the target plane, then flex the knee in that plane.
+      const dx=x/group.scale.x-hips.position.x-thigh.position.x*hipCos;
+      const dz=z/group.scale.z-thigh.position.x*hipSin+edge*(1-cos)-.1045*sin;
+      const drop=hips.position.y-ankle;
+      // Soften the last few centimetres of extension to avoid snapping
+      // the knee straight as the boot swings through its furthest reach.
+      const distance=Math.sqrt(dx*dx+dz*dz+drop*drop);
+      const length=softMin(distance,upper+lower-.002-.006*stride,.002+.03*run+.036*arc*stride);
+      const dist2=length*length;
+      const bend=Math.acos(clamp((dist2-upper*upper-lower*lower)/(2*upper*lower),-1,1));
+      const roll=Math.atan2(dx,drop);
+      const flex=Math.atan2(dz,Math.sqrt(dx*dx+drop*drop))+
+        Math.acos(clamp((dist2+upper*upper-lower*lower)/(2*upper*length),-1,1));
+      const tuck=.72+.14*s+.18*lift;
+      thigh.rotation.set(lerp(flex,.21+.16*s-.21*push+.11*lift,flight),
+        -hips.rotation.y,lerp(roll,s*.145-.16*bank,flight),'YZX');
+      knee.rotation.x=-lerp(bend,tuck,flight);
+      foot.rotation.set(lerp(pitch-flex+bend,.13,flight),-s*.085+pivot,-roll*(1-flight),'XZY');
+
+      if(swim.weight) {
+        // SwimCycle blends the original XYZ joint angles.
+        thigh.rotation.reorder('XYZ');
+        thigh.rotation.y*=1-swim.weight;
+        foot.rotation.reorder('XYZ');
+        foot.rotation.y=lerp(foot.rotation.y,-s*.12,swim.weight);
+        foot.rotation.z*=1-swim.weight;
+      }
+
+      const swingArm=-s*reach*(.36+.36*run);
+      arm.rotation.set(lerp(-.135-.115*run+swingArm+.012*breath+.29*crouch,.18-.26*push+.09*s,flight),
+        0,s*(.184+.012*breath+.08*lateral+.19*crouch+flight*(.48+.12*lift))-.19*bank*flight);
+      elbow.rotation.set(lerp(.31+stride*(.18+.57*run)+.23*swingArm+.23*crouch,.63+.15*lift,flight),0,-s*.095);
     }
     if(swim.weight)swim.pose(hips,chest,head,limbs);
     // First person: no helmet in front of the eye; the arms keep the same
