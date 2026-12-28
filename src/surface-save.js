@@ -9,12 +9,12 @@ export function saveExcursion(body, ship, walk, elapsed) {
   const local=v=>v.clone().applyQuaternion(inverse).toArray();
   const relative=p=>local(p.clone().sub(body.pos));
   return {
-    parked:walk.parked,burstMode:!!walk.burstMode,burstSpread:clampSpread(walk.burstSpread),
-    caveEntry:walk.caveEntry,diving:!!walk.diving,pack:walk.pack, flying:!!walk.flying, rover:!!walk.rover, home:!!walk.home, body:body.name, ship:relative(ship.pos),
+    headlights:walk.headlights!==false,parked:walk.parked,burstMode:!!walk.burstMode,burstSpread:clampSpread(walk.burstSpread),
+    caveEntry:walk.caveEntry,diving:!!walk.diving,pack:walk.pack, flying:!!walk.flying, rover:!!walk.rover, home:!!walk.home, body:body.name, ship:ship.landing?.ship??relative(ship.pos),
     suspension:walk.rover && walk.hoverUp ? {
       up:local(walk.hoverUp),coasting:walk.coasting,groundRate:walk.groundRate
     } : undefined,
-    orientation:inverse.clone().multiply(ship.q).toArray(),
+    orientation:ship.landing?.orientation??inverse.clone().multiply(ship.q).toArray(),
     pos:relative(walk.pos), forward:local(walk.fwd), velocity:local(walk.velocity),
     yaw:walk.yaw, pitch:walk.pitch, turn:walk.turn, vy:walk.vy,
     grounded:walk.grounded, footing:walk.footing?.toArray(), elapsed
@@ -37,6 +37,7 @@ export function restoreExcursion(data, body, ship, walk) {
   Object.assign(walk,{diving:!!data.diving,pack:data.pack,flying:!!data.flying,rover:!!data.rover,home:!!data.home,yaw:data.yaw,pitch:data.pitch,turn:data.turn,vy:data.vy,
     grounded:data.grounded,footing:data.footing ? new Vector3().fromArray(data.footing) : null,
     boom:4.5, ignition:0, liftSign:0});
+  walk.headlights=data.headlights!==false;
   walk.burstMode=!!data.burstMode;
   walk.burstSpread=clampSpread(data.burstSpread);
   walk.parked=walk.rover?null:loadParking(data.parked);

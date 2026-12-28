@@ -81,14 +81,14 @@ export class Ruins {
     this.rock.dispose();
   }
   // Store the original object's identity even after its geometry has gone.
-  breakObject(set,key,matrix,p){
+  breakObject(set,key,matrix,p,radius){
     const {body,base}=this.props, changes=body.changes.objects;
     const old=changes[key];
     if(set && old)return;
     if(set?.surface || set?.segments || old?.runs){
       const pose=matrix ? matrix.clone().setPosition(v().setFromMatrixPosition(matrix).add(base))
                         : new T.Matrix4().fromArray(old.m);
-      const pieces=fracture(set,old,pose,p,body);
+      const pieces=fracture(set,old,pose,p,body,radius);
       if(!pieces)return;
       if(set)set.damaged=true;
       changes[key]=true;
@@ -122,14 +122,14 @@ export class Ruins {
       }
     }
   }
-  impact(p,hit){
-    const {body,base,sets}=this.props;
-    if(hit)this.breakObject(hit.set,hit.key,hit.matrix,p);
+  impact(p,hit,radius){
+    const {body,base,sets}=this.props,cut=radius||cutRadius;
+    if(hit)this.breakObject(hit.set,hit.key,hit.matrix,p,radius);
     const local=p.clone().sub(base),m=new T.Matrix4();
     for(const part of this.parts){
       if(part.key===hit?.key || !part.data.runs || body.changes.objects[part.key]!==part.data)continue;
-      if(part.surface.bound.distanceToPoint(local)<cutRadius+.5)
-        this.breakObject(null,part.key,part.mesh.matrix,p);
+      if(part.surface.bound.distanceToPoint(local)<cut+.5)
+        this.breakObject(null,part.key,part.mesh.matrix,p,radius);
     }
     for(const s of sets){
       if(!s.all || s.g===2)continue;
@@ -139,14 +139,14 @@ export class Ruins {
         m.fromArray(s.all,i*16);
         if(s.surface || s.segments){
           point.fromArray(s.bounds,4*i);
-          if(point.distanceTo(local)>s.bounds[4*i+3]+cutRadius+.5)continue;
+          if(point.distanceTo(local)>s.bounds[4*i+3]+cut+.5)continue;
           const geo=s.m.geometry;
           if(!geo.boundingBox)geo.computeBoundingBox();
           const inv=m.clone().invert();
           if(geo.boundingBox.distanceToPoint(point.copy(local).applyMatrix4(inv))>
-             (cutRadius+.5)*inv.getMaxScaleOnAxis())continue;
-        }else if(point.setFromMatrixPosition(m).distanceToSquared(local)>=36)continue;
-        this.breakObject(s,key,m,p);
+             (cut+.5)*inv.getMaxScaleOnAxis())continue;
+        }else if(point.setFromMatrixPosition(m).distanceToSquared(local)>=Math.max(36,cut*cut))continue;
+        this.breakObject(s,key,m,p,radius);
       }
     }
     if(this.cutCount!==body.changes.cuts?.length){

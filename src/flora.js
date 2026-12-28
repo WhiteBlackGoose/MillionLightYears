@@ -1,3 +1,4 @@
+import {lamps,HEADLIGHTS} from './headlights.js';
 import {Ruins} from './landscape-damage.js';
 import {formation,spray} from './formations.js';
 import { instanceSurface, pushSurface } from './contact.js';
@@ -8,13 +9,88 @@ import { V, rng, clock } from './glsl.js';
 import { detailU } from './detail.js';
 import { FAR } from './core.js';
 import { shU, SHGLSL } from './shadow.js';
+import { groundMaps, GROUND } from './ground-maps.js';
 import { faceDir, dirFace, hash01, noise } from './height.js';
 const Y = V(0, 1, 0), col = v => new THREE.Color(v.x, v.y, v.z);
 // ---------- geometry
 function rock(seed, d, style) {
-  const g = new THREE.IcosahedronGeometry(1, d); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const m = mergeVertices(g, 1e-4), p = m.attributes.position, r = rng(seed), cuts = Array.from({ length: style === 1 ? 11 : 6 }, () => [r.dir(), r.range(.45, .85)]), v = V(), sx = r.range(.75, 1.35), sy = style === 2 ? r.range(1.2, 2.2) : r.range(.5, .95);
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let h = 1; for (const [a, w] of cuts) { const c = v.dot(a); if (c > w) h -= (c - w) * (style === 1 ? 1.5 : .9); } const n = (x, f, k) => noise(v.x * f + seed, v.y * f, v.z * f, k); h += n(0, 1.7, 1) * .22 + n(0, 4, 2) * .1 + n(0, 9, 3) * .045 + (d > 5 ? n(0, 21, 4) * .02 : 0) + (1 - Math.abs(n(0, 3.1, 5)) * 2) * .06; if (style === 0) h += n(0, 2.2, 6) * .15; p.setXYZ(i, v.x * h * sx, v.y * h * sy, v.z * h); }
-  m.computeVertexNormals(); return m;
+  const g = new THREE.IcosahedronGeometry(1, d);
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  const m = mergeVertices(g, 1e-4), p = m.attributes.position, v = V();
+  const r = rng(seed), angular = style === 1, spire = style === 2;
+  const cuts = [];
+  let angle = 0;
+  for (let i = 0; i < (angular ? 11 : 6); i++) {
+    // Stagger the strikes around the rock, with one sloping cap.
+    angle += i ? r.range(1.9, 2.9) : r.range(0, 2 * Math.PI);
+    const y = i === 0 ? r.range(.82, .99) : r.range(-.35, angular ? .58 : .74);
+    const side = Math.sqrt(1 - y * y);
+    const normal = V(side * Math.cos(angle), y, side * Math.sin(angle));
+    cuts.push({ normal, offset: angular ? r.range(.7, .98) : r.range(.78, 1.04) });
+  }
+  const sx = r.range(.75, 1.35), sy = spire ? r.range(1.2, 2.2) : r.range(.5, .95);
+  const spacing = !angular && r() < .45 ? r.range(.4, .55) : 0;
+  const phase = r(), dip = r.range(-.08, .08);
+  const crack = r() < .32 ? r.dir() : null;
+  const split = r.range(-.4, .4);
+  const smoothMin = (a, b, width) => {
+    const overlap = Math.max(0, width - Math.abs(a - b));
+    return Math.min(a, b) - .25 * overlap * overlap / width;
+  };
+  const n = (f, k) => noise(v.x * f, v.y * f, v.z * f, seed + k);
+  for (let i = 0; i < p.count; i++) {
+    // Spend more of the existing vertices above ground.
+    v.fromBufferAttribute(p, i);
+    v.y += .34;
+    v.normalize();
+    const crown = Math.max(0, v.y) ** 2;
+    const relief = 1 - .65 * crown;
+    const bevel = angular ? .05 + .1 * crown : .13 + .18 * crown;
+    const mass = n(1.45, 1);
+    let h = (angular ? 1.19 : 1.07) + .22 * mass;
+    if (spire) h -= .25 * v.y;
+
+    // Intersect each radial ray with the planes. The two nearest hits
+    // locate exposed edges, even where one cut hides part of another.
+    let first = h, second = Infinity;
+    for (const { normal, offset } of cuts) {
+      const facing = v.dot(normal);
+      if (facing <= 0) continue;
+      const hit = offset / facing;
+      second = Math.min(second, Math.max(first, hit));
+      first = Math.min(first, hit);
+      h = smoothMin(h, hit, bevel);
+    }
+
+    if (spacing) {
+      // Hard beds project over recessed seams. Sample height after cutting.
+      const layer = h * (v.y + dip * v.x) / spacing + phase + .065 * mass;
+      const t = layer - Math.floor(layer);
+      const ledge = t - THREE.MathUtils.smoothstep(t, .36, .69);
+      h += .3 * ledge * (1 - v.y * v.y);
+    }
+    const grain = n(2.8, 2);
+    h += relief * ((angular ? .028 : .095) * grain + .045 * mass);
+    const edge = second - first;
+    if (edge < .25) {
+      // Shallow shell-shaped scoops, deepest on the fracture rim.
+      const chip = 1 - (edge / .25) ** 2 - ((n(2.6, 3) - .53) / .43) ** 2;
+      h -= .11 * relief * Math.max(0, chip);
+    }
+    if (crack) {
+      const seam = v.dot(crack) - split + .1 * grain;
+      const groove = Math.max(0, 1 - Math.abs(seam) / .18);
+      h -= .22 * groove * THREE.MathUtils.smoothstep(v.y + mass, -.3, .42);
+    }
+    if (d > 5) h += relief * (.048 * n(5.5, 4) + .022 * n(11, 5));
+
+    // Clip along the ray to keep the buried foot flat without folding faces.
+    if (v.y < 0) h = smoothMin(h, -.46 / v.y, .14);
+    p.setXYZ(i, v.x * h * sx, v.y * h * sy, v.z * h);
+  }
+  m.computeVertexNormals();
+  return m;
 }
 const tinted = (g, c) => { g = g.index ? g : g; const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 const merge = L => mergeGeometries(L, false);
@@ -93,20 +169,32 @@ function gallery(P, stone, mineral) {
   }
   return { geometry: merge(parts), segments };
 }
+// Same triplanar rock maps as the terrain close up (2 m and 60 cm), in the
+// rock's own space so the detail sticks to it.
+const ROCKTEX = `vec3 rG=vec3(0);{float dd=length(vWq),rf=smoothstep(320.,10.,dd),r1=smoothstep(90.,8.,dd),r2=smoothstep(30.,3.,dd);
+ if(rf>0.){vec3 w=pow(abs(vON),vec3(4.));w/=w.x+w.y+w.z;vec3 dx=dFdx(vQ),dy=dFdy(vQ),g1=vec3(0),g2=vec3(0),g3=vec3(0);
+  vec4 t1=vec4(.5,.5,1.,.5),t2=t1;
+  if(r1>0.)t1=triT(uGRock,vQ*.5,w,dx*.5,dy*.5,g1,1.);
+  if(r2>0.)t2=triT(uGRock,vQ.yzx*1.6,w.yzx,dx.yzx*1.6,dy.yzx*1.6,g2,1.);
+  vec4 t3=triT(uGRock,vQ.zxy*.11,w.zxy,dx.zxy*.11,dy.zxy*.11,g3,1.);
+  rG=g1*2.6*r1+vec3(g2.z,g2.x,g2.y)*1.6*r2+vec3(g3.y,g3.z,g3.x)*1.4*rf;
+  float th=mix(.5,t1.a,r1)*.45+mix(.5,t2.a,r2)*.3+t3.a*.25;
+  diffuseColor.rgb*=mix(1.,(.55+.9*th)*mix(1.,mix(1.,t1.b,r1)*mix(1.,t2.b,r2)*t3.b,.6),rf);}}`;
 function surf(o, env) {
   const m = new THREE.MeshStandardMaterial({ color: o.color || '#fff', roughness: o.rough ?? .9, metalness: o.metal || 0, vertexColors: !!o.vc, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: .25, emissive: o.em || '#000', emissiveIntensity: o.ei ?? 1, flatShading: !!o.flat });
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, detailU, shU, { uTm: clock, uHz: env.haze, uHzK: env.hazeK, uC2: { value: o.c2 || new THREE.Color('#fff') }, uFq: { value: o.fq || .5 } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ,vWq;uniform float uTm;').replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat sc=1.;vec3 ip=vec3(0);\n#ifdef USE_INSTANCING\nsc=length(instanceMatrix[0].xyz);ip=instanceMatrix[3].xyz;\n#endif\n${o.wind ? `float wk=max(position.y,0.);wk*=wk*${o.wind};transformed.x+=sin(uTm*1.7+ip.x*.3+ip.z*.2)*wk;transformed.z+=cos(uTm*1.3+ip.z*.35)*wk;` : ''}\nvQ=position*sc+fract(ip*.013)*40.;`).replace('#include <project_vertex>', '#include <project_vertex>\nvWq=mvPosition.xyz;');
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, detailU, shU, lamps, { uTm: clock, uHz: env.haze, uHzK: env.hazeK, uC2: { value: o.c2 || new THREE.Color('#fff') }, uFq: { value: o.fq || .5 } }, o.rock ? groundMaps() : {});
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ,vWq,vON;varying mat3 vRot;uniform float uTm;').replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat sc=1.;vec3 ip=vec3(0);\n#ifdef USE_INSTANCING\nsc=length(instanceMatrix[0].xyz);ip=instanceMatrix[3].xyz;\n#endif\n${o.wind ? `float wk=max(position.y,0.);wk*=wk*${o.wind};transformed.x+=sin(uTm*1.7+ip.x*.3+ip.z*.2)*wk;transformed.z+=cos(uTm*1.3+ip.z*.35)*wk;` : ''}\nvQ=position*sc+fract(ip*.013)*40.;vON=normal;\n#ifdef USE_INSTANCING\nvRot=mat3(modelViewMatrix)*mat3(instanceMatrix)/sc;\n#else\nvRot=mat3(modelViewMatrix);\n#endif\n`).replace('#include <project_vertex>', '#include <project_vertex>\nvWq=mvPosition.xyz;');
     s.vertexShader = s.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_Position.z=(2.*log2(max(1.+gl_Position.w,1e-6))*${(1 / Math.log2(FAR + 1)).toPrecision(9)}-1.)*gl_Position.w;`).replace('#include <logdepthbuf_pars_vertex>', '');
-    s.fragmentShader = s.fragmentShader.replace('#include <logdepthbuf_fragment>', '').replace('#include <logdepthbuf_pars_fragment>', '').replace('#include <common>', '#include <common>\nprecision highp sampler3D;varying vec3 vQ,vWq;' + SHGLSL + 'uniform sampler3D uDA,uDB;uniform vec3 uHz,uC2;uniform float uHzK,uFq;')
-      .replace('#include <color_fragment>', o.tex === false ? '#include <color_fragment>' : `#include <color_fragment>\nvec4 ta=texture(uDA,vQ*uFq),tb=texture(uDA,vQ*uFq*5.);float ck=smoothstep(.09,0.,ta.b);diffuseColor.rgb*=.62+.55*ta.r+(tb.a-.5)*.5;${o.rock ? 'diffuseColor.rgb=mix(diffuseColor.rgb,uC2,smoothstep(.45,.75,ta.g+(tb.r-.5)*.4)*.6);diffuseColor.rgb*=1.-.45*ck;' : 'diffuseColor.rgb*=.9+.25*tb.g;'}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <logdepthbuf_fragment>', '').replace('#include <logdepthbuf_pars_fragment>', '').replace('#include <common>', '#include <common>\nprecision highp sampler3D;varying vec3 vQ,vWq,vON;varying mat3 vRot;' + SHGLSL + HEADLIGHTS + (o.rock ? GROUND : '') + 'uniform sampler3D uDA,uDB;uniform vec3 uHz,uC2;uniform float uHzK,uFq;')
+      .replace('#include <color_fragment>', o.tex === false ? '#include <color_fragment>' : `#include <color_fragment>\nvec4 ta=texture(uDA,vQ*uFq),tb=texture(uDA,vQ*uFq*5.);float ck=smoothstep(.09,0.,ta.b);diffuseColor.rgb*=.62+.55*ta.r+(tb.a-.5)*.5;${o.rock ? 'diffuseColor.rgb=mix(diffuseColor.rgb,uC2,smoothstep(.45,.75,ta.g+(tb.r-.5)*.4)*.6);diffuseColor.rgb*=1.-.45*ck;'+ROCKTEX : 'diffuseColor.rgb*=.9+.25*tb.g;'}`)
       .replace('#include <emissivemap_fragment>', o.inlay ?
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*smoothstep(.72,1.45,max(vColor.r,max(vColor.g,vColor.b)));' :
         '#include <emissivemap_fragment>')
-      .replace('#include <normal_fragment_maps>', o.tex === false ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>\n{vec3 gq=(texture(uDB,vQ*uFq).rgb-.5)*${o.rock ? '1.3' : '.6'}+(texture(uDB,vQ*uFq*4.).rgb-.5)*${o.rock ? '.9' : '.5'};gq=mat3(viewMatrix)*gq;gq-=normal*dot(gq,normal);normal=normalize(normal-gq*1.1);}`)
-      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nfloat sunS=sunShadow((vec4(vWq,0.)*viewMatrix).xyz,(vec4(normal,0.)*viewMatrix).xyz);reflectedLight.directDiffuse*=sunS;reflectedLight.directSpecular*=sunS;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat hz=1.-exp(-length(vWq)*uHzK);gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,hz);'); };
+      .replace('#include <normal_fragment_maps>', o.tex === false ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>\n{vec3 gq=(texture(uDB,vQ*uFq).rgb-.5)*${o.rock ? '1.3' : '.6'}+(texture(uDB,vQ*uFq*4.).rgb-.5)*${o.rock ? '.9' : '.5'};gq=mat3(viewMatrix)*gq;${o.rock?'gq+=vRot*rG;':''}gq-=normal*dot(gq,normal);normal=normalize(normal-gq*1.1);}`)
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nfloat sunS=sunShadow((vec4(vWq,0.)*viewMatrix).xyz,(vec4(normal,0.)*viewMatrix).xyz);reflectedLight.directDiffuse*=sunS;reflectedLight.directSpecular*=sunS;\nreflectedLight.directDiffuse+=diffuseColor.rgb*headlight((vec4(vWq,0.)*viewMatrix).xyz,(vec4(normal,0.)*viewMatrix).xyz);').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat hz=1.-exp(-length(vWq)*uHzK);gl_FragColor.rgb=mix(gl_FragColor.rgb,uHz,hz);'); };
   m.customProgramCacheKey = () => JSON.stringify([o.rock, o.wind, o.tex, o.flat, o.vc, o.inlay]); return m;
 }
+export { rock, surf };
 export class Props {
   constructor() { this.group = new THREE.Group(); this.group.visible = false; this.sets = []; this.env = { haze: { value: new THREE.Color() }, hazeK: { value: 0 } }; }
   clear() {
@@ -126,7 +214,7 @@ export class Props {
     if (body.mineral) {
       const ore=col(body.mineral);
       const basalt=RC.clone().lerp(new THREE.Color('#21212a'),body.lava?.8:.25);
-      const stone={vc:1,rough:.92,ds:1,fq:.21};
+      const stone={vc:1,rough:.92,ds:1,fq:.21,rock:1,c2:RC.clone().multiplyScalar(.85)};
       for(let k=0;k<2;k++) add(formation(s+126+k,'stack',k?RC:basalt,ore),stone,{
         g:1,cell:k?42:81,rad:6,p:k?.29:.21,s:k?[1.6,8]:[7,24],pow:1.55,
         tilt:.24,seedK:192+k,max:64,surface:true,hit:[.42,1.3]
@@ -177,6 +265,8 @@ export class Props {
   update(camW, body, alt, speed) { const cam = body?.terrain ? camW.clone().applyQuaternion(body.terrain.qi) : camW;
     const on = body && body.terrain && alt < 900; this.group.visible = !!on; if (!on) return; if (this.body !== body) this.setup(body); const R = body.R, c = cam.clone().normalize(), now = performance.now();
     if (body.atm) { const a = body.atm, t = a.tau, m = Math.max(t.x, t.y, t.z), d = Math.max(0, Math.min(1, camW.clone().normalize().dot(body.sunDir) * 1.6 + .25)); this.env.haze.value.setRGB((.25 + t.x / m * .4) * body.sunCol.x * d * .8, (.25 + t.y / m * .4) * body.sunCol.y * d * .8, (.25 + t.z / m * .4) * body.sunCol.z * d * .8); this.env.hazeK.value = Math.min(.0006, (m + a.mie) / a.H * .6); if (this.fogK > .0003) { this.env.hazeK.value = this.fogK; this.env.haze.value.copy(this.fogC || this.env.haze.value); } } else this.env.hazeK.value = 0;
+    // Cavities changed: everything is placed again around here.
+    if (this.holeStamp !== body.terrain.edits.stamp) { this.holeStamp = body.terrain.edits.stamp; this.keys = {}; this.t0 = this.t1 = this.t2 = 0; }
     if (!this.base || this.base.distanceTo(cam) > 4000) { this.base = c.clone().multiplyScalar(R + body.terrain.height(c.clone().applyQuaternion(body.terrain.q))); this.keys = {}; }
     for (const g of [0, 1, 2]) { if (g === 2 && (alt > 40 || speed > 70)) { for (const s of this.sets) if (s.g === 2) s.n = s.m.count = 0; this.keys[2] = ''; continue; } if (g === 0 && alt > 350) { for (const s of this.sets) if (s.g === 0) s.n = s.m.count = 0; this.keys[0] = ''; continue; }
       const [f, u, v] = dirFace(c.x, c.y, c.z), q = [9, 120, 5][g], k0 = Math.round(R * 1.5708 / q), key = [f, Math.floor((u + 1) / 2 * k0), Math.floor((v + 1) / 2 * k0)].join();
@@ -198,7 +288,9 @@ export class Props {
         if(body.changes.objects[identity])continue;
         faceDir(f, -1 + (i + H(1)) * 2 / n, -1 + (j + H(2)) * 2 / n, d); up.set(d[0], d[1], d[2]);
         if (s.reg) { const w = noise(d[0] * R / 900, d[1] * R / 900, d[2] * R / 900, seed + s.reg[1]); if (w < s.reg[0]) continue; }
-        const h = T.hf(d[0], d[1], d[2], g === 1 && !s.name ? 6 : 2, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue; if (s.wet && (o.moist < s.wet[0] || o.moist > s.wet[1] || h > body.hs * .5)) continue;
+        const h = T.hf(d[0], d[1], d[2], g === 1 && !s.name ? 6 : 2, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue;
+        // Nothing grows or rests over a cavity (blast crater, cave mouth).
+        if (T.edits.holes.length && T.edits.holeDist(d[0] * (R + h), d[1] * (R + h), d[2] * (R + h)) < .4) continue; if (s.wet && (o.moist < s.wet[0] || o.moist > s.wet[1] || h > body.hs * .5)) continue;
         if (this.clr && up.distanceTo(this.clr.d) * R < this.clr.r) continue; const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow); pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); const dist = pos.distanceTo(cam); if (s.near && dist > s.near + sc * 2.5) continue; if (s.far && dist <= s.far + sc * 2.5) continue;
         if (s.slope && s.slope < 1 && g !== 2) { const e = 2.5 / R, h2 = T.hf(d[0] + e, d[1], d[2] + e, 3); if (Math.abs(h2 - h) > 3.5 * s.slope * 2) continue; }
         Q.setFromUnitVectors(Y, up); Q2.setFromAxisAngle(V((H(5) - .5) * (s.tilt || .08), 1, (H(6) - .5) * (s.tilt || .08)).normalize(), H(4) * 6.2832); Q.multiply(Q2); const st = .85 + H(7) * .35; M.compose(pos, Q, V(sc, sc * st, sc));

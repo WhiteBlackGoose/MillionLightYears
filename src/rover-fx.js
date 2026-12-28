@@ -10,6 +10,7 @@ const random=()=>V().randomDirection();
 // Keep the whole effect in rotating planet coordinates. Upload only
 // camera-relative positions to avoid precision loss on large planets.
 export function roverEffects(scene,audio){
+  let debris=null; // fast rock fragments thrown by each hit (laser.js spray)
   const max=2400,geo=new T.BufferGeometry();
   const attr=(name,n)=>{
     const a=new T.BufferAttribute(new Float32Array(max*n),n).setUsage(T.DynamicDrawUsage);
@@ -67,7 +68,7 @@ export function roverEffects(scene,audio){
       }`
   });
   const points=new T.Points(geo,material);
-  points.frustumCulled=false;points.visible=false;points.renderOrder=8;scene.add(points);
+  points.frustumCulled=false;points.visible=false;points.renderOrder=11;scene.add(points);
   const lamp=new T.PointLight(0xff8234,0,18);
   scene.add(lamp);
   const lifetime=20;
@@ -122,8 +123,23 @@ export function roverEffects(scene,audio){
     burst(p);
     if(hit==='ship' || !hit)return;
     const gap=groundGap(body,p);
-    if(!liquid && !body.frozen && gap<3.5)body.terrain.edits.excavate(body.terrain,p);
+    if(!liquid && !body.frozen && gap<3.5){
+      // A wall, a shallow shot or the inside of a cavity: blast a cavity into
+      // the rock, so shots drill tunnels. A steep shot into level ground
+      // leaves a crater in the surface.
+      const E=body.terrain.edits,e=1.5/body.R;
+      const h0=raw,hx=body.terrain.hf(u.x+e,u.y,u.z,2),hz=body.terrain.hf(u.x,u.y,u.z+e,2),hy=body.terrain.hf(u.x,u.y+e,u.z,2);
+      const slope=Math.max(Math.abs(hx-h0),Math.abs(hy-h0),Math.abs(hz-h0))/1.5;
+      const inside=E.holes?.length && E.holeDist(p.x,p.y,p.z)<2;
+      const down=s.dir ? -s.dir.dot(u) : 1;
+      // Always a real cavity: into walls it bores, into level ground it digs.
+      if(true){
+        {const cc=p.clone().addScaledVector(s.dir||u.clone().negate(),1.4);E.carve(cc,3.3);E.erode(cc,3.3,3);}
+        body.recordChanges?.();
+      } else E.excavate(body.terrain,p);
+    }
     if(props?.body===body)props.ruins.impact(p,hit==='ground'?null:hit);
+    if(!liquid && debris) debris(body,p,u,3,{n:45,vmin:40,vmax:420,size:.45});
     body.recordChanges?.();
     if(gap<4 && !liquid){
       for(let j=0;j<20;j++){
@@ -167,7 +183,7 @@ export function roverEffects(scene,audio){
       const offsets=walk.burstMode?burstOffsets(walk.burstSpread):mode.xs;
       for(const x of offsets){
         const port=Math.sign(x)||side;
-        const p=V(port*.99,.40,-1.76).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye);
+        const p=V(port*.357,.372,-1.79).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye);
         const dir=V(0,0,-1).applyQuaternion(suit.quaternion).applyQuaternion(qi);
         const target=viewPoint(b,props,camera,eye,x);
         shots.push({p,dir,path:beginPath(p,dir,target),age:0,run:0,speed:walk.velocity.length()});
@@ -241,7 +257,7 @@ export function roverEffects(scene,audio){
 
     lamp.position.copy(source).sub(eye).applyQuaternion(q);
     lamp.intensity=flash*230;
-    b.terrain.u.uImpact.value.set(lamp.position.x,lamp.position.y,lamp.position.z,flash);
+    b.terrain.u.uImpact.value.set(lamp.position.x,lamp.position.y,lamp.position.z,flash);if(b.terrain.u.uImpactR)b.terrain.u.uImpactR.value=17;
     points.visible=count>0;
     if(count){
       material.uniforms.pixels.value=innerHeight*Math.min(devicePixelRatio,1.5);
@@ -251,5 +267,5 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  return {update,clear,get progress(){return 1-cooldown/reload;}};
+  return {update,clear,get progress(){return 1-cooldown/reload;},set debris(f){debris=f;}};
 }

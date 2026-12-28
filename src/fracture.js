@@ -162,18 +162,19 @@ function fall(grid,ids,body,matrix,rooted){
     center,step,step*Math.cbrt(ids.length),points,roots());
 }
 
-export function fracture(set,data,matrix,impact,body){
+// radius: metres (a missile's crater); by default the hover's fixed cut.
+export function fracture(set,data,matrix,impact,body,radius){
   const grid=data?{...data,cells:unpack(data),m:matrix.toArray()}:sample(set,matrix);
   const {cells,step,dims,stone}=grid,[nx,ny]=dims;
-  const pose=new Matrix4().fromArray(grid.m),local=impact.clone().applyMatrix4(pose.clone().invert());
+  const pose=new Matrix4().fromArray(grid.m),local=impact.clone().applyMatrix4(pose.clone().invert()),cr=radius?radius/pose.getMaxScaleOnAxis():cutRadius,ck=cr/cutRadius;
   const before=new Uint32Array(ny),lost=new Uint32Array(ny),p=vec();
   let removed=0;
   for(let i=0;i<cells.length;i++)if(cells[i]){
     const y=Math.floor(i/nx)%ny;
     before[y]++;
     const d2=position(grid,i,p).distanceToSquared(local);
-    if(d2>cutRadius**2*1.25)continue;
-    const edge=cutRadius+.24*Math.sin(p.x*2+p.y)+.18*Math.cos(3*p.z-p.x);
+    if(d2>cr**2*1.25)continue;
+    const edge=cr+(.24*Math.sin(p.x*2/ck+p.y/ck)+.18*Math.cos((3*p.z-p.x)/ck))*ck;
     if(d2<edge*edge){cells[i]=0;lost[y]++;removed++;}
   }
   if(!removed)return null;

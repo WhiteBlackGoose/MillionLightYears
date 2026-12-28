@@ -1,3 +1,5 @@
+import {SwimCycle} from './swimming.js';
+import {outfit} from './outfits.js';
 import { exhaust, makeWake } from './exhaust.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -71,9 +73,14 @@ export function makeAstronaut() {
   const shell=paint(0xe3e6e5), trim=paint(0x83949e,.44), orange=paint(0xf45612,.23,.32);
   const fabric=paint(0x353c42,.04,.86), rubber=paint(0x101821,.15,.63), metal=paint(0x43525c,.68,.26);
   const glass=paint(0x102335,.71,.095), gold=paint(0xb87e3a,.63,.24);
-  const blue=new THREE.MeshBasicMaterial({color:new THREE.Color(.04,1.15,3.8),side:THREE.DoubleSide});
+  // Lamp lenses and light strips, unlit: dark tinted glass that only reflects.
+  const blue=new THREE.MeshStandardMaterial({color:new THREE.Color(.02,.05,.07),roughness:.28,metalness:.35,side:THREE.DoubleSide});
   finish(fabric,true);
   for (const mat of [shell,trim,orange]) finish(mat,false);
+  const helmetPaint=new Map([
+    [shell,paint(0xffffff,.26,.28)],[trim,paint(0x9caab5,.48,.3)],[gold,paint(0xffffff,.54,.27)],
+    [blue,blue.clone()]
+  ]);
   const label=insignia();
   function joint(parent,x,y,z) {
     const node=new THREE.Group();
@@ -82,6 +89,7 @@ export function makeAstronaut() {
   }
   // Bake rigid details together once per joint and finish.
   function add(p,m,g,x=0,y=0,z=0,rx=0,ry=0,rz=0) {
+    if(p===head || p.parent===head)m=helmetPaint.get(m)??m;
     if(!batches.has(p)) batches.set(p,new Map());
     const batch=batches.get(p);
     if(!batch.has(m)) batch.set(m,[]);
@@ -305,13 +313,125 @@ export function makeAstronaut() {
     box(foot,rubber,0,-.018,.107,.09,.008,.004);
     limbs.push({s,arm,elbow,thigh,knee,foot});
   }
+  // Distinct rigid fittings follow their own joints. Hidden sets are skipped
+  // by the renderer and changing equipment never rebuilds the flight rig.
+  const fittings=[];
+  function fitting(parent,id){
+    const mount=joint(parent,0,0,0);
+    fittings.push({id,mount});
+    return mount;
+  }
+  const rescue=fitting(chest,'flare'), dive=fitting(chest,'pelagic');
+  const solar=fitting(chest,'eclipse'), field=fitting(chest,'lichen'), medic=fitting(chest,'pulse');
+  const lamp=fitting(head,'beacon'), deep=fitting(head,'nautilus');
+  const sun=fitting(head,'umbra'), scout=fitting(head,'scout'), halo=fitting(head,'halo');
+  for(const {s,arm,thigh,knee,elbow} of limbs){
+    const side=s*Math.PI/2;
+    // Rescue harness, high visibility bands and two reserve cylinders.
+    line(rescue,rubber,.033,[s*.058,.135,-.128],[s*.159,.37,-.163],[s*.165,.474,-.04],[s*.163,.426,.146]);
+    line(rescue,orange,.018,[s*.058,.135,-.16],[s*.159,.37,-.195],[s*.165,.503,-.04],[s*.163,.448,.17]);
+    box(rescue,metal,s*.118,.26,-.182,.072,.062,.047,.01,-s*.38);
+    drum(rescue,shell,s*.174,.323,.253,.057,.061,.215);
+    oval(rescue,trim,s*.174,.43,.253,.057,.046,.057);
+    const sleeve=fitting(arm,'flare');
+    for(const y of [-.03,-.078])band(sleeve,orange,y,.112,.127,.025);
+    band(fitting(knee,'flare'),trim,-.22,.1,.111,.042,.016);
+    // Reinforced diving yoke with braided return hoses and ribbed greaves.
+    line(dive,rubber,.028,[s*.072,.26,-.183],[s*.187,.129,-.099],[s*.203,.172,.082],[s*.191,.32,.184]);
+    line(dive,trim,.012,[s*.072,.26,-.207],[s*.194,.114,-.106],[s*.222,.172,.082],[s*.215,.32,.184]);
+    box(dive,trim,s*.066,.254,-.191,.06,.065,.044,.014);
+    const shin=fitting(knee,'pelagic');
+    for(let i=0;i<4;i++)wrap(shin,i===0?orange:trim,[[-.12-i*.044,.102,.105,.008],[-.093-i*.044,.111,.114,.008]],Math.PI,1.72);
+    wrap(fitting(arm,'pelagic'),trim,[[-.14,.097,.119],[-.045,.133,.137],[.06,.102,.117],[.096,.048,.083]],side,1.9);
+    // Overlapping black and gold scales, swept shoulder guards.
+    const wing=fitting(arm,'eclipse');
+    wrap(wing,shell,[[-.141,.088,.124],[-.042,.143,.144],[.041,.124,.133],[.116,.061,.092]],side,1.94);
+    line(wing,orange,.008,[s*.086,-.091,-.097],[s*.142,-.042,0],[s*.073,.084,.085]);
+    for(let i=0;i<3;i++)box(solar,i===0?orange:shell,s*.092,.365-i*.049,-.177,.194,.044,.042,.009,s*.4);
+    box(solar,orange,s*.072,.268,.314,.014,.224,.013,.004,-s*.22);
+    const bracer=fitting(elbow,'eclipse');
+    wrap(bracer,shell,[[-.26,.066,.07],[-.14,.091,.092],[-.045,.088,.099]],side,2.4);
+    band(bracer,orange,-.228,.078,.083,.012);
+    // Field kit with webbing and articulated cargo compartments.
+    for(let i=0;i<2;i++){
+      const pocket=i?fitting(thigh,'lichen'):field;
+      const x=s*(i?.057:.118),y=i?-.198:.252,z=i?-.113:-.163;
+      box(pocket,fabric,x,y,z,.114,.143,.068,.018);
+      box(pocket,shell,x,y+.032,z-.034,.121,.06,.021);
+      box(pocket,trim,x,y+.002,z-.047,.036,.046,.015);
+    }
+    for(let i=0;i<3;i++)box(field,trim,s*.083,.276+i*.044,.309,.114,.015,.013);
+    // Medical pack with paired cartridges and ceramic arm cuffs.
+    box(medic,orange,s*.17,.32,.245,.067,.211,.106,.028);
+    for(let i=0;i<3;i++)box(medic,blue,s*.17,.272+.039*i,.299,.048,.008,.005);
+    band(fitting(elbow,'pulse'),orange,-.157,.092,.096,.073);
+    wrap(fitting(thigh,'pulse'),orange,[[-.25,.126,.136],[-.195,.132,.148]],side,1.4);
+    // Helmet-specific ear hardware, optics and rear running lights.
+    box(lamp,metal,s*.141,.204,-.063,.068,.084,.13,.021);
+    box(lamp,blue,s*.141,.206,-.13,.052,.036,.01);
+    drum(deep,trim,s*.174,.114,0,.082,.084,.04,true);
+    drum(deep,blue,s*.196,.114,0,.054,.054,.006,true);
+    drum(deep,rubber,s*.201,.114,0,.044,.044,.008,true);
+    box(sun,shell,s*.15,.105,-.023,.048,.113,.159,.02,-s*.2);
+    line(sun,gold,.006,[s*.176,.13,.036],[s*.147,.165,.112],[0,.153,.178]);
+    box(scout,metal,s*.167,.13,.012,.06,.139,.108,.019);
+    line(halo,blue,.005,[s*.17,.106,-.02],[s*.153,.136,.092],[s*.102,.148,.154],[0,.148,.18]);
+  }
+  box(rescue,shell,0,.295,.324,.123,.209,.048,.02);
+  for(let i=0;i<3;i++)box(rescue,trim,0,.241+.047*i,.35,.091,.016,.009,.003);
+  drum(dive,trim,0,.509,-.019,.194,.207,.061);
+  drum(dive,blue,0,.537,-.019,.19,.19,.01);
+  box(field,metal,-.119,.493,.224,.041,.092,.044);
+  line(field,rubber,.007,[-.119,.525,.224],[-.146,.626,.236],[-.177,.747,.248]);
+  box(field,blue,-.176,.74,.248,.017,.024,.016);
+  box(medic,shell,0,.304,.334,.171,.234,.067,.027);
+  for(const [z,y] of [[.371,.305],[-.216,.314]]){
+    box(medic,orange,0,y,z,.12,.038,.009);
+    box(medic,orange,0,y,z,.038,.121,.01);
+  }
+  box(lamp,metal,0,.249,-.117,.167,.061,.063,.016);
+  for(let i=-2;i<=2;i++)box(lamp,blue,i*.029,.249,-.15,.019,.027,.009);
+  wrap(lamp,trim,[[.146,.16,.177],[.197,.153,.166]],0,1.51);
+  oval(deep,glass,0,.127,-.066,.165,.157,.186);
+  add(deep,metal,new THREE.TorusGeometry(.164,.015,8,36),0,.127,-.089);
+  add(deep,gold,new THREE.TorusGeometry(.163,.006,8,36),0,.127,-.106);
+  wrap(sun,shell,[[.006,.115,.151,-.053],[.068,.15,.185,-.04],[.103,.153,.171,-.047]],Math.PI,1.5);
+  wrap(sun,glass,[[.097,.154,.181,-.044],[.168,.159,.187,-.045],[.212,.139,.159,-.041]],Math.PI,1.55);
+  line(sun,gold,.007,[-.14,.179,-.094],[0,.211,-.201],[.14,.179,-.094]);
+  box(scout,shell,0,.213,-.131,.32,.048,.153,.021);
+  box(scout,rubber,0,.136,-.184,.29,.097,.068,.032);
+  box(scout,glass,0,.138,-.219,.257,.069,.021,.01);
+  box(scout,blue,0,.139,-.232,.196,.006,.003);
+  line(scout,metal,.008,[.183,.178,.033],[.184,.24,.048],[.197,.343,.066]);
+  wrap(halo,glass,[[.043,.118,.139,-.062],[.114,.159,.171,-.06],[.199,.155,.166,-.05],[.267,.1,.114,-.027]],Math.PI,1.68);
+  wrap(halo,gold,[[.185,.161,.173],[.234,.137,.157]],0,1.52);
+  drum(halo,blue,0,.043,-.021,.17,.165,.013);
+
+  function equip(data){
+    const {suit,helmet}=outfit(data);
+    shell.color.setHex(suit.shell);
+    fabric.color.setHex(suit.cloth);
+    trim.color.setHex(suit.trim);
+    orange.color.setHex(suit.accent);
+    blue.color.setHex(suit.light).multiplyScalar(.09);
+    helmetPaint.get(shell).color.setHex(helmet.shell);
+    helmetPaint.get(gold).color.setHex(helmet.edge);
+    helmetPaint.get(blue).color.setHex(helmet.light).multiplyScalar(.09);
+    glass.color.setHex(helmet.visor);
+    for(const {id,mount} of fittings)mount.visible=id===suit.id || id===helmet.id;
+  }
+  equip();
   for(const [joint,materials] of batches) for(const [m,parts] of materials) {
     const mesh=new THREE.Mesh(mergeGeometries(parts),m);
     mesh.layers.enable(1); joint.add(mesh);
   }
   batches.clear();
+  const swim=new SwimCycle();
   let time=0,phase=0,stride=0,flight=0;
-  function animate(dt,speed,airborne,force,riding=false) {
+  function animate(dt,speed,airborne,force,riding=false,pilot=false,water=null) {
+    swim.step(dt,speed,water);
+    if(riding)swim.weight=0;
+    hips.rotation.x=0;
     time+=dt;
     phase+=dt*(speed>7?14:9);
     const blend=1-Math.exp(-dt*13);
@@ -332,15 +452,15 @@ export function makeAstronaut() {
     if(riding) {
       hips.position.set(0,.68,0);
       hips.rotation.y=chest.rotation.y=0;
-      chest.rotation.x=-.38;
-      head.rotation.x=.34;
+      chest.rotation.x=pilot?.04:-.38;
+      head.rotation.x=pilot?-.08:.34;
     }
     for(const {s,arm,elbow,thigh,knee,foot} of limbs) {
       if(riding) {
-        thigh.rotation.set(1.32,-s*.35,0,'YXZ');
+        thigh.rotation.set(pilot?1.54:1.32,-s*(pilot?.12:.35),0,'YXZ');
         knee.rotation.x=-1.66;
         foot.rotation.set(.33,s*.18,0);
-        arm.rotation.set(.92,0,s*.19);
+        arm.rotation.set(pilot?.46:.92,0,s*.19);
         elbow.rotation.set(.94,0,-s*.12);
         continue;
       }
@@ -355,9 +475,9 @@ export function makeAstronaut() {
       arm.rotation.z=s*(.179+.26*flight+.015*breath);
       elbow.rotation.x=.38+.61*stride+.21*flight;
       elbow.rotation.z=-s*.13;
-
     }
+    if(swim.weight)swim.pose(hips,chest,head,limbs);
   }
   animate(0,0,false,false);
-  return {group,animate,wake};
+  return {group,animate,wake,equip};
 }

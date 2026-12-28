@@ -1,8 +1,10 @@
+import {suits} from './outfits.js';
 // Inside of the ship, in metres. y points to the nose: "down" is toward the engines when the ship thrusts or stands on its legs.
 import * as THREE from 'three';
 import { V, rng, clock } from './glsl.js';
 export const SCALE = 13, H = 4.5, Y0 = -20;
-export const DECKS = ['Cargo bay and airlock', 'Rover garage', 'Reactor', 'Antimatter store', 'Life support', 'Water recycling', 'Workshop', 'Storage', 'Hydroponics', 'Laboratory', 'Observatory', 'Medical bay', 'Gym', 'Crew quarters', 'Galley', 'Lounge', 'Navigation', 'Cockpit'];
+export const DECKS = ['Cargo bay and airlock', 'Rover garage', 'Reactor', 'Antimatter store', 'Life support', 'Water recycling', 'Workshop', 'Wardrobe', 'Hydroponics', 'Laboratory', 'Observatory', 'Medical bay', 'Gym', 'Crew quarters', 'Galley', 'Lounge', 'Navigation', 'Cockpit'];
+export const WARDROBE=DECKS.indexOf('Wardrobe');
 export const N = DECKS.length, TUBE = { x: 0, z: 2.6, r: 1.05 }, SEG = 8, BIG = [10, 15, 17];
 export const WIN = [[2], [], [], [], [1, 5], [], [3], [], [0, 3, 6], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7], [1, 6], [2, 6], [0, 2, 5, 7], [1, 3, 5], [0, 1, 2, 3, 4, 5, 6, 7], [0, 2, 5, 7], [0, 1, 2, 3, 4, 5, 6, 7]];
 const TONE = [[1, .95, .86], [1, .93, .84], [.6, .9, 1.1], [.95, .7, 1.15], [.8, 1, .95], [.7, .9, 1.1], [1.05, .92, .8], [1, .95, .86], [1.05, .8, 1.15], [.95, 1, 1.05], [.55, .6, .8], [.9, 1, 1.05], [1, .95, .9], [1.05, .9, .8], [1.05, .92, .8], [1, .85, .75], [.7, .85, 1.1], [.6, .7, .9]];
@@ -43,7 +45,6 @@ export class Interior {
       const crate = (a, d, yy, s, col) => { box(a, d, yy + s / 2, s, s, s, col); box(a, d, yy + s / 2, s * 1.03, s * .1, s * 1.03, DARK); box(a, d - s * .51, yy + s * .68, s * .25, s * .08, .01, '#9fe8b0', 1.3); };
       const desk = (a, d, w, col = '#51555f') => { box(a, d, .48, w, .96, .8, col); box(a, d, 1, w + .08, .06, .9, DARK); box(a, d + .22, 1.42, w * .92, .62, .06, '#101522', 0, -.25); box(a, d + .18, 1.42, w * .86, .54, .02, r.pick(['#3c8ad0', '#39b39a', '#d08a3c', '#7a5ad8']), .8, -.25); for (let k = 0; k < 9; k++) box(a + (k - 4) * .09 * w / d * 1.1, d - .16, 1.045, .07, .03, .07, r.pick(['#ff7a5c', '#8fd0ff', '#9fe8b0', '#ffd27a']), 1.2); ob(a, d, .75); };
       const chair = (a, d, col = '#8a4a2c') => { const x = Math.sin(a) * d, z = Math.cos(a) * d, c = Math.cos(a), s = Math.sin(a); for (const [bx, by, bz, w, h, l] of [[0, .5, 0, .62, .14, .62], [0, 1.0, -.3, .62, .95, .14], [.36, .72, 0, .1, .1, .5], [-.36, .72, 0, .1, .1, .5]]) put(tr(new THREE.BoxGeometry(w, h, l), x + bx * c + bz * s, y + by, z - bx * s + bz * c, a), col); put(tr(new THREE.CylinderGeometry(.07, .28, .45, 12), x, y + .22, z), DARK); this.obs[i].push([x, z, .35]); };
-      const shelf = (a, d) => { for (const yy of [.08, 1.15, 2.2, 3.1]) box(a, d, yy, 2, .07, .9, DARK); for (const u of [-1, 1]) box(a + u * .97 / d, d, 1.6, .07, 3.2, .9, DARK); for (let k = 0; k < 9; k++) { const s = r.range(.4, .62); box(a + (k % 3 - 1) * .62 / d, d, .12 + Math.floor(k / 3) * 1.06 + s / 2, s, s, s, r.pick(['#8d6a3c', '#57616e', '#a34a3a', '#4d6e8a', '#c9b48a'])); } ob(a, d, 1); };
       const tank = (a, d, h, col, e = 0) => { cyl(a, d, h / 2 + .1, .6, .6, h, col); for (const yy of [.3, h - .1]) put(tr(new THREE.TorusGeometry(.62, .06, 8, 24), Math.sin(a) * d, y + yy, Math.cos(a) * d, 0, Math.PI / 2), COP); box(a, d - .62, h * .55, .3, .2, .03, '#8ff0a4', 1.3); cyl(a, d, h + .9, .06, .06, 1.6, COP); ob(a, d, .75); if (e) cyl(a, d, h * .5, .25, .25, h * .7, col, e); };
       const ring6 = (fn, n = 6, from = .55, to = Math.PI * 2 - .55) => { for (let k = 0; k < n; k++) { const a = TUBEA + from + (to - from) * k / (n - 1); fn(a, k); } };
       switch (name) {
@@ -54,7 +55,59 @@ export class Interior {
         case 'Life support': { ring6((a, k) => tank(a, R - .95, 2.4, k % 2 ? '#dfe3e8' : '#6f93b8'), 7); desk(TUBEA + Math.PI, 1.2, 1.5); break; }
         case 'Water recycling': { ring6((a, k) => tank(a, R - 1, 3, '#4d86b8', k % 3 === 0 ? .3 : 0), 6); cyl(0, 0, 1.2, .9, .9, 2.4, '#d6dde6'); this.obs[i].push([0, 0, 1.1]); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; put(shaftCut(tr(new THREE.CylinderGeometry(.07, .07, R - 1.6, 8, 60).rotateZ(Math.PI / 2), Math.sin(a) * (R / 2 + .2), y + 2.3, Math.cos(a) * (R / 2 + .2), a + Math.PI / 2)), COP); } break; }
         case 'Workshop': { ring6((a) => { box(a, R - 1, .5, 2, 1, .9, '#6c5a48'); box(a, R - 1, 1.02, 2.1, .06, 1, DARK); for (let k = 0; k < 4; k++) box(a + (k - 1.5) * .3 / R, R - .95, 1.12, .2, .12, .3, r.pick(['#d0d4da', '#e0b050', '#c04a3a'])); box(a, R - .35, 2, 2, 1.4, .05, '#2a2e36'); ob(a, R - 1, .9); }, 4); { const a = TUBEA + Math.PI; cyl(a, 1.4, .3, .5, .6, .6, '#e0b050'); put(tr(new THREE.CylinderGeometry(.12, .12, 1.6, 10).rotateZ(.6), Math.sin(a) * 1.4 + .4, y + 1.2, Math.cos(a) * 1.4), '#e0b050'); put(tr(new THREE.CylinderGeometry(.1, .1, 1.1, 10).rotateZ(-.9), Math.sin(a) * 1.4 + 1.2, y + 1.9, Math.cos(a) * 1.4), '#e0b050'); ob(a, 1.4, .8); } box(TUBEA + 2.4, 1.6, .9, 1.4, 1.8, 1.3, '#d6dde6'); box(TUBEA + 2.4, 1.6, 1.2, 1, .8, 1.35, '#123040', .3); ob(TUBEA + 2.4, 1.6, 1); break; }
-        case 'Storage': { ring6((a) => shelf(a, R - 1), 6); break; }
+        case 'Wardrobe': {
+          const d=5.45;
+          this.spots.push({deck:i,x:0,z:0,r:R,id:'wardrobe'});
+          ring(1.46,.025,.018,BLUE,1.7);
+          ring(1.54,.025,.024,COP);
+          ring(1.56,3.8,.047,BLUE,1.5);
+          const loader=new THREE.TextureLoader();
+          const screen=(a,r,h,w,l,map)=>{
+            map.colorSpace=THREE.SRGBColorSpace;
+            map.anisotropy=4;
+            const panel=new THREE.Mesh(new THREE.PlaneGeometry(w,l),
+              new THREE.MeshBasicMaterial({map,alphaTest:.4}));
+            panel.rotation.y=a+Math.PI;
+            panel.position.set(Math.sin(a)*r,y+h,Math.cos(a)*r);
+            this.group.add(panel);
+          };
+          suits.forEach((s,k)=>{
+            const a=Math.PI-(k-2.5)*.436;
+            // Each illuminated alcove has a life-size equipment display.
+            box(a,d+.28,1.63,2.1,3.26,.52,'#172431');
+            box(a,d-.01,1.63,1.87,2.95,.09,'#102232',.66);
+            for(const sign of [-1,1]){
+              const edge=a+sign*.17;
+              box(edge,d-.13,1.6,.14,3.22,.39,DARK);
+              box(edge,d-.345,1.62,.038,2.72,.028,s.light,2.4);
+            }
+            box(a,d-.14,.22,1.88,.44,.78,DARK);
+            box(a,d-.54,.26,1.52,.027,.02,s.light,1.8);
+            box(a,d-.16,3.06,2,.19,.68,DARK);
+            box(a,d-.24,2.946,1.51,.026,.13,BLUE,1.9);
+            screen(a,d-.165,1.51,1.15,2.065,loader.load('./wardrobe/'+s.id+'.webp'));
+            const sign=document.createElement('canvas');
+            sign.width=512;sign.height=84;
+            const pen=sign.getContext('2d');
+            pen.fillStyle='#13202c';pen.fillRect(0,0,512,84);
+            pen.fillStyle='#'+s.light.toString(16).padStart(6,'0');
+            pen.font='bold 46px sans-serif';pen.textAlign='center';
+            pen.fillText('0'+(k+1)+'   /   '+s.name.toUpperCase(),256,58);
+            screen(a,d-.28,2.76,1.55,.254,new THREE.CanvasTexture(sign));
+            ob(a,d,.99);
+          });
+          for(const s of [-1,1]){
+            for(let k=0;k<4;k++){
+              const a=s*(.72+.34*k);
+              box(a,R-.61,1.67,2.15,3.34,.9,DARK);
+              box(a,R-1.08,1.7,1.94,3,.06,'#758899');
+              box(a,R-1.13,1.63,.068,2.78,.025,'#172431');
+              box(a,R-1.16,2.31,.53,.04,.027,BLUE,1.5);
+              ob(a,R-.65,1.1);
+            }
+          }
+          break;
+        }
         case 'Hydroponics': { ring6((a) => { for (const yy of [.4, 1.5, 2.6]) { box(a, R - .85, yy, 1.5, .25, .8, '#e6e8ea'); box(a, R - .85, yy + .85, 1.4, .04, .5, '#e58aff', 1.8); for (let k = 0; k < 9; k++) { const x = Math.sin(a) * (R - .85) + Math.cos(a) * (k - 4) * .16, z = Math.cos(a) * (R - .85) - Math.sin(a) * (k - 4) * .16, h = r.range(.2, .55); put(tr(new THREE.ConeGeometry(.12, h, 6), x + r.gauss() * .05, y + yy + .12 + h / 2, z + r.gauss() * .05), r.pick(['#4f9a3a', '#7ab84a', '#2f7a44', '#b0c84a'])); if (r() < .25) put(tr(new THREE.SphereGeometry(.06, 8, 6), x, y + yy + .2 + h, z), r.pick(['#ff5a4a', '#ffb04a', '#e04aff'])); } } ob(a, R - .85, .75); }, 7, .6, Math.PI * 2 - .6); break; }
         case 'Laboratory': { ring6((a) => desk(a, R - 1, 1.7, '#dfe3e8'), 5); cyl(0, 0, .55, .9, 1, 1.1, '#dfe3e8'); this.obs[i].push([0, 0, 1.15]); for (let k = 0; k < 6; k++) cyl(1.7 + k * .55, R - .5, 2.2, .18, .18, .8, r.pick(['#6affc0', '#ff9a6a', '#8ab0ff']), .7, 14); break; }
         case 'Observatory': { cyl(0, 0, .6, .8, 1, 1.2, DARK, 0, 24); put(tr(new THREE.CylinderGeometry(.45, .55, 3.2, 24).rotateX(-.7), 0, y + 2.4, -.6), '#d6dde6'); put(tr(new THREE.CylinderGeometry(.5, .5, .1, 24).rotateX(-.7), 0, y + 3.6, -1.65), '#203060', .4); this.obs[i].push([0, 0, 1.1]); ring6((a) => chair(a, R - 1.4, '#3a4a6a'), 6); break; }
@@ -84,8 +137,8 @@ export class Interior {
     // the gimbal capsule with the pilot seat
     const cap = this.capsule = new THREE.Group(), cm = c => new THREE.MeshStandardMaterial({ color: c, metalness: .6, roughness: .35 }); cap.position.copy(CAPS); this.group.add(cap);
     this.gimA = new THREE.Mesh(new THREE.TorusGeometry(1.45, .07, 10, 64), cm('#b8743c')); this.gimB = new THREE.Mesh(new THREE.TorusGeometry(1.32, .06, 10, 64), cm('#9aa0aa')); cap.add(this.gimA); this.gimA.add(this.gimB);
-    this.pod = new THREE.Group(); cap.add(this.pod); const seat = cm('#5a3a2c'); for (const [x, y, z, w, h, l] of [[0, -.55, 0, .7, .14, .7], [0, 0, .32, .7, 1.1, .14], [0, .7, .34, .4, .3, .12], [.42, -.3, 0, .1, .1, .6], [-.42, -.3, 0, .1, .1, .6]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), seat); b.position.set(x, y, z); this.pod.add(b); }
-    for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(.12, .9, .04), cm('#ffb04a')); st.position.set(s * .18, -.05, .24); st.rotation.z = s * .25; this.pod.add(st); }
+    this.pod = new THREE.Group(); cap.add(this.pod); const seat = cm('#5a3a2c'); for (const [x, y, z, w, h, l] of [[0, -.55, 0, .7, .14, .7], [0, -.26, .38, .68, .58, .12], [0, .09, .38, .41, .15, .12], [.42, -.3, 0, .1, .1, .6], [-.42, -.3, 0, .1, .1, .6]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), seat); b.position.set(x, y, z); this.pod.add(b); }
+    for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(.12, .9, .04), cm('#ffb04a')); st.position.set(s * .21, -.18, .31); st.rotation.z = s * .25; this.pod.add(st); }
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1.25, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vN,vV;void main(){vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vN,vV;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(.6,.8,1.,.02+pow(f,3.)*.25);}' })); this.pod.add(shell);
     this.panel = new THREE.Mesh(new THREE.PlaneGeometry(.9, .4), new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, .5, .8) })); this.panel.position.set(0, .05, -.75); this.panel.rotation.x = -.5; this.pod.add(this.panel);
     // live screen in the cockpit
@@ -117,5 +170,24 @@ export function stepBody(inn, I, g, inp, dt) {
   for (let k = Math.max(0, d - 1); k <= Math.min(N, d + 1); k++) { const top = k === N ? floorY(N) + 3 : floorY(k), bot = top - .28; if (k > 0 && k < N && hole) continue; if (k === 0) { if (I.p.y - rad < top) { I.p.y = top + rad; touch(V(0, 1, 0)); } continue; } if (k === N) { if (I.p.y + rad > top) { I.p.y = top - rad; touch(V(0, -1, 0)); } continue; } if (I.p.y - rad < top && I.p.y + rad > bot) { if (I.p.y > (top + bot) / 2) { I.p.y = top + rad; touch(V(0, 1, 0)); } else { I.p.y = bot - rad; touch(V(0, -1, 0)); } } }
   const fd = deckOf(I.p.y); if (I.p.y - floorY(fd) < 2.4) for (const [x, z, r] of inn.obs[fd]) { const a = I.p.x - x, b = I.p.z - z, q = Math.hypot(a, b), m = r + rad; if (q < m && q > 1e-4) { I.p.x = x + a / q * m; I.p.z = z + b / q * m; touch(V(a / q, 0, b / q)); } }
   tmpV.copy(I.p).sub(CAPS); const cq = tmpV.length(); if (cq < 1.5 + rad && cq > 1e-4) { tmpV.divideScalar(cq); I.p.copy(CAPS).addScaledVector(tmpV, 1.5 + rad); touch(tmpV.clone()); }
+  // The movement sphere sits low on the suit. Protect the helmet too,
+  // especially when the crew rolls over or floats up to a ceiling in zero g.
+  const head=tmpV.copy(I.p).addScaledVector(bu,1.26);
+  const reach=Math.hypot(head.x,head.z);
+  if(reach>R){
+    const n=V(-head.x/reach,0,-head.z/reach);
+    I.p.addScaledVector(n,reach-R);
+    touch(n);
+  }
+  if(!hole){
+    const ceiling=d===N-1?floorY(N)+3:floorY(d+1)-.28;
+    if(head.y+.27>ceiling){
+      I.p.y-=head.y+.27-ceiling;
+      touch(V(0,-1,0));
+    }else if(head.y-.27<floorY(d)){
+      I.p.y+=floorY(d)-head.y+.27;
+      touch(V(0,1,0));
+    }
+  }
   I.deck = deckOf(I.p.y + .3); I.tube = inTube;
 }

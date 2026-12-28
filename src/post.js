@@ -16,9 +16,9 @@ export class Post {
       varying vec2 vUv;uniform sampler2D t;uniform vec2 px;
       vec3 s(float x,float y){return texture2D(t,vUv+vec2(x,y)*px).rgb;}
       void main(){vec3 c=s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.);gl_FragColor=vec4(c/16.*.82,1.);}`, { blending: THREE.AdditiveBlending, transparent: true });
-    this.u = { smoothEdges:{value:false}, t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 } };
+    this.u = { smoothEdges:{value:false}, uSharp:{value:0}, t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 } };
     this.final = mk(this.u, /* glsl */`
-      varying vec2 vUv;uniform sampler2D t,b;uniform bool smoothEdges;uniform float uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;
+      varying vec2 vUv;uniform sampler2D t,b;uniform bool smoothEdges;uniform float uSharp,uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec2 p=vUv-.5;vec2 q=p*vec2(uAspect,1.);float r=length(q);
@@ -26,7 +26,12 @@ export class Post {
        uv+=vec2(sin(uv.y*60.+uTime*9.),cos(uv.x*50.+uTime*8.))*.0016*uHeat;
        float blur=uWarp*.35+uSpeed*.018;vec3 c=vec3(0);
        if(blur>.002){float j=h(gl_FragCoord.xy+uTime);for(int i=0;i<8;i++){float k=(float(i)+j)/8.;c+=texture2D(t,uv-p*blur*k).rgb;}c/=8.;}
-       else{float ca=.0012*r+uBend*.006*r;c=vec3(texture2D(t,uv-p*ca).r,texture2D(t,uv).g,texture2D(t,uv+p*ca).b);}
+       else{float ca=.0012*r+uBend*.006*r;c=vec3(texture2D(t,uv-p*ca).r,texture2D(t,uv).g,texture2D(t,uv+p*ca).b);
+        // Below full resolution: contrast-limited sharpening (no halos: the
+        // result stays inside its neighbours' range).
+        if(uSharp>0.){vec2 px=1./vec2(textureSize(t,0));vec3 n0=texture2D(t,uv+vec2(px.x,0.)).rgb,n1=texture2D(t,uv-vec2(px.x,0.)).rgb,n2=texture2D(t,uv+vec2(0.,px.y)).rgb,n3=texture2D(t,uv-vec2(0.,px.y)).rgb;
+         vec3 mn=min(min(n0,n1),min(min(n2,n3),c)),mx=max(max(n0,n1),max(max(n2,n3),c));
+         c=clamp(c+(c-(n0+n1+n2+n3)*.25)*uSharp,mn,mx);}}
        if(smoothEdges && blur<=.002){
          // Blend along high-contrast edges instead of multisampling every pixel.
          vec2 pixel=1./vec2(textureSize(t,0));

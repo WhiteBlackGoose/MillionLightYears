@@ -1,14 +1,19 @@
+import { RockMesh } from './rock-mesh.js';
+import {lamps,HEADLIGHTS} from './headlights.js';
 import {GroundEdits} from './ground-edits.js';
 import * as THREE from 'three';
 import { mat, REL, PROXY, shared } from './core.js';
 import { NOISE, noiseTexture, premul, V } from './glsl.js';
 import { detailU } from './detail.js';
+import { groundMaps, GROUND } from './ground-maps.js';
 import { shU, SHGLSL } from './shadow.js';
-import { makeHeight, faceDir, N } from './height.js';
+import {TerrainPool} from './terrain-pool.js';
+import { holeU, HOLEGLSL, heat, HEATGLSL } from './hole-glsl.js';
+import { makeHeight, faceDir, dirFace, localChunk, N } from './height.js';
 // ---------- shared worker pool
-const pool = Array.from({ length: Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 2)) }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); const o = { w, n: 0 }; w.onmessage = e => { o.n--; const cb = jobs.get(e.data.id); jobs.delete(e.data.id); cb?.(e.data); }; return o; });
-const jobs = new Map(); let jid = 0, queue = [];
-export function pump() { queue.sort((a, b) => b.pr - a.pr); while (queue.length) { const o = pool.reduce((a, b) => b.n < a.n ? b : a); if (o.n >= 2) break; const j = queue.shift(); j.node.state = 1; const id = ++jid; jobs.set(id, j.done); o.n++; o.w.postMessage({ id, P: j.P, f: j.node.f, l: j.node.l, x: j.node.x, y: j.node.y }); } queue = []; }
+const pool=new TerrainPool(Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-2)),
+  ()=>new Worker(new URL('./worker.js',import.meta.url),{type:'module'}));
+export function pump(){pool.pump();}
 let idx; { const M = N + 2, a = []; for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const k = j * M + i; a.push(k, k + 1, k + M, k + 1, k + M + 1, k + M); } idx = new THREE.BufferAttribute(new Uint16Array(a), 1); }
 
 // ---------- atmosphere
@@ -39,20 +44,36 @@ export class Terrain {
     this.waves=[]; this.group = new THREE.Group(); this.roots = []; this.frame = 0; this.count = 0;
     this.maxL = Math.max(1, Math.ceil(Math.log2(b.R * 1.5708 / (N - 1) / 1.1)));
     const a = b.atm, p = b.pal;
-    this.u = { uDive:{value:0}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
-      uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4()},uField:{value:new THREE.Vector4()}, uLamp: { value: V() }, uLampI: { value: 0 },
-      ...detailU, ...shU, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
-    this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive;uniform vec3 uCamP;attribute vec4 aux;attribute vec3 tile;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
-      void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;float sink=uDive>0.?min(0.,aux.x):0.;
+    this.u = { ...holeU, ...heat.u, uHot:{value:0}, uDive:{value:0}, uPxR:{value:1e3}, uImpactR:{value:17}, uEconomy:{value:false}, uN: { value: noiseTexture() }, uCamP: { value: V() }, uTau: { value: a ? a.tau : V() }, uMie: { value: a ? a.mie : 0 }, uSunDir: { value: b.sunDir }, uSunCol: { value: b.sunCol }, uRk: { value: b.R / 1e3 }, uHk: { value: a ? a.H / 1e3 : 1 }, uTop: { value: a ? (b.R + a.top) / 1e3 : 0 }, uHasAtm: { value: a ? 1 : 0 }, uFog: { value: 0 }, uFogC: { value: V() }, uFlash: { value: 0 },
+      uMineral: { value: b.mineral || V() }, uC0: { value: p[0] }, uC1: { value: p[1] }, uC2: { value: p[2] }, uC3: { value: p[3] }, uSnow: { value: V(p[4].x, p[4].y, p[4].z) }, uWater: { value: b.water || V() }, uSea: { value: b.P.sea ? 1 : 0 }, uLava: { value: b.lava ? 1 : 0 }, uGlow: { value: b.glow || V() }, uHs: { value: b.hs }, uSnowL: { value: b.snowLine ?? 9 }, uWetk: { value: b.wet || 0 }, uRipples:{value:Array.from({length:6},()=>new THREE.Vector4(0,0,0,-1))},uImpact:{value:new THREE.Vector4(0,0,0,0)},uSwimmer:{value:new THREE.Vector4(0,0,0,0)},uSwimDir:{value:V()},uField:{value:new THREE.Vector4(0,0,0,0)}, uLamp: { value: V() }, uLampI: { value: 0 },
+      ...detailU, ...groundMaps(), ...shU, ...lamps, uFrozen: { value: b.frozen ? 1 : 0 }, uBm: { value: b.B }, uSt: { value: b.S }, uM1: { value: new THREE.Vector4(b.M.strK, b.M.strH, b.M.crack, b.M.rip) }, uM2: { value: new THREE.Vector4(b.M.vein, b.M.metal, b.M.gloss, b.M.patch) }, uLich: { value: b.M.lich }, uCSt: { value: a?.cStretch || 1 }, uCWarp: { value: a?.cWarp || .5 }, uCSoft: { value: a?.cSoft || .1 }, uCVort: { value: a?.cVort || 0 }, uCV: { value: a?.cV || [V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)] }, uCBase: { value: a?.cBase || V(.5, .5, .5) }, uCTint: { value: a?.cloudC || V(1, 1, 1) }, uCov: { value: a ? a.cloud : 0 }, uRotI: { value: new THREE.Matrix3() }, uCF: { value: a?.cloudF || 3 }, uCS: { value: V(b.P.seed % 13, b.P.seed % 7, b.P.seed % 5) } };
+    this.mat = mat({ uniforms: this.u, vertexShader: REL + /* glsl */`uniform float uDive,uPxR;uniform vec3 uCamP;attribute vec4 aux,morph;attribute vec3 tile;attribute float heat;varying float vHeat;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;
+      void main(){vec3 p=mat3(modelMatrix)*position+modelMatrix[3].xyz;
+      // CDLOD geomorph: a tile shown at px pixels per tile width splits at 440
+      // and appears at ~220. Blend toward the parent's grid as it nears 220.
+      if(morph.w>0.){float px=morph.w/max(length(p),1.)*uPxR;vec3 dm=mat3(modelMatrix)*morph.xyz*(1.-smoothstep(250.,380.,px));p+=dm;}
+      float sink=uDive>0.?min(0.,aux.x):0.;
       vec3 shift=normalize(uCamP+p*.001)*sink;
-      p+=shift;vP=p;vN=mat3(modelMatrix)*normal;vT=tile+shift;vA=aux;vec3 q=aberr(p);vW=q;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*q,1.);vLW=gl_Position.w;}`,
-      fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + /* glsl */`
-      uniform float uDive;uniform vec3 uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;
-      void main(){float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),Vw=-vP/D;
+      p+=shift;vHeat=heat;vP=p;vN=mat3(modelMatrix)*normal;vT=tile+shift;vA=aux;vec3 q=aberr(p);vW=q;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*q,1.);vLW=gl_Position.w;
+#ifdef VLOGD
+gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*LDK*2.-1.)*gl_Position.w;
+#endif
+}`,
+      fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + HEADLIGHTS + GROUND + HOLEGLSL + HEATGLSL + /* glsl */`
+      uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;
+      void main(){
+#ifdef HOLES
+if(inHole(vP))discard;
+#endif
+float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),Vw=-vP/D;
        if(uDive>0. && vA.x<0.) N=normalize(cross(dFdx(vP),dFdy(vP)));
        float f1=smoothstep(90000.,12000.,D),f2=smoothstep(16000.,2500.,D),f3=smoothstep(1800.,300.,D),f4=smoothstep(260.,45.,D),f5=smoothstep(45.,8.,D);
        vec3 ub=uRotI*up;vec4 m0=texture(uDA,ub*5.),m1=texture(uDA,ub*23.+m0.rgb*.15),a1=texture(uDA,vT/512.),a2=texture(uDA,vT/128.+a1.r*.05),a3=vec4(.5,.35,.3,.5),a4=a3,a5=a3,b2=texture(uDB,vT/128.),b3=vec4(.5,.5,.5,.45),b4=b3,b5=b3;vec3 gx=dFdx(vT),gy=dFdy(vT);
-       if(f3>0.){a3=textureGrad(uDA,vT/32.,gx/32.,gy/32.);b3=textureGrad(uDB,vT/32.,gx/32.,gy/32.);}if(f4>0.){a4=textureGrad(uDA,vT/8.,gx/8.,gy/8.);b4=textureGrad(uDB,vT/8.,gx/8.,gy/8.);}if(f5>0.){a5=textureGrad(uDA,vT/2.,gx/2.,gy/2.);b5=textureGrad(uDB,vT/2.,gx/2.,gy/2.);}
+       if(f3>0.){a3=textureGrad(uDA,vT/32.,gx/32.,gy/32.);b3=textureGrad(uDB,vT/32.,gx/32.,gy/32.);}
+#ifndef FAR
+if(f4>0.){a4=textureGrad(uDA,vT/8.,gx/8.,gy/8.);b4=textureGrad(uDB,vT/8.,gx/8.,gy/8.);}if(f5>0.){a5=textureGrad(uDA,vT/2.,gx/2.,gy/2.);b5=textureGrad(uDB,vT/2.,gx/2.,gy/2.);}
+#endif
+
        float det=(m1.r-.5)*.4+(a1.r-.5)*.5*f1+(a2.r-.5)*.4*f2+(a3.r-.5)*.3*f3+(a4.r-.5)*.25*f4;
        float mh=clamp(.5+(b2.a-.45)*.5*f2+(b3.a-.45)*.6*f3+(b4.a-.45)*.6*f4+(b5.a-.45)*.4*f5,0.,1.);
        vec3 gr=((b2.rgb-.5)*.7*f2+(b3.rgb-.5)*.9*f3+(b4.rgb-.5)*.9*f4+(b5.rgb-.5)*.6*f5)*2.;
@@ -67,9 +88,43 @@ export class Terrain {
        g*=.78+.5*(a3.r*f3+(1.-f3)*.5)*.9+(a4.a-.5)*.35*f4+(a5.a-.5)*.3*f5;
        // sand in the calm low places
        float sand=smoothstep(.16,.03,slope+(mh-.5)*.1)*smoothstep(.35,.05,h+det*.3)*uM1.w;vec3 sc=mix(uBm[0],uC2,.45)*1.12;g=mix(g,sc*(.9+.2*a4.a),sand*.8);
-       float rp=0.;if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9.+a3.r*4.);float w2=sin((vT.x*704.-vT.z*384.+vT.y*256.)*6.28318/512.+a3.r*14.);rp=w*.5*f3+w2*.5*f4;gr+=vec3(.6,.2,.4)*(w*.18*f3+cos(w2*1.5)*.10*f4)*sand;g*=1.+rp*.07*sand;}
+       float rp=0.;
+#ifndef FAR
+if(sand>.02&&f4>0.){float w=sin((vT.x*96.+vT.z*64.+vT.y*32.)*6.28318/512.+a2.r*9.+a3.r*4.);float w2=sin((vT.x*704.-vT.z*384.+vT.y*256.)*6.28318/512.+a3.r*14.);rp=w*.5*f3+w2*.5*f4;gr+=vec3(.6,.2,.4)*(w*.18*f3+cos(w2*1.5)*.10*f4)*sand;g*=1.+rp*.07*sand;}
+#endif
+
        // dried, cracked ground
-       float flat_=smoothstep(.12,.02,slope)*smoothstep(.75,.45,moist);float ck=uM1.z*flat_*(smoothstep(.10,.0,a4.b)*f4+smoothstep(.07,.0,a3.b)*f3*.7);g*=1.-.65*ck;
+       float flat_=smoothstep(.12,.02,slope)*smoothstep(.75,.45,moist);float ckA=uM1.z*flat_,nc=smoothstep(30.,6.,D)*step(.01,uM1.z),ckN=0.,ckRim=0.;vec3 ckG=vec3(0);
+       // Near: analytic, anti-aliased crack network with tilted, domed plates.
+
+#ifndef FAR
+       if(nc>0.&&ckA>.01){vec3 cid,rel;float e=crackEdge(vT*(9./8.),cid,rel);
+         vec3 hc=hash33(cid+17.);float wc=.012+.016*hc.x,aw=fwidth(e)*.8+1e-4;
+         ckN=1.-smoothstep(wc-aw,wc+aw,e);ckRim=smoothstep(wc+.05,wc,e)*(1.-ckN);
+         float hp=smoothstep(wc,wc+.035,e)*.65+min(e,.35)*.55+dot(hc-.5,rel)*.38;
+         vec3 dpx=dFdx(vP),dpy=dFdy(vP),r1=cross(dpy,N),r2=cross(N,dpx);float det=dot(dpx,r1);
+         float hm=hp*.085*(8./9.);
+         if(abs(det)>1e-12)ckG=(dFdx(hm)*r1+dFdy(hm)*r2)/det*nc*ckA;}
+#endif
+
+       float ckT=smoothstep(.10,.0,a4.b)*.55;
+       float ck=ckA*(mix(ckT,ckN,nc)*f4+smoothstep(.07,.0,a3.b)*f3*.7);g*=1.-.72*ck;
+       g*=1.+.14*ckA*nc*ckRim;// curled plate rims catch light
+       // Give the dried plates relief: raised, slightly domed plates with
+       // sunken cracks, from finite differences of the crack distance field.
+       if(ckA>.01 && f3>0.){vec3 cg=vec3(0);
+         #define HP(x) (smoothstep(0.,.1,x)+x*.6)
+         const float e=.05;vec3 q4=vT/8.,q3=vT/32.;
+
+#ifndef FAR
+         if(f4*(1.-nc)>0.){float c0=HP(a4.b);
+           cg+=vec3(HP(textureGrad(uDA,q4+vec3(e/8.,0,0),gx/8.,gy/8.).b)-c0,HP(textureGrad(uDA,q4+vec3(0,e/8.,0),gx/8.,gy/8.).b)-c0,HP(textureGrad(uDA,q4+vec3(0,0,e/8.),gx/8.,gy/8.).b)-c0)/e*.045*f4*(1.-nc);}
+#endif
+
+         {float c0=HP(a3.b);const float e3=.2;
+           cg+=vec3(HP(textureGrad(uDA,q3+vec3(e3/32.,0,0),gx/32.,gy/32.).b)-c0,HP(textureGrad(uDA,q3+vec3(0,e3/32.,0),gx/32.,gy/32.).b)-c0,HP(textureGrad(uDA,q3+vec3(0,0,e3/32.),gx/32.,gy/32.).b)-c0)/e3*.09*f3;}
+         ckG+=transpose(uRotI)*cg*ckA;
+       }
        // bare rock with strata on slopes
        float sy=(vA.x+(a1.r-.5)*60.*f1+(a2.r-.5)*14.*f2)/uM1.y;float sw=smoothstep(.45,.1,fwidth(sy)*1.4);vec3 st=uSt[0]+uSt[1]*cos(6.28318*(uSt[2]*sy+uSt[3]))*sw;{float l=dot(max(st,0.),vec3(.3,.55,.15));st=min(mix(vec3(l),max(st,0.),.72),vec3(.62));}float thin=texture(uDA,vec3(.37,sy*.21,.71)).r;st*=.7+.6*thin;
        vec3 rock=mix(uC3*(.75+.5*a2.r),max(st,.01),uM1.x);rock*=.72+.5*mh+(a4.a-.5)*.3*f4;rock*=1.-.5*smoothstep(.10,0.,a3.b)*f3;
@@ -82,6 +137,32 @@ export class Terrain {
        float snow=smoothstep(uSnowL-.05,uSnowL+.08,vA.w+h*.42+det*.2+(mh-.5)*.12)*smoothstep(.55,.25,slope);alb=mix(alb,uSnow*(.86+.2*a4.r),snow);gloss=mix(gloss,.35,snow);
        if(uSea>.5){float beach=smoothstep(uHs*.004+7.,0.,vA.x+det*4.)*step(0.,vA.x)*(1.-uLava);alb=mix(alb,mix(uC2,vec3(.72,.62,.46),.5)*(.85+.3*a4.a),beach*.85*(1.-rk));float wet=smoothstep(3.5,0.,vA.x)*step(0.,vA.x);alb*=1.-.45*wet*(1.-uLava);gloss=mix(gloss,.6,wet);}
        alb=clamp(alb,0.,1.2);
+       // Close range: triplanar rock / regolith / dust maps at 2 m and 8 m,
+       // fading continuously with distance into the baked 3D detail above.
+       float tf1=smoothstep(80.,10.,D),tf2=smoothstep(300.,45.,D),tao=1.;
+
+#ifndef FAR
+       if(tf2>0. && uGTex>.5){
+         vec3 w=pow(abs(uRotI*N),vec3(4.));w/=w.x+w.y+w.z;w=max(w-.06,0.);w/=w.x+w.y+w.z;
+         float keep=(1.-snow*.8)*(1.-clamp(-vA.z,0.,1.)*.6);
+         float wr=clamp(rk+sr*.6,0.,1.),wd=sand*(1.-wr);vec3 m=vec3(wr,max(0.,1.-wr-wd),wd)*keep;
+         vec3 gB=vec3(0),gF=vec3(0);vec4 nr=vec4(.5,.5,1.,.5),fr=nr;
+         if(tf1>0.)nr=ground3(vT*.5,w,gx*.5,gy*.5,m,gB)+vec4(.5,.5,1.,.5)*(1.-keep);
+         // Third, finer octave (50 cm) for the last few metres, rotated
+         // against the 2 m one so the two never line up.
+         float tf0=uEconomy?0.:smoothstep(22.,3.,D);vec3 g0=vec3(0);vec4 n0=vec4(.5,.5,1.,.5);
+         if(tf0>0.){n0=ground3(vT.yzx*2.,w.yzx,gx.yzx*2.,gy.yzx*2.,m,g0)+vec4(.5,.5,1.,.5)*(1.-keep);gB+=vec3(g0.z,g0.x,g0.y)*tf0*.7;}
+         fr=ground3(vT.zyx*vec3(-.125,.125,.125),w.zyx,gx.zyx*.125,gy.zyx*.125,m,gF)+vec4(.5,.5,1.,.5)*(1.-keep);
+         gF=vec3(gF.z,gF.y,-gF.x)*.5;
+         vec3 gT=transpose(uRotI)*(gB*tf1*3.2+gF*tf2*(1.6-.6*tf1));
+         gr+=gT*(1.+rk);
+         float th=mix(.5,nr.a,tf1)*.5+mix(.5,fr.a,tf2)*.3+mix(.5,n0.a,tf0)*.2;
+         tao=mix(1.,nr.b,tf1)*mix(1.,mix(1.,fr.b,.8),tf2)*mix(1.,n0.b,tf0*.8);
+         alb*=mix(1.,(.58+.84*th)*mix(1.,tao,.55),tf2);
+       }
+#endif
+
+       gr+=ckG*(1.-snow*.5);
        gr-=up*dot(gr,up);vec3 Nb=normalize(N-gr*(.55+.55*rk)*(1.-snow*.6));
        float water=uDive>0.?0.:uSea*smoothstep(.0,-1.2,vA.x),spec=0.;vec3 emi=vec3(0);
        // Polished outcrop with a luminous core. The mesh field follows the
@@ -105,6 +186,19 @@ export class Terrain {
        if(water>.01){float tm=uTime;vec3 wn=(texture(uDB,vT/64.+vec3(tm*.008,0,tm*.005)).rgb-.5)*.16*f3+(texture(uDB,vT/16.-vec3(tm*.03,0,tm*.02)).rgb-.5)*.16*f4+(texture(uDB,vT/256.+tm*.002).rgb-.5)*.10*f2;
         vec3 swell=sin(vT.yzx*1.4726216+tm*1.7)+.52*sin(vT.zxy*3.043418-tm*2.2);
         wn+=.065*f3*(swell-up*dot(up,swell));
+        if(uSwimmer.w>0. && D<14.){
+          vec3 delta=vP-uSwimmer.xyz;
+          delta-=up*dot(up,delta);
+          // Stretch the disturbed patch behind the swimmer. Break up
+          // the crests with the same moving normals as the open sea.
+          float aft=max(0.,-dot(delta,uSwimDir))*min(1.,uSwimmer.w);
+          vec3 trail=delta+uSwimDir*aft*.62;
+          float r=length(trail);
+          float crest=sin(17.*r-8.*tm+dot(wn,vec3(18.))+a3.r*5.);
+          float wake=uSwimmer.w*smoothstep(.04,.4,r)*(1.-smoothstep(.42,1.34,r));
+          wn+=trail/max(.1,r)*crest*.19*wake;
+          emi+=vec3(.23,.36,.4)*wake*smoothstep(.56,1.,crest)*smoothstep(.19,.72,a3.r);
+        }
         for(int i=0;i<6;i++){
           vec4 wave=uRipples[i];
           if(wave.w<0.) break;
@@ -126,12 +220,18 @@ export class Terrain {
          emi+=uSunCol*sT*water*pow(max(dot(Wn,H),0.),220.)*.72;gloss*=1.-water;}}
        float cs=1.;if(uCov>.01)cs=1.-.7*cloudD(normalize(up+uSunDir*.0012),0.)*smoothstep(0.,.1,dot(up,uSunDir));
        cs*=mix(1.,sunShadow(vP,N),smoothstep(6000.,4200.,D));
-       float nl=max(dot(Nb,uSunDir),0.),ao=mix(1.,.5+.65*mh,f3);
+       tao=mix(tao,1.,water);
+       // Crevices: cracked mud and rock fractures stay dim in ambient light,
+       // and fine bumps shadow themselves where they turn from the sun.
+       float cav=(1.-.5*ck)*(1.-.35*smoothstep(.12,0.,a3.b)*f3*rk)*(1.-.25*sr);
+       float ao=mix(1.,.5+.65*mh,f3)*tao*mix(cav,1.,water);
+       float nl=max(dot(Nb,uSunDir),0.);nl*=clamp(abs(dot(Nb,uSunDir))+2.*ao*ao-1.,0.,1.);
        vec3 lit=uSunCol*sT*nl*cs*1.65+(skyc*(.55+.45*dot(Nb,up))*mix(.6,1.,cs)+vec3(.010,.012,.018))*ao;
        lit+=uLampI*(1.-.92*day)*vec3(1.,.85,.65)/(1.+dot(vP-uLamp,vP-uLamp)/500.)*max(dot(Nb,normalize(uLamp+up*6.-vP)),0.)*1.6;
+       lit+=headlight(vP,Nb);
        if(uImpact.w>.001){
          vec3 delta=uImpact.xyz-vP;
-         lit+=vec3(9.,3.2,.56)*uImpact.w*pow(max(0.,1.-length(delta)/17.),2.);
+         lit+=vec3(9.,3.2,.56)*uImpact.w*pow(max(0.,1.-length(delta)/uImpactR),2.);
        }
        if(uField.w>0. && D<25.){
          vec3 delta=uField.xyz-vP;
@@ -142,9 +242,11 @@ export class Terrain {
        if(uLava>.5&&water<.5)lit+=uGlow*smoothstep(uHs*.05+40.,0.,vA.x)*.12;
        float nh=max(dot(Nb,H),0.);vec3 sp=uSunCol*sT*cs*step(0.,dot(up,uSunDir)+.05)*gloss*(1.-water)*(pow(nh,mix(12.,160.,gloss))*(.3+gloss))*mix(vec3(1.),alb*2.2,uM2.y);
        float spk=smoothstep(.86,.98,a5.a+a4.a*.12)*f5*gloss;sp+=uSunCol*sT*spk*pow(nh,6.)*1.5;
-       vec3 c=alb*lit*(1.-uM2.y*.35*rk)+sp+spec*uSunCol*sT*cs+emi;
+       // Fresh fracture of a splitting charge: red hot, cooling.
+       vec3 hg=heatGlow(vHeat,vT); float hk=smoothstep(.01,.12,dot(hg,vec3(.33))); emi=emi*(1.-hk)+hg; sp*=1.-hk; spec*=1.-hk;
+       vec3 c=alb*lit*(1.-uM2.y*.35*rk)*(1.-.8*hk)+sp+spec*uSunCol*sT*cs+emi;
        c+=skyc*uM2.y*alb*.9*rk;
-       float vein=uM2.x*(1.-water)*(pow(a2.g*f2+(1.-f2)*m1.g*.7,4.)*1.6+pow(a3.g,5.)*f3*1.2);c+=uGlow*vein*(.25+.75*(1.-day));
+       float vein=uM2.x*(1.-water)*(pow(a2.g*f2+(1.-f2)*m1.g*.7,4.)*1.6+pow(a3.g,5.)*f3*1.2);c+=uGlow*vein*(.25+.75*(1.-day))*(1.-hk);
        if(uHasAtm>.5){float t1=D*.001;vec2 a=sph(uCamP,-Vw,uTop);float t0=max(a.x,0.);vec3 T;if(a.y>t0&&t1>t0){vec3 L=scatter(uCamP,-Vw,t0,t1,D<6000.?2:D<60000.?4:6,T);c=c*T+L;}
         float fg=1.-exp(-pow(D*uFog,1.2));c=mix(c,uFogC,fg);}
        if(uDive>0.){
@@ -152,7 +254,11 @@ export class Terrain {
          c=c*vec3(.32,.83,.97)*exp(-uDive*.008)+alb*(.6+.17*wave)/(1.+D*D*.005);
          c=mix(c,vec3(.006,.078,.11)*exp(-uDive*.006),1.-exp(-D*.024));
        }
-       gl_FragColor=vec4(doppler(max(c,0.),-Vw),1.);gl_FragDepth=logd(vLW);}` });
+       gl_FragColor=vec4(doppler(max(c,0.),-Vw),1.);
+#ifndef VLOGD
+gl_FragDepth=logd(vLW);
+#endif
+}`, defines: { VLOGD: 1 } });
     if (a) this.makeAir(a);
   }
   makeAir(a) {
@@ -221,11 +327,51 @@ export class Terrain {
     this.pr = (this.pr || 0) + (this.pt - (this.pr || 0)) * Math.min(1, dt * 5); return this.pr;
   }
   node(f, l, x, y) { const n = 1 << l, o = faceDir(f, -1 + (x + .5) * 2 / n, -1 + (y + .5) * 2 / n, [0, 0, 0]); return { f, l, x, y, dir: V(o[0], o[1], o[2]), size: this.b.R * 1.5708 / n, state: 0, kids: null, mesh: null, used: 0 }; }
-  request(nd, pr) { if (nd.state) return; queue.push({ node: nd, pr, P: this.b.P, done: d => { if (this.dead) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3)); g.setAttribute('aux', new THREE.BufferAttribute(d.aux, 4)); g.setAttribute('tile', new THREE.BufferAttribute(d.tile, 3)); g.setIndex(idx); const m = nd.mesh = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.layers.enable(2); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.visible = false; this.group.add(m); nd.state = 2; nd.used = this.frame; nd.bottom=d.bottom;nd.top=d.top;nd.hmax = d.hmax; nd.hmin = d.hmin; this.edits.patch(nd); this.count++; } }); }
+  request(nd,pr){
+    if(nd.state)return;
+    pool.queue.push({node:nd,pr,P:this.b.P,done:data=>{
+      if(!this.dead)this.install(nd,data);
+    }});
+  }
+  install(nd,d){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(d.pos,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(d.nor,3));
+    g.setAttribute('aux',new THREE.BufferAttribute(d.aux,4));
+    g.setAttribute('tile',new THREE.BufferAttribute(d.tile,3));
+    if(d.morph)g.setAttribute('morph',new THREE.BufferAttribute(d.morph,4));
+    g.setIndex(idx);
+    const m=nd.mesh=new THREE.Mesh(g,this.mat);
+    m.layers.enable(2);
+    m.matrixAutoUpdate=m.matrixWorldAutoUpdate=m.visible=false;
+    this.group.add(m);
+    Object.assign(nd,{state:2,used:this.frame,bottom:d.bottom,top:d.top,hmax:d.hmax,hmin:d.hmin});
+    this.edits.patch(nd);
+    this.count++;
+  }
+  coverGround(up,cam){
+    const patch=this.patch;
+    if(!patch || patch.dir.distanceTo(up)*this.b.R>10 || patch.cuts!==this.b.changes.cuts.length){
+      if(patch)this.drop(patch);
+      this.patch={dir:up.clone(),size:520,cuts:this.b.changes.cuts.length};
+      this.install(this.patch,localChunk(this.b.P,this.edits.base,up));
+    }
+    this.show(this.patch,cam);
+  }
   // cam: camera position relative to body centre (metres, double)
   setSpin(q) { this.q.copy(q); this.qi.copy(q).invert(); this.u.uRotI.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(this.qi)); }
   update(cam, fwd, pxPerRad, cosFov, inv) {
     const now=shared.uTime.value;
+    // The cavity test (and its discard, which costs early depth rejection)
+    // is compiled in only once the body has cavities.
+    // Compile the cavity variant ahead of time (a few seconds in), so the
+    // first cavity does not stall a frame on this large shader.
+    // Tiles that a cavity opens through use a variant with the cavity test
+    // (its discard costs early depth rejection, so only those tiles).
+    // Variants: HOLES cuts cavities (discard), FAR drops the near-only detail
+    // for tiles wholly beyond 300 m, where it contributes nothing.
+    if (!this.matH) { const v = d => { const m = this.mat.clone(); m.defines = { ...this.mat.defines, ...d }; m.uniforms = this.mat.uniforms; return m; }; this.matH = v({ HOLES: 1 }); this.matF = v({ FAR: 1 }); this.matHF = v({ HOLES: 1, FAR: 1 }); }
+    if (!this.warmed && Terrain.warm && now - (this.born ??= now) > 3) { this.warmed = true; Terrain.warm(this.matH); Terrain.warm(this.matF); Terrain.warm(this.matHF); }
     this.waves=this.waves.filter(w=>now-w.start<3);
     this.u.uRipples.value.forEach((v,i)=>{
       const w=this.waves[i];
@@ -233,19 +379,33 @@ export class Terrain {
       const p=w.p.clone().applyQuaternion(this.q).sub(cam);
       v.set(p.x,p.y,p.z,now-w.start);
     });
-    this.frame++; const d = cam.length(); this.u.uCamP.value.copy(cam).multiplyScalar(.001); if (this.px) this.px.uOff.value.copy(cam).multiplyScalar(-1); const camW = cam; cam = cam.clone().applyQuaternion(this.qi); fwd = fwd.clone().applyQuaternion(this.qi);
+    this.frame++; this.u.uPxR.value = pxPerRad; const d = cam.length(); this.u.uCamP.value.copy(cam).multiplyScalar(.001); if (this.px) this.px.uOff.value.copy(cam).multiplyScalar(-1); const camW = cam; cam = cam.clone().applyQuaternion(this.qi); fwd = fwd.clone().applyQuaternion(this.qi);
+    // A piece of a broken body is a 3D solid, not a height field.
+    if (this.b.P.cut?.grid) { this.solid ??= new RockMesh(this); this.solid.update(cam, camW, pxPerRad, fwd, cosFov); this.ready = this.solid.ready; this.drawn = this.solid.drawn; return; }
     if (!this.roots.length) for (let f = 0; f < 6; f++) this.roots.push(this.node(f, 0, 0, 0));
     const R = this.b.R, hz = Math.acos(Math.min(1, (R + Math.min(0, this.b.hMin || 0)) / Math.max(d, R))) + Math.acos(R / (R + this.b.hMax)), cd = cam.clone().divideScalar(d), t = V(); let ready = true, tris = 0;
     const light=this.b.sunDir.clone().applyQuaternion(this.qi);
     const surface=d-R<6000 && light.dot(cd)>-.05;
+    // Keep the entire chain containing the camera ahead of distant detail.
+    // A coarse tile's elevation can differ sharply from its descendants.
+    const close=d-R<this.b.hMax+600 && d>0;
+    const [face,u,v]=close?dirFace(cd.x,cd.y,cd.z):[-1,0,0];
+    const contains=nd=>{
+      if(nd.f!==face)return false;
+      const n=1<<nd.l;
+      return nd.x===Math.min(n-1,Math.floor((u+1)*.5*n)) &&
+             nd.y===Math.min(n-1,Math.floor((v+1)*.5*n));
+    };
+    let covered=false;
     const visit = nd => {
-      nd.used = this.frame; if (nd.state !== 2) { this.request(nd, 10); ready = false; return; }
-      const ang = Math.acos(Math.max(-1, Math.min(1, cd.dot(nd.dir)))), half = nd.size * .75 / R; if (!this.u.uDive.value && ang - half > hz && nd.l > 0) return;
+      const local=contains(nd);
+      nd.used = this.frame; if (nd.state !== 2) { this.request(nd, local?1e9:1e6); ready = false; return; }
+      const ang = Math.acos(Math.max(-1, Math.min(1, cd.dot(nd.dir)))), half = nd.size * .75 / R; if (!local && !this.u.uDive.value && ang - half > hz && nd.l > 0) return;
       const low=this.u.uDive.value?nd.bottom:nd.hmin,high=this.u.uDive.value?nd.top:nd.hmax;
       t.copy(nd.dir).multiplyScalar(R + (high + low) / 2).sub(cam); const cd2 = t.length(), rad = nd.size * .75 + (high - low) / 2, dd = Math.max(cd2 - rad, nd.size * .03, 1);
       // Terrain also feeds the far shadow map. Keep upstream terrain in
       // that pass as the camera turns, at roughly the shadow texel density.
-      const offscreen=nd.l>0 && cd2>rad*1.3 && cosFov>-1 &&
+      const offscreen=!local && nd.l>0 && cd2>rad*1.3 && cosFov>-1 &&
         Math.acos(THREE.MathUtils.clamp(t.dot(fwd)/cd2,-1,1))-Math.asin(rad/cd2)>cosFov;
       if(offscreen) {
         const along=t.dot(light);
@@ -253,22 +413,48 @@ export class Terrain {
           cd2*cd2-along*along>(rad+650)**2) return;
       }
       const distance=dd;
-      if(this.u.uDive.value && dd>175) return;
+      // dd has a level-of-detail floor proportional to tile size. Using
+      // that floor for visibility discards even the root of a submerged world.
+      if(this.u.uDive.value && !local && cd2-rad>175)return;
       const px=offscreen ? (nd.size>N*8 ? 441 : 0) : nd.size/distance*pxPerRad;
-      if (px > 440 && nd.l < this.maxL) { if (!nd.kids) nd.kids = [0, 1, 2, 3].map(i => this.node(nd.f, nd.l + 1, nd.x * 2 + (i & 1), nd.y * 2 + (i >> 1))); let ok = true; for (const k of nd.kids) { k.used = this.frame; if (k.state !== 2) { ok = false; this.request(k, px / (1 + nd.l * .02)); } } if (ok) { for (const k of nd.kids) visit(k); return; } }
+      if (px > 440 && nd.l < this.maxL) { if (!nd.kids) nd.kids = [0, 1, 2, 3].map(i => this.node(nd.f, nd.l + 1, nd.x * 2 + (i & 1), nd.y * 2 + (i >> 1))); let ok = true; for (const k of nd.kids) { k.used = this.frame; if (k.state !== 2) { ok = false; this.request(k, local?1e8:px / (1 + nd.l * .02)); } } if (ok) { for (const k of nd.kids) visit(k); return; } }
       if(offscreen) nd.mesh.layers.disable(0);
       else nd.mesh.layers.enable(0);
+      if(local && (nd.size<160 || px<=440 || nd.l===this.maxL))covered=true;
       this.show(nd, camW);
       if(!offscreen) tris++;
     };
     for (const m of this.vis || []) m.visible = false; this.vis = []; for (const r of this.roots) visit(r);
+    this.temporary=false;
+    if(close && !covered && Math.abs(d-R-this.height(camW.clone().normalize()))<350){
+      this.coverGround(cd,camW);
+      this.temporary=true;
+      ready=false;
+      tris++;
+    }else if(this.patch){
+      this.drop(this.patch);
+      this.patch=null;
+    }
     this.ready = ready; this.drawn = tris; if (this.frame % 120 === 0) { for (const r of this.roots) this.prune(r); }
   }
-  show(nd, cam) { const m = nd.mesh, R = this.b.R; m.matrixWorld.compose(nd.dir.clone().multiplyScalar(R).applyQuaternion(this.q).sub(cam), this.q, ONE); m.frustumCulled=!this.u.uDive.value && shared.uBeta.value<.001; m.visible = true; this.vis.push(m); }
+  show(nd, cam) { const m = nd.mesh, R = this.b.R; m.matrixWorld.compose(nd.dir.clone().multiplyScalar(R).applyQuaternion(this.q).sub(cam), this.q, ONE); m.frustumCulled=!this.u.uDive.value && shared.uBeta.value<.001; m.visible = true; this.vis.push(m);
+    // Tile centre at its real height (mountain worlds sit km above R).
+    let open = false; const O = this.openNear; if (O?.length) { const hm = ((nd.hmin ?? 0) + (nd.hmax ?? 0)) / 2, cx = nd.dir.x * (R + hm), cy = nd.dir.y * (R + hm), cz = nd.dir.z * (R + hm), rr = nd.size * 1.2 + 120 + ((nd.hmax ?? 0) - (nd.hmin ?? 0)) / 2; if (nd === this.patch) open = true; else for (const h of O) if (Math.hypot(cx - h[0], cy - h[1], cz - h[2]) < rr + h[3]) { open = true; break; } }
+    // Arc distance minus the tile's half-diagonal: no pixel of it is nearer.
+    const cl = this._cl || (this._cl = V()); if (this._clF !== this.frame) { this._clF = this.frame; cl.copy(cam).applyQuaternion(this.qi); cl.normalize(); }
+    const ang = (nd.size * .95 + 330) / R, far = this.matF && ang < 3.1 && nd.dir.dot(cl) < Math.cos(ang);
+    const want = open ? (far ? this.matHF : this.matH) : (far ? this.matF : this.mat); if (m.material !== want) m.material = want; }
   drop(nd) { if (nd.mesh) { this.group.remove(nd.mesh); const g = nd.mesh.geometry; g.setIndex(null); g.dispose(); nd.mesh = null; this.count--; } nd.state = 0; if (nd.kids) { nd.kids.forEach(k => this.drop(k)); nd.kids = null; } }
   prune(nd) { if (!nd.kids) return; if (nd.kids.every(k => this.frame - k.used > 400 && k.state !== 1)) { nd.kids.forEach(k => this.drop(k)); nd.kids = null; } else nd.kids.forEach(k => this.prune(k)); }
   height(dir) { dir = dir.clone().applyQuaternion(this.qi); const h = this.hf(dir.x, dir.y, dir.z, 2); return this.b.P.sea ? Math.max(0, h) : h; }
+  // Ground under a point at distance r from the centre along dir (world
+  // frame): the bottom of a cavity it is in, else the surface.
+  floor(dir, r) { const h = this.height(dir); if (!this.edits.holes.length) return h; const d = dir.clone().applyQuaternion(this.qi); return this.edits.floorR(d.x, d.y, d.z, r, this.b.R + h) - this.b.R; }
+  // Displacement (world frame) moving body-relative point p out of rock into the cavity it pokes from.
+  pushOut(p, margin = .3) { if (!this.edits.holes.length) return null; const q = p.clone().applyQuaternion(this.qi), u = q.clone().normalize(); const d = this.edits.pushOut(q, margin, this.b.R + this.height(u.applyQuaternion(this.q))); return d ? new THREE.Vector3(d.x, d.y, d.z).applyQuaternion(this.q) : null; }
+  // Signed gap to solid ground at body-relative point p (world frame): cavities count as empty.
+  gap(p) { const q = p.clone().applyQuaternion(this.qi), l = q.length(), u = q.clone().divideScalar(l); const above = l - this.b.R - this.hf(u.x, u.y, u.z, 2); if (!this.edits.holes.length) return above; return Math.max(above, -this.edits.holeDist(q.x, q.y, q.z)); }
   raw(dir) { dir = dir.clone().applyQuaternion(this.qi); return this.hf(dir.x, dir.y, dir.z, 2); }
   normal(dir, e = 4) { const a = V().crossVectors(dir, Math.abs(dir.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), b = V().crossVectors(dir, a), p = q => { const u = q.clone().normalize(); return u.multiplyScalar(this.b.R + this.height(u)); }, k = e / this.b.R; const o = p(dir), x = p(dir.clone().addScaledVector(a, k)).sub(o), y = p(dir.clone().addScaledVector(b, k)).sub(o); const n = x.cross(y).normalize(); return n.dot(dir) < 0 ? n.negate() : n; }
-  dispose() { this.dead = true; this.roots.forEach(r => this.drop(r)); this.group.traverse(o => { if (o.material) o.material.dispose(); }); this.mat.dispose(); }
+  dispose() { this.dead = true; this.solid?.dispose(); for (const m of [this.mat, this.matH, this.matF, this.matHF]) m?.dispose(); if(this.patch)this.drop(this.patch); this.roots.forEach(r => this.drop(r)); this.group.traverse(o => { if (o.material) o.material.dispose(); }); this.mat.dispose(); }
 }

@@ -2,7 +2,8 @@
 // CPU submission times and asynchronous GPU times overlap; don't add them.
 export function createProfile(renderer,send) {
   const gl=renderer.getContext();
-  const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  // GPU timing belongs to the frame-wide GpuTimer (graphics.js): one query at a time.
+  const ext=null;
   const pending=[];
   let query,begin,renderStart;
   let frames=[], sums={}, activity='', elapsed=0, gpu=[], last=0;

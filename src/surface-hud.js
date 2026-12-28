@@ -31,7 +31,7 @@ function panel(w,env,r) {
     </section>
     <div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${r?'Jump jets':'Fuel'} · ${label}
     <div><i style="width:${pct(level)}%"></i></div></div>
-    ${r ? `<footer>Wheel · ${w.burstMode?'Burst ×5':'Single'} · Right-click to fire<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount</footer>` : `<footer><b>⌂ &nbsp; Ship &nbsp; ${ship}</b> &nbsp; ${heading}
+    ${r ? `<footer>Q/Wheel · ${w.burstMode?'Burst ×5':'Single'} · Right-click to fire<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount<br>L · Headlights ${w.headlights===false?'off':'on'}</footer>` : `<footer><b>⌂ &nbsp; Ship &nbsp; ${ship}</b> &nbsp; ${heading}
     ${sites.map(site=>`<div>◇ &nbsp; ${site[0]} &nbsp; ${site[1]}</div>`).join('')}</footer>
     ${w.caveEntry?'<div>E · Return to the entrance</div>':env.entrance?'<div>E · Descend into cavern</div>':w.diving?`<div>Depth ${Math.round(w.depth||0)} m · Space ↑ · X ↓</div>`:env.sea&&!w.rover?'<div>X · Dive &nbsp; Shift · Swim faster</div>':''}
     <div class="climate"><b class="${safe?'':'danger'}">${safe?'Breathable':!air?'Vacuum':'Helmet sealed'}</b> · ${weather}

@@ -8,6 +8,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
+  <div id="deck-name"></div>
   <div id="rover-aim" hidden>
     <svg class="primary" width="56" height="56" viewBox="-28 -28 56 56" fill="none">
       <path d="M-25 0h6M25 0h-6M0-25v6M0 25v-6" stroke="white" stroke-width="2"/>
@@ -47,7 +48,8 @@
   <div id="clocks"></div>
   <div id="speed"><p id="rel"></p><b>0</b><span>Throttle</span><em></em></div>
   <div id="spectrum"></div><div id="speccap"></div>
-  <div id="keys"><kbd>Right mouse</kbd> turn <kbd>Shift</kbd> boost <kbd>X</kbd> brake <kbd>F</kbd> glide <kbd>[ ]</kbd> gear <kbd>M</kbd> galaxy <kbd>?</kbd> help</div>
+  <div id="admin" hidden><h3>Situations <small>Insert / Esc closes</small></h3><div></div></div>
+  <div id="keys"><kbd>Right mouse</kbd> turn <kbd>X</kbd> brake <kbd>F</kbd> glide <kbd>[ ]</kbd> gear <kbd>M</kbd> galaxy <kbd>?</kbd> help</div>
   <div id="banner"><h1></h1><p></p></div>
   <div id="toast"></div>
 </div>
@@ -59,22 +61,51 @@
     <button id="begin">Begin</button><button id="again" hidden>Start a new galaxy</button>
   </div>
 </div>
+<div id="wardrobe" role="dialog" aria-modal="true" aria-labelledby="ward-title" hidden>
+  <div class="fitting-view">
+    <div class="view-tools"><button id="turn-model">↻ &nbsp; Turn around</button><button id="inspect">Inspect helmet</button></div>
+    <div class="view-hint">Drag to rotate</div>
+  </div>
+  <section class="outfit-panel">
+    <div class="outfit-label">Deck 08 &nbsp; / &nbsp; Crew equipment</div>
+    <h1 id="ward-title">Wardrobe</h1>
+    <h3>Suit <span id="suit-name"></span></h3>
+    <div id="suit-choices" class="choices" role="group" aria-label="Suit"></div>
+    <h3>Helmet <span id="helmet-name"></span></h3>
+    <div id="helmet-choices" class="choices" role="group" aria-label="Helmet"></div>
+    <div class="outfit-actions"><button id="cancel-outfit" class="alt">Cancel &nbsp; Esc</button><button id="apply-outfit">Equip outfit</button></div>
+  </section>
+</div>
 <output id="fps" hidden></output>
 <div id="pause" hidden><div><h1>Paused</h1><button id="resume">Resume</button><button id="pmap" class="alt">Galaxy map</button><button id="phelp" class="alt">Controls</button><button id="ptut" class="alt">Tutorial</button>
+<div id="cabins" hidden><button class="alt" id="visit-wardrobe">Deck 08 · Wardrobe</button><button class="alt" id="visit-seat">Return to pilot seat</button></div>
+<section id="ship-actions" aria-label="Landed ship" hidden>
+  <header><span id="ship-location"></span><span id="sun-angle"></span></header>
+  <div id="evening">
+    <button id="wait-sunset"><svg viewBox="0 0 64 36" aria-hidden="true"><path d="M4 23h56M13 28h38M24 33h16M18 23a14 14 0 0 1 28 0M32 1v4M10 10l5 3M54 10l-5 3"/></svg>Wait until sunset<small></small></button>
+    <button id="wait-dusk"><svg viewBox="0 0 64 36" aria-hidden="true"><path d="M4 23h56M13 28h38M24 33h16M23 18a10 10 0 0 1 0-15 10 10 0 0 0 10 15 10 10 0 0 1-10 0M44 3v8m-4-4h8m3 7v4m-2-2h4"/></svg>Wait until dusk<small></small></button>
+  </div>
+  <button id="recover-ship" class="alt">Recover ship <small>Return to the surface at the landing site</small></button>
+</section>
+<div id="spread-setting" hidden>
+  <label for="burst-spread">Burst spread</label><output for="burst-spread"></output>
+  <input id="burst-spread" type="range" step="1">
+</div>
 <div id="graphics"><button id="quality" class="alt">Graphics · Auto</button><button id="meter" class="alt">Show FPS</button></div></div></div>
 <div id="tut" hidden><div class="box"><div id="tch"></div><div class="pic"></div><h2></h2><div class="txt"></div><div class="nav"><button id="tskip" class="alt">Close</button><span id="tnum"></span><div id="tdots"></div><button id="tback" class="alt">Back</button><button id="tnext">Next</button></div></div></div>
 <div id="help" hidden><div>
   <h2>Flying</h2>
   <dl>
     <dt>Right mouse</dt><dd>Change course toward the cursor. Hold to keep following it. The ship first drifts on the old way; above cruise speed every turn costs speed, and 90° or more means a full stop. Arrow keys work too</dd>
-    <dt>W S</dt><dd>Throttle up and down</dd><dt>A D</dt><dd>Roll</dd>
-    <dt>Shift</dt><dd>Boost. Keep holding to go relativistic. You slow by yourself near any surface</dd>
+    <dt>W S</dt><dd>Throttle up and down. Keep W held at full throttle to boost; you slow by yourself near any surface</dd><dt>A D</dt><dd>Roll</dd>
     <dt>X</dt><dd>Brake hard</dd>
+    <dt>H</dt><dd>Fire a guided 10 Mt missile at the cursor; hold to keep firing. Each blast hollows out the rock; an asteroid comes apart only once the cavities cut it through</dd>
+    <dt>Shift+H</dt><dd>Splitting charge: penetrates to the asteroid's centre and splits it along a plane through your line of sight</dd>
     <dt>Left drag</dt><dd>Look around without changing course</dd><dt>Double-click</dt><dd>Set what the cursor is on as waypoint. It stays, and an arrow points to it when it is out of view</dd><dt>T</dt><dd>Target what the cursor is on, press again to cycle</dd><dt>F</dt><dd>Glide to the target on autopilot</dd>
     <dt>0 to 9</dt><dd>0 full stop, 1 cruise, 2 to 9 gears. Gears 2 and 3 run from 10 to 1000 km/s, 4 from 0.005 c to 0.9 c, and from 5 on every subgear adds a nine, up to 9.9 = c − 10⁻⁵¹ c. Same gear again: automatic. They also set the autopilot</dd>
     <dt>[ ] or wheel</dt><dd>One subgear down or up, through all gears</dd>
-    <dt>Esc</dt><dd>Pause</dd>
-    <dt>B</dt><dd>When landed, step outside or return directly to the pilot seat within 46 m of the ship</dd><dt>On foot</dt><dd>Hold left mouse and drag to look around on foot or on the rover. Release to recenter. WASD to move or steer in flight. Shift sprints. Tap Space to jump even in midair. Hold a second press for thrust. X powers downwards. Shift boosts during flight. On liquid seas hold X to dive and Space to surface. Inside a stone or lava tube press E near the center to explore the cavern. E returns to the entrance. After depletion, release controls and recharge to 25%.</dd><dt>Rover</dt><dd>R deploys, parks or remounts the hover rover within 5 m. Shift+R recalls it from farther away. Forward thrust also works in midair at reduced power. WASD steers, Shift boosts and F returns to the ship. Scroll to switch between Single and Burst. Right-click to fire or hold to repeat. Burst fires at all five crosshairs together and takes longer to reload. Scroll horizontally or use Shift + wheel to change the width. The center ring fills as you reload. Hold left mouse to aim independently of steering. Tap Space to hop anytime, even while refilling. Hold and release for a charged jump. Steer or press F to cancel.</dd><dt>Click the ground</dt><dd>Near a planet, even from orbit: choose a landing site. L lands there, L again cancels and clears it</dd><dt>G</dt><dd>Land right below, or take off</dd><dt>E</dt><dd>Go inside: you sit in the pilot capsule, which turns toward the gravity you feel. E again: outside view. Use the map table and the airlock with E</dd><dt>U</dt><dd>Unbuckle from or buckle into the capsule. In zero g you float: WASD, Space and X push you, Q and R roll. With gravity you stand where it presses you, the blue tube is a lift</dd>
+    <dt>P or Esc</dt><dd>Pause. Aboard a landed ship, wait until sunset or dusk. Recover a buried ship at its landing site from aboard or anywhere outside.</dd>
+    <dt>B</dt><dd>When landed, step outside or return directly to the pilot seat within 46 m of the ship</dd><dt>On foot</dt><dd>Hold the left mouse button and drag to look around while walking, swimming, riding or inside the ship. Release to recenter. WASD to move or steer in flight. Shift sprints. Tap Space to jump even in midair. Hold a second press for thrust. X powers downwards. Shift boosts during flight. On liquid seas hold X to dive and Space to surface. Inside a stone or lava tube press E near the center to explore the cavern. E returns to the entrance. After depletion, release controls and recharge to 25%.</dd><dt>Rover</dt><dd>R deploys, parks or remounts the hover rover within 5 m. Shift+R recalls it from farther away. Forward thrust also works in midair at reduced power. WASD steers, Shift boosts and F returns to the ship. L toggles the headlights while riding. Q or scroll switches between Single and Burst. Right-click to fire or hold to repeat. Burst fires at all five crosshairs together and takes longer to reload. Scroll horizontally or use Shift + wheel to change the width, or open the pause menu for a spread slider. The center ring fills as you reload. Hold left mouse to aim independently of steering. Tap Space to hop anytime, even while refilling. Hold and release for a charged jump. Steer or press F to cancel.</dd><dt>Click the ground</dt><dd>Near a planet, even from orbit: choose a landing site. L lands there, L again cancels and clears it</dd><dt>G</dt><dd>Land right below, or take off</dd><dt>E</dt><dd>Go inside: you sit in the pilot capsule, which turns toward the gravity you feel. E again: outside view. Use the map table and the airlock with E</dd><dt>Wardrobe</dt><dd>Use P to visit deck 8 or ride the lift. Press E on the deck to fit a suit and helmet. Drag to rotate, then choose Equip outfit.</dd><dt>U</dt><dd>Unbuckle from or buckle into the capsule. In zero g you float: WASD, Space and X push you, Q and R roll. With gravity you stand where it presses you, the blue tube is a lift</dd>
     <dt>L</dt><dd>Land at the chosen site. When landed: take off and climb to 0.7 of the planet’s diameter</dd><dt>Y</dt><dd>Escape a gravity field too strong to hold: turns away from it and burns out</dd><dt>K</dt><dd>Track the selected object: the ship keeps turning toward it</dd><dt>J</dt><dd>Match velocity with it: your speed and gears now count relative to it. Near planets this happens by itself</dd><dt>V</dt><dd>Relativistic view: what you would see, or what you would measure (pure length contraction)</dd>
     <dt>C</dt><dd>Gaze: orbit the target, hands off</dd><dt>M</dt><dd>Map: zoom from the universe down to every single star</dd><dt>I</dt><dd>Data sheet of what the cursor is on, otherwise of the target</dd><dt>H</dt><dd>Hide the interface</dd><dt>N</dt><dd>Sound on / off</dd>
   </dl>

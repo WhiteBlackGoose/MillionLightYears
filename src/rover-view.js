@@ -20,7 +20,10 @@ const sample=new Vector3();
 export function groundGap(body,p){
   const u=sample.copy(p).normalize();
   const raw=body.terrain.hf(u.x,u.y,u.z,2);
-  return p.length()-body.R-(body.P.sea?Math.max(0,raw):raw);
+  const above=p.length()-body.R-(body.P.sea?Math.max(0,raw):raw);
+  // Cavities are open space: shots fly on through them.
+  const E=body.terrain.edits;
+  return E?.holes?.length ? Math.max(above,-E.holeDist(p.x,p.y,p.z)) : above;
 }
 
 // Pick the displayed landscape in the planet's stationary frame once per click.

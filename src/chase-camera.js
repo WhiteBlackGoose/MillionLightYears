@@ -1,3 +1,4 @@
+import {cameraOrbit} from './free-look.js';
 import { MathUtils, Vector3 } from 'three';
 
 // Exact critically damped step for a fixed target over one frame.
@@ -31,14 +32,8 @@ export function chaseView(walk,body,up,forward,contacts,dt) {
   } else walk.chase=null;
 
   // Orbit only the view. Steering and suspension keep the original heading.
-  const orbit=walk.orbit;
+  const orbit=cameraOrbit(walk,dt);
   if(orbit) {
-    if(!orbit.held) {
-      const decay=Math.exp(-10*dt);
-      orbit.yaw*=decay;
-      orbit.pitch*=decay;
-      if(Math.abs(orbit.yaw)+Math.abs(orbit.pitch)<.0001) walk.orbit=null;
-    }
     forward=forward.clone().applyAxisAngle(up,orbit.yaw);
     pitch=MathUtils.clamp(pitch+orbit.pitch,-1.47,1.47);
   }
@@ -50,7 +45,10 @@ export function chaseView(walk,body,up,forward,contacts,dt) {
   function clear(distance) {
     probe.copy(pivot).addScaledVector(arm,distance);
     dir.copy(probe).normalize();
-    return probe.length()>=body.R+(walk.diving?body.terrain.raw(dir):body.terrain.height(dir))+.24 && !contacts.collide(probe,.23,.1);
+    // Inside a cavity the rock around it is what blocks the view.
+    const open=body.terrain.edits?.holes?.length && !walk.diving && body.terrain.gap ? body.terrain.gap(probe)>=.24 :
+      probe.length()>=body.R+(walk.diving?body.terrain.raw(dir):body.terrain.height(dir))+.24;
+    return open && !contacts.collide(probe,.23,.1);
   }
   let reach=0;
   for(let i=1;i<=20;i++) {

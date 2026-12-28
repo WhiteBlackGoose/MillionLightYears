@@ -12,7 +12,105 @@ export function noise(x, y, z, s) {
 export const hash01 = (x, y, z, s) => h3(x | 0, y | 0, z | 0, s | 0) / 4294967296;
 const ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // P: {R, seed, cont, contF, ridge, ridgeL, hill, dune, terrace, crater, spire, canyon, crack, sea, shape}
+// A fragment of a split body: P.cut = {parent: parent P, c: fragment centre in
+// the parent's frame (m), n: unit normal pointing at the half that left,
+// off: plane dot(p,n)=off}. The fragment keeps the parent's orientation, so a
+// direction d from its centre meets the parent's old surface or the fracture
+// plane, whichever is nearer. Fragments of fragments nest the same way.
+function fragmentHeight(P) {
+  const { parent, c, n, off } = P.cut, base = makeHeight(parent), R0 = parent.R, Rf = P.R, S = (P.seed | 0) + 77;
+  const cn = c[0] * n[0] + c[1] * n[1] + c[2] * n[2], jag = R0 * .035, o = {};
+  return function (x, y, z, minL = 2, out) {
+    // Newton steps on |c + t d| = R0 + h(dir), from the hemisphere guess.
+    const b = c[0] * x + c[1] * y + c[2] * z, cc = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+    let t = -b + Math.sqrt(Math.max(0, b * b - cc + R0 * R0));
+    for (let i = 0; i < 5; i++) {
+      const px = c[0] + x * t, py = c[1] + y * t, pz = c[2] + z * t, l = Math.hypot(px, py, pz) || 1;
+      const h = base(px / l, py / l, pz / l, minL, out || o), f = l - (R0 + h), g = (px * x + py * y + pz * z) / l;
+      t = Math.max(0, t - f / Math.max(g, .25));
+    }
+    const sd = x * n[0] + y * n[1] + z * n[2];
+    if (sd > 1e-4) {
+      let tp = (off - cn) / sd;
+      if (tp > 0) {
+        const qx = c[0] + x * tp, qy = c[1] + y * tp, qz = c[2] + z * tp, k = 3 / R0;
+        // Fresh fracture: rough at several scales, never flat.
+        tp += jag * (noise(qx * k, qy * k, qz * k, S) + .45 * noise(qx * k * 3.1, qy * k * 3.1, qz * k * 3.1, S + 1) + .2 * noise(qx * k * 9, qy * k * 9, qz * k * 9, S + 2));
+        if (tp < t) { t = tp; if (out) { out.seam = -.55; out.moist = .2; } }
+      }
+    }
+    return t - Rf;
+  };
+}
+// Label grid of the connected pieces of a body: spherical cells around its
+// centre (nu azimuth, nv polar, nr radial out to rmax). 0: empty.
+export function labelIndex(g, x, y, z) {
+  const r = Math.hypot(x, y, z), k = Math.floor(r / g.rmax * g.nr);
+  if (k >= g.nr) return -1;
+  const v = Math.min(g.nv - 1, Math.floor(Math.acos(Math.max(-1, Math.min(1, y / (r || 1)))) / Math.PI * g.nv));
+  const u = (Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * g.nu)) % g.nu;
+  return (k * g.nv + v) * g.nu + u;
+}
+// One connected piece of a parent body, seen from its own centre c: along
+// each ray, out to the last cell of the piece, then onto the parent's
+// surface (or a cell further into the cavity that cut it off, which the
+// cavity's own wall then hides).
+// A piece's surface as seen by its own pieces: a direction table filled on
+// demand and interpolated. Without it each generation of fragments calls
+// its parent's function ~6 times per sample (6^generation in all).
+const tables = new Map();
+function tabled(P) {
+  const key = (P.key || P.seed) + ':' + P.R;
+  let t = tables.get(key);
+  if (t && t.R === P.R) return t.fn;
+  const fn = makeHeight(P), R = P.R, nu = Math.min(1024, Math.max(128, Math.ceil(2 * Math.PI * R / Math.max(.4, R / 160)))), nv = nu >> 1;
+  const H = new Float32Array(nu * (nv + 1)).fill(NaN), A = new Float32Array(nu * (nv + 1) * 4), o = {};
+  const cell = (i, j) => { i = (i + nu) % nu; const k = j * nu + i; if (H[k] !== H[k]) { const th = j / nv * Math.PI, ph = i / nu * 2 * Math.PI, sv = Math.sin(th);
+      o.seam = 0; o.n = 0; o.rough = 0; o.moist = .5; H[k] = fn(sv * Math.cos(ph), Math.cos(th), sv * Math.sin(ph), 2, o); A[k * 4] = o.seam || 0; A[k * 4 + 1] = o.n || 0; A[k * 4 + 2] = o.rough || 0; A[k * 4 + 3] = o.moist ?? .5; } return k; };
+  const f = function (x, y, z, minL = 2, out) {
+    const l = Math.hypot(x, y, z) || 1, u = (Math.atan2(z / l, x / l) / (2 * Math.PI) + 1) * nu % nu, v = Math.acos(Math.max(-1, Math.min(1, y / l))) / Math.PI * nv;
+    const i = Math.floor(u), j = Math.min(nv - 1, Math.floor(v)), fu = u - i, fv = v - j;
+    const a = cell(i, j), b = cell(i + 1, j), c = cell(i, j + 1), d = cell(i + 1, j + 1);
+    if (out) { const n = fu < .5 ? (fv < .5 ? a : c) : (fv < .5 ? b : d); out.seam = A[n * 4]; out.n = A[n * 4 + 1]; out.rough = A[n * 4 + 2]; out.moist = A[n * 4 + 3]; }
+    return (H[a] * (1 - fu) + H[b] * fu) * (1 - fv) + (H[c] * (1 - fu) + H[d] * fu) * fv;
+  };
+  tables.set(key, { R, fn: f }); if (tables.size > 12) tables.delete(tables.keys().next().value);
+  return f;
+}
+function pieceHeight(P) {
+  const { parent, c, grid, labels, id } = P.cut, base = parent.cut ? tabled(parent) : makeHeight(parent), R0 = parent.R, Rf = P.R, o = {};
+  const step = grid.rmax / grid.nr * .5, far = grid.rmax * 2.2;
+  return function (x, y, z, minL = 2, out) {
+    let last = -1;
+    for (let t = 0; t < far; t += step) {
+      const i = labelIndex(grid, c[0] + x * t, c[1] + y * t, c[2] + z * t);
+      if (i < 0) break;
+      if (labels[i] === id) last = t;
+    }
+    if (last < 0) return -Rf * .9;
+    // Where the piece ends at the parent's own surface, find it exactly.
+    let t = last + step;
+    const qx = c[0] + x * t, qy = c[1] + y * t, qz = c[2] + z * t, lq = Math.hypot(qx, qy, qz) || 1;
+    if (lq >= R0 + base(qx / lq, qy / lq, qz / lq, minL, out || o) - step * .3) {
+      t = last;
+      for (let n = 0; n < 5; n++) {
+        const px = c[0] + x * t, py = c[1] + y * t, pz = c[2] + z * t, l = Math.hypot(px, py, pz) || 1;
+        const h = base(px / l, py / l, pz / l, minL, out || o), f = l - (R0 + h), g = (px * x + py * y + pz * z) / l;
+        t = Math.max(0, Math.min(last + step * 2, t - f / Math.max(g, .25)));
+      }
+    } else {
+      // Against another piece: the fracture face lies between them. Against
+      // a cavity: a little into it, where the cavity's own wall hides it.
+      const j = labelIndex(grid, qx, qy, qz);
+      t = j >= 0 && labels[j] ? last + step * .5 : last + step * 1.5;
+      if (out) { out.seam = -.55; out.moist = .2; }
+    }
+    return t - Rf;
+  };
+}
 export function makeHeight(P) {
+  if (P.cut?.grid) return pieceHeight(P);
+  if (P.cut) return fragmentHeight(P);
   const R = P.R, S = P.seed | 0;
   function crater(px, py, pz, minL) { // each crater stays inside its own cell
     let out = 0, k = 0;
@@ -136,17 +234,43 @@ const A = [[1,0,0, 0,0,-1, 0,1,0],[-1,0,0, 0,0,1, 0,1,0],[0,1,0, 1,0,0, 0,0,-1],
 export function faceDir(f, u, v, o) { const m = A[f]; u = Math.tan(u * Math.PI / 4); v = Math.tan(v * Math.PI / 4); const x = m[0] + m[3] * u + m[6] * v, y = m[1] + m[4] * u + m[7] * v, z = m[2] + m[5] * u + m[8] * v, l = 1 / Math.sqrt(x * x + y * y + z * z); o[0] = x * l; o[1] = y * l; o[2] = z * l; return o; }
 export function dirFace(x, y, z) { const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), f = ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5), m = A[f], d = x * m[0] + y * m[1] + z * m[2], k = 4 / Math.PI; return [f, Math.atan((x * m[3] + y * m[4] + z * m[5]) / d) * k, Math.atan((x * m[6] + y * m[7] + z * m[8]) / d) * k]; }
 export const N = 33;
-export function buildChunk(P, hf, face, lv, ix, iy) {
-  const M = N + 2, n = 1 << lv, sz = 2 / n, c = faceDir(face, -1 + (ix + .5) * sz, -1 + (iy + .5) * sz, [0, 0, 0]), cx = c[0] * P.R, cy = c[1] * P.R, cz = c[2] * P.R;
-  const sp = P.R * Math.PI / 2 / n / (N - 1), wp = new Float64Array(M * M * 3), hs = new Float64Array(M * M), d = [0, 0, 0], out = {};
+// A temporary camera-centred patch uses the same mesh, normals, texture
+// coordinates and height field as the cube faces, even across face seams.
+export function localChunk(P,hf,up){
+  const right=up.clone().set(0,1,0);
+  if(Math.abs(up.y)>.9)right.set(1,0,0);
+  right.cross(up).normalize();
+  const north=up.clone().cross(right);
+  const p=up.clone();
+  const stretch=x=>x*(20+230*x*x*x*x);
+  const sample=(_,x,y,out)=>p.copy(up).multiplyScalar(P.R)
+    .addScaledVector(right,stretch(x)).addScaledVector(north,stretch(y)).normalize().toArray(out);
+  return buildChunk(P,hf,0,0,0,0,sample);
+}
+
+export function buildChunk(P, hf, face, lv, ix, iy, sample=faceDir) {
+  const M = N + 2, n = 1 << lv, sz = 2 / n, c = sample(face, -1 + (ix + .5) * sz, -1 + (iy + .5) * sz, [0, 0, 0]), cx = c[0] * P.R, cy = c[1] * P.R, cz = c[2] * P.R;
+  const sp = sample===faceDir ? P.R * Math.PI / 2 / n / (N - 1) : 1.25, wp = new Float64Array(M * M * 3), hs = new Float64Array(M * M), d = [0, 0, 0], out = {};
   const pos = new Float32Array(M * M * 3), nor = new Float32Array(M * M * 3), aux = new Float32Array(M * M * 4), tile = new Float32Array(M * M * 3), sea = P.sea;
   let hmin = 1e9, hmax = -1e9, bottom=Infinity,top=-Infinity;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-    faceDir(face, -1 + (ix + (i - 1) / (N - 1)) * sz, -1 + (iy + (j - 1) / (N - 1)) * sz, d);
+    sample(face, -1 + (ix + (i - 1) / (N - 1)) * sz, -1 + (iy + (j - 1) / (N - 1)) * sz, d);
     const k = j * M + i, h0 = hf(d[0], d[1], d[2], sp * 1.6, out), h = sea ? Math.max(h0, 0) : h0, r = P.R + h;
     bottom=Math.min(bottom,h0);top=Math.max(top,h0);
     hs[k] = h0; wp[k * 3] = d[0] * r; wp[k * 3 + 1] = d[1] * r; wp[k * 3 + 2] = d[2] * r;
     aux[k * 4] = h0; aux[k * 4 + 1] = out.moist; aux[k * 4 + 2] = out.seam; aux[k * 4 + 3] = Math.abs(d[1]); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h);
+  }
+  // CDLOD morph targets: where each vertex lies on the parent tile's coarser
+  // grid (even vertices are shared, odd ones sit on the parent's edges and
+  // diagonals), so the vertex shader can blend between levels continuously.
+  const morph = new Float32Array(M * M * 4), tileSize = sample === faceDir ? P.R * 1.5708 / n : 0;
+  const W = (a, b) => (Math.max(0, Math.min(N - 1, b)) + 1) * M + Math.max(0, Math.min(N - 1, a)) + 1;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const k = j * M + i, a = Math.max(0, Math.min(N - 1, i - 1)), b = Math.max(0, Math.min(N - 1, j - 1)), q = W(a, b);
+    let s = q, t = q;
+    if (a & 1 && b & 1) { s = W(a + 1, b - 1); t = W(a - 1, b + 1); } else if (a & 1) { s = W(a - 1, b); t = W(a + 1, b); } else if (b & 1) { s = W(a, b - 1); t = W(a, b + 1); }
+    for (let c = 0; c < 3; c++) morph[k * 4 + c] = (wp[s * 3 + c] + wp[t * 3 + c]) * .5 - wp[q * 3 + c];
+    morph[k * 4 + 3] = tileSize;
   }
   const tx = ((cx % 512) + 512) % 512, ty = ((cy % 512) + 512) % 512, tz = ((cz % 512) + 512) % 512;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -156,5 +280,5 @@ export function buildChunk(P, hf, face, lv, ix, iy) {
     let X = wp[q * 3], Y = wp[q * 3 + 1], Z = wp[q * 3 + 2]; if (i !== ci || j !== cj) { const s = 1 - Math.min(.02, sp * 2.2 / P.R); X *= s; Y *= s; Z *= s; for (let t = 0; t < 4; t++) aux[k * 4 + t] = aux[q * 4 + t]; }
     pos[k * 3] = X - cx; pos[k * 3 + 1] = Y - cy; pos[k * 3 + 2] = Z - cz; tile[k * 3] = X - cx + tx; tile[k * 3 + 1] = Y - cy + ty; tile[k * 3 + 2] = Z - cz + tz;
   }
-  return { pos, nor, aux, tile, hmin, hmax, bottom, top };
+  return { pos, nor, aux, tile, morph, hmin, hmax, bottom, top };
 }

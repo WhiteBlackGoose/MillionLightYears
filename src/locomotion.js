@@ -3,6 +3,8 @@ import { Vector3 } from 'three';
 
 const grip = Math.cos(40*Math.PI/180)-1e-5;
 
+const floorAt=(body,dir,r)=>body.terrain.floor ? body.terrain.floor(dir,r) : body.terrain.height(dir);
+
 export function advanceSuit(walk, body, props, dt, direction, lift, boost, heading) {
   if(walk.rover) return advanceRover(walk,body,props,dt,direction,boost,heading);
   const pos=walk.pos.clone().sub(body.pos), up=pos.clone().normalize();
@@ -17,7 +19,7 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
   if (idle && walk.grounded && walk.footing) {
     const planted=walk.footing.clone().applyQuaternion(body.terrain.q);
     const vertical=planted.clone().normalize();
-    const ground=body.R+body.terrain.height(vertical)+1.75;
+    const ground=body.R+floorAt(body,vertical,planted.length()-1.2)+1.75;
     const boot=planted.clone().addScaledVector(vertical,-1.435);
     const support=props.collide(boot,.32,.04);
     if (Math.abs(planted.length()-ground)<.012 || (support && support.dot(vertical)>=grip)) {
@@ -33,7 +35,7 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
   if (lift>0 && walk.vy<0 && walk.vy>-2) {
     // When stepping downhill the sole can clear the slope by a few cm
     // between steps. Keep the same launch response across that gap.
-    const near=walk.grounded || pos.length()<body.R+body.terrain.height(up)+1.8;
+    const near=walk.grounded || pos.length()<body.R+floorAt(body,up,pos.length()-1.2)+1.8;
     const support=!near && props.collide(pos.clone().addScaledVector(up,-1.48),.32,.04);
     if (near || (support && support.dot(up)>=grip)) walk.vy=0;
   }
@@ -66,7 +68,7 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
   for(let i=0;i<steps;i++) {
     pos.addScaledVector(move,dt/steps);
     up.copy(pos).normalize();
-    const floor=body.R+body.terrain.height(up)+1.75;
+    const floor=body.R+floorAt(body,up,pos.length()-1.2)+1.75;
     const drop=pos.length()-floor;
     const snap=following && drop+(i===0?gravityStep:0)<=stride*Math.tan(40*Math.PI/180)+.012;
     grounded=stable=false;
@@ -87,6 +89,15 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
         grounded=true;
         if(n.dot(up)>=grip) stable=true;
       }
+    }
+    // Cavity walls and ceilings: back out of the rock, keep sliding along it.
+    for(const offset of [-1.3,-.6,.15]) {
+      probe.copy(pos).addScaledVector(up,offset);
+      const d=body.terrain.pushOut?.(probe,.35);
+      if(!d) continue;
+      pos.add(d);
+      const n=d.clone().normalize(),inward=move.dot(n);
+      if(inward<0) move.addScaledVector(n,-inward);
     }
   }
   up.copy(pos).normalize();

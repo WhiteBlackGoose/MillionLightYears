@@ -1,4 +1,10 @@
-import {reticleY,burstOffsets,clampSpread} from './rover-view.js';
+import {beginLook,dragLook} from './free-look.js';
+import {cabinView} from './cabin-camera.js';
+import {fittingRoom} from './wardrobe.js';
+import {aimLights} from './headlights.js';
+import {reticleY,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
+import {forecastEvening} from './daylight.js';
+import {anchorShip,placeAnchoredShip,validLanding} from './landing.js';
 import {roverEffects} from './rover-fx.js';
 import {createCave} from './cavern.js';
 import {swim,swimmable,waterHaze} from './dive.js';
@@ -6,7 +12,7 @@ import {openAtlas} from './atlas.js';
 import { surfaceHUD } from './surface-hud.js';
 import { chaseView } from './chase-camera.js';
 import { createProfile } from './profile.js';
-import { Quality } from './graphics.js';
+import { Quality, GpuTimer } from './graphics.js';
 import { suitControls, usePack } from './surface-controls.js';
 import { shipContacts } from './contact.js';
 import { makeRover, homeCourse } from './rover.js';
@@ -25,13 +31,21 @@ import { Galaxies } from './galaxies.js';
 import { GMap } from './map.js';
 import { Stars, starName, starClass, starRadius } from './stars.js';
 import { buildSystem, materialize, dematerialize, WEATHER } from './system.js';
-import { pump } from './terrain.js';
+import { shipLaser } from './laser.js';
+import { HoleView } from './holes.js';
+import { splitBody, spinAt, kickAt, components, pieceBodies } from './split.js';
+import { pump, Terrain } from './terrain.js';
+import { Caves } from './caves.js';
+import { traceProps } from './landscape-damage.js';
+import { rockStats } from './rock-mesh.js';
+import { heat } from './hole-glsl.js';
+import { perfLog } from './perf-log.js';
 import { Props } from './flora.js';
 import { Shadows } from './shadow.js';
 import { bakeDetail } from './detail.js';
 import { noise } from './height.js';
 import { buildShip, groundBlast } from './craft.js';
-import { SCALE, DECKS, RAD, floorY, deckOf, CAPS, TUBE, stepBody, N as NDECK } from './interior.js';
+import { SCALE, DECKS, WARDROBE, RAD, floorY, deckOf, CAPS, TUBE, stepBody, N as NDECK } from './interior.js';
 import { Tutorial } from './tutorial.js';
 import { Trails, dustField, Sparks, weatherField, tagLD } from './ship.js';
 import { Audio } from './audio.js';
@@ -60,17 +74,35 @@ const scene = new THREE.Scene(); const hazeShell=waterHaze();scene.add(hazeShell
 const ship = buildShip(), trails = new Trails(ship.glow), dust = dustField(), sparks = new Sparks(), weather = weatherField(), props = new Props(), audio = new Audio();
 const exterior=shipContacts(ship,props), rover=makeRover(); scene.add(rover);
 const salvo=roverEffects(scene,audio);
+const laser=shipLaser(scene,audio,props.env), holeView=new HoleView(scene,props.env);
+salvo.debris=(b,p,u,r,o)=>laser.spray(b,p,u,r,o);
+laser.warm(renderer, cam);
 const crosshair=document.getElementById('rover-aim');
 crosshair.style.top=(50-reticleY*50)+'%';
 const reloadRing=crosshair.querySelector('.reload'),modeLabel=crosshair.querySelector('span');
 const mini=crosshair.querySelector('.secondary');
 mini.remove();
 const sideMarks=burstOffsets().filter(x=>x!==0).map(()=>crosshair.appendChild(mini.cloneNode(true)));
+const spreadSetting=document.getElementById('spread-setting');
+const spreadSlider=spreadSetting.querySelector('input');
+spreadSlider.min=spreadRange.min;
+spreadSlider.max=spreadRange.max;
+spreadSlider.oninput=()=>{
+  walk.burstSpread=spreadSlider.valueAsNumber;
+  spreadRemainder=0;
+  showSpread(walk.burstSpread);
+};
+spreadSlider.onchange=()=>saveNow();
+spreadSlider.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))e.stopPropagation();
+};
 let displayedSpread,spreadRemainder=0;
 function showSpread(value){
   const width=clampSpread(value);
   if(width===displayedSpread)return;
   displayedSpread=width;
+  spreadSlider.value=width;
+  spreadSetting.querySelector('output').value=width+'%';
   const offsets=burstOffsets(width).filter(x=>x!==0);
   sideMarks.forEach((mark,i)=>mark.style.left=(50+offsets[i]*50)+'%');
 }
@@ -101,6 +133,7 @@ const KEY = 'afterlight-2'; let save = null; try { save = JSON.parse(localStorag
 const epoch0 = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 100); return d.getTime(); };
 const fresh = (n = 1) => ({ landscapes:{}, epoch: epoch0(), shipT: 0, crewT: 0, earthT: 0, leg: { ship: 0, crew: 0, earthT: 0 }, seed: (Math.random() * 1e9) | 0, got: [], n, landed: 0, years: 0, spent: 0 });
 const st = Object.assign(fresh(), save || {}); // st.origin: universe position (ly) where this game began if (!st.epoch) Object.assign(st, { epoch: epoch0(), shipT: 0, crewT: 0 }); if (st.earthT === undefined) { st.earthT = 0; st.leg = { ship: st.shipT, crew: st.crewT, earthT: 0 }; } if (!st.leg) st.leg = { ship: st.shipT, crew: st.crewT, earthT: st.earthT };
+astronaut.equip(st.outfit);
 const P = { pos: V(), q: new THREE.Quaternion(), w: 0, thr: .4, drift: V(), hull: 100, roll: 0, inv: 0, boostT: 0, state: 'fly' };
 const bare = s => ({ ...s, c: undefined, G: undefined });
 function saveTarget() { if (!target) return null; const s = target.star; if (!s) return { b: target.name }; return { g: s.G ? s.G.id : cur.id, gal: !!s.isGal, s: s.isGal ? null : bare(s), body: target.body, name: target.name, label: target.label }; }
@@ -108,29 +141,34 @@ function loadTarget(t) { if (!t) return; if (t.b) { target = bodies.find(b => b.
 // speed is only put back once everything is loaded
 function restoreMotion(a) {
   if (!a || a.w === undefined) return; P.pos.fromArray(a.pos); loadTarget(a.way); picked = !!a.picked; shared.uMeas.value = a.meas || 0; P.thr = a.thr ?? P.thr; F.set(0, 0, -1).applyQuaternion(P.q); lockCourse();
-  if (a.state === 'walk' && restoreExcursion(a.excursion,nb,P,walk)) {
-    F.set(0,0,-1).applyQuaternion(P.q);
-    lockCourse();
-    // A terrain revision may change the elevation of a saved landing.
-    const landingUp=upAt(nb,P.pos);
-    P.pos.copy(nb.pos).addScaledVector(landingUp,nb.R+nb.terrain.height(landingUp)+LH);
+  const surface=a.state==='walk' || a.state==='landed';
+  const savedSite=a.state==='walk'?a.excursion:a.landing;
+  if(surface && nb?.terrain){
+    const fixed=validLanding(savedSite,nb);
+    fixLanding(nb,fixed?V().fromArray(savedSite.ship):null,
+      fixed?new THREE.Quaternion().fromArray(savedSite.orientation):null);
+  }
+  if (!TEST_SPAWN && a.state === 'walk' && restoreExcursion(a.excursion,nb,P,walk)) {
+    placeAnchoredShip(nb,P);
     const localUp=upAt(nb,walk.pos);
     const ground=nb.R+(walk.diving?nb.terrain.raw(localUp):nb.terrain.height(localUp))+1.75;
     if(a.excursion.caveEntry) openCave(a.excursion.caveEntry,true);
     else if(walk.pos.distanceTo(nb.pos)<ground) walk.pos.copy(nb.pos).addScaledVector(localUp,ground);
     walkT=a.excursion.elapsed;
-    props.clr={d:V().fromArray(a.excursion.ship).normalize(),r:50};
-    props.keys={};
-    props.t0=props.t1=props.t2=-Infinity;
     props.update(walk.pos.clone().sub(nb.pos),nb,0,0);
     mouse.y=-walk.pitch/1.1;
     return;
   }
-  if ((a.state === 'landed' || a.state === 'walk') && nb?.terrain) { walk.parked=loadParking(a.parked); P.ref=nb; const u = upAt(nb, P.pos); P.pos.copy(nb.pos).addScaledVector(u, nb.R + nb.terrain.height(u) + LH); P.state = 'landed'; return; }
+  if(surface && nb?.terrain){
+    walk.parked=loadParking(a.parked);
+    P.state='landed';
+    return;
+  }
   P.ref = a.ref ? bodies.find(b => b.name === a.ref) || null : null; tracking = a.track && target?.name === a.track ? target : null; P.w = a.w; P.drift.fromArray(a.drift || [0, 0, 0]); D.fromArray(a.D); if (D.lengthSq() < .5) D.copy(F); if (P.w > LOWV && turnAngle(D, F)[1] > .012) unlock(); else if (P.w > LOWV) lockCourse();
   if (a.hold) hold = { n: a.hold.n, w: SET[a.hold.n][0], t: SET[a.hold.n][1], auto: a.hold.auto }; if (a.glide) { glide = true; gaze = false; } EN.last = kinetic(P.w); EN.eta = rapidity(P.w); EN.skip = true;
 }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify({ landscapes:st.landscapes, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: P.pos.toArray(), q: P.q.toArray(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+function persist() { try { localStorage.setItem(KEY, JSON.stringify({ outfit:st.outfit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: P.pos.toArray(), q: P.q.toArray(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+    landing:P.state==='landed'?P.landing:undefined,
     parked:P.state==='landed'?walk.parked:undefined,
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } })); } catch { } }
 const saveNow = () => { if ((mode === 'flight' || mode === 'map') && !warp && !dead && started && anchor) persist(); };
@@ -139,7 +177,7 @@ let hover = null, hovT = 0, sheetOn = true, sheetKey = null;
 let mode = 'title', uni, cur, anchor, sys, bodies = [], target = null, gaze = false, glide = false, warp = null, dead = 0, started = false;
 const gal = V(), sysG = new THREE.Group(); scene.add(sysG);
 let flash = 0, flashC = V(1, 1, 1), shake = 0, near = [], nb = null, alt = Infinity, nearD = Infinity, gamma = 1, beta = 0, yearsShip = 0;
-let paused = false, hold = null, trip = null, freeExit = false; const radar = new Radar($('#radar')), EN = { last: 0, power: 0, burn: 0, total: 0, idle: 9, sign: 0, prev: null, eta: 0, a: 0, gmax: 0 };
+let dialDt = 1, paused = false, hold = null, trip = null, freeExit = false; const radar = new Radar($('#radar')), EN = { last: 0, power: 0, burn: 0, total: 0, idle: 9, sign: 0, prev: null, eta: 0, a: 0, gmax: 0 };
 // 1 cruise, 2..4 ordinary speeds, 5..9 = c minus 10^-3, 10^-6 ... 10^-15 of c (stored as proper velocity)
 const CRUISE = 2500, near1 = k => { const e = 10 ** -k; return C0 * (1 - e) / Math.sqrt(e * (2 - e)); };
 const SUP = n => [...String(n)].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join(''), TOP = 81, cel = b => b * C0 / Math.sqrt(1 - b * b);
@@ -169,14 +207,58 @@ let repT; function endTrip(ok) { const t = trip; trip = null; if (t.t < 1) retur
 function energyStep(dt) {
   const E = kinetic(P.w), dE = E - EN.last, freeBrake = (nb?.atm && P.pos.distanceTo(nb.pos) - nb.R < nb.atm.top && dE < 0 && !keys.KeyX) || dead || P.state !== 'fly'; EN.last = E;
   // proper acceleration: what is felt on board, exact near c as well
-  const eta = rapidity(P.w), skip = dead || gaze || P.state !== 'fly' || EN.skip, acc = skip ? 0 : (P.dEta ?? Math.abs(eta - EN.eta)) * C0 / Math.max(dt, 1e-3); EN.eta = eta; EN.skip = dead || gaze || P.state !== 'fly'; if (skip) return; EN.a += (acc - EN.a) * (1 - Math.exp(-dt * 10));
+  const eta = rapidity(P.w), skip = dead || gaze || P.state !== 'fly' || EN.skip, acc = skip ? 0 : (P.dEta ?? Math.abs(eta - EN.eta)) * C0 / Math.max(dt, 1e-3); EN.eta = eta; EN.skip = dead || gaze || P.state !== 'fly'; if (skip) { EN.a = P.state === 'fly' ? EN.a * Math.exp(-dt * 10) : 0; return; } EN.a += (acc - EN.a) * (1 - Math.exp(-dt * 10));
   const use = freeBrake ? 0 : Math.abs(dE), p = Math.abs(dE) / Math.max(dt, 1e-3); EN.power += (use / Math.max(dt, 1e-3) - EN.power) * (1 - Math.exp(-dt * 8)); EN.total += use; st.spent = (st.spent || 0) + use;
   if (p > Math.max(2e5, E * .02)) { const sg = Math.sign(dE); if (EN.idle > 1.2 || sg !== EN.sign) { if (EN.burn > 0 || EN.gmax > 0) EN.prev = { E: EN.burn, s: EN.sign, g: EN.gmax }; EN.burn = 0; EN.gmax = 0; } EN.sign = sg; EN.idle = 0; } else EN.idle += dt; if (EN.idle < 1.2) { EN.burn += use; EN.gmax = Math.max(EN.gmax, acc); }
   if (trip) { trip.E += use; trip.g = Math.max(trip.g, acc); trip.t += dt; trip.peak = Math.max(trip.peak, gamma); if (!glide) endTrip(trip.arrived); }
 }
 const tut = new Tutorial(on => { paused = on; body.classList.toggle('flying', !on && mode === 'flight'); if (on) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); } else document.activeElement?.blur?.(); for (const k in keys) keys[k] = false; });
-function setPause(v) { if(v) walk.orbit=null; if (v === paused || (v && (mode !== 'flight' || warp))) return; paused = v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) lockPtr(); } }
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && helpHidden() && document.hasFocus()) setPause(true); });
+const wardrobe=fittingRoom(astronaut,post,data=>{
+  if(data){
+    st.outfit=data;
+    saveNow();
+  }
+  mouse.x=mouse.y=inside.mx=inside.my=0;
+  setPause(false);
+  if(data)toast('Outfit equipped');
+});
+function fitOutfit(){
+  if(!inside || inside.deck!==WARDROBE || inside.lift || CREW.frozen || dead)return;
+  setPause(true);
+  if(!paused)return;
+  $('#pause').hidden=true;
+  wardrobe.open(st.outfit);
+}
+$('#visit-wardrobe').onclick=()=>{
+  if(!inside)goInside('pilot');
+  if(!inside)return;
+  liftSel=null;
+  Object.assign(inside,{buck:false,deck:WARDROBE,lift:null,tube:false,pitch:0,mx:0,my:0,boom:undefined});
+  inside.p.set(0,floorY(WARDROBE)+.4,.75);
+  inside.v.set(0,0,0);
+  inside.q.identity();
+  inside.spot=ship.interior.spots.find(s=>s.id==='wardrobe');
+  mouse.x=mouse.y=0;
+  setPause(false);
+  toast('Deck 08 · Wardrobe · E to change');
+};
+$('#visit-seat').onclick=()=>{
+  liftSel=null;
+  goInside('pilot');
+  setPause(false);
+};
+function setPause(v) {
+  if(v)cancelFreeLook();
+  if(v===paused || (v && (mode!=='flight' || warp)))return;
+  if(v){
+    showShipActions();
+    $('#cabins').hidden=!!(dead || hole || gaze || CREW.frozen || P.state==='walk');
+    $('#visit-seat').hidden=!inside || inside.buck;
+  }
+  spreadSetting.hidden=!(v && P.state==='walk' && walk.rover && walk.burstMode);
+  if(!spreadSetting.hidden)showSpread(walk.burstSpread);
+  paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && helpHidden() && document.hasFocus()) setPause(true); });
 const keys = {}, mouse = { x: 0, y: 0, down: false };
 const tmp = V(), tmp2 = V(), F = V(), A = V(), dq = new THREE.Quaternion(), eul = new THREE.Euler(), m4 = new THREE.Matrix4(), camPos = V();
 
@@ -190,8 +272,109 @@ function switchGalaxy(G) { const u = uniPos(); keepTarget(anchor); setGalaxy(G);
 let picked = false; // the player chose this target: keep it whatever system or galaxy we pass
 function keepTarget(a) { if (picked && a && target && !target.star && bodies.includes(target)) target = { star: a, body: target === sys.main ? null : target.name, name: target.name, label: target.label }; }
 function choose(h) { if (!h) return; if (h.s?.G) uni.pin(h.s.G); target = h.b || { star: h.s, name: starName(h.s) }; picked = true; toast(`Waypoint: ${target.name}. F flies there, K tracks, J matches its velocity`); say(`Course set for ${target.name}`); if (glide) glide = false; pointAt(target); }
+// ---------- mining laser: craters, split and shattered asteroids
+const splitKey = () => [cur.id, anchor.id].join('|');
+function landscapeKey(b) { return [cur.id, anchor.id, b.P.seed, b.name].join('|'); }
+// Replace b by its two halves (or nothing, if it is small enough to be
+// pulverized). live: a real event now, not the replay of a saved one.
+// Put new bodies (pieces of b) in place of b, now or replaying a save.
+const ghosts = [], phantoms = [];
+let wHold = 0;
+function replaceBody(b, frags, t, live = false) {
+  const i = bodies.indexOf(b); if (i < 0) return false;
+  bodies.splice(i, 1, ...frags);
+  // Place them now, so frame-to-frame motion (which carries the ship with
+  // its reference body) starts from the right place.
+  for (const f of frags) { if (f.parent) f.pos.copy(f.orbR).applyAxisAngle(f.orbN, (f.orbW * t) % TAU).add(f.parent.pos); f.pos.add(kickAt(f, t)); f.prev.copy(f.pos); f.vel.copy(b.vel).add(f.kick.v).sub(b.kick?.v || V()); spinAt(f, t, f.spinQ); f.spinQp.copy(f.spinQ); f.terrain?.setSpin(f.spinQ); }
+  for (const f of frags) { const key = landscapeKey(f), fresh = f.changes; f.changes = st.landscapes[key] || fresh || { cuts: [], objects: {} }; f.changes.holes ||= fresh?.holes || []; f.recordChanges = () => { st.landscapes[key] = f.changes; }; }
+  if (perf) for (const f of frags) perf.event('place', { from: b.name, to: f.name, d: Math.round(f.pos.distanceTo(b.pos)), c: Math.round(Math.hypot(...f.P.cut.c)), bk: b.kick ? Math.round(b.kick.v.length()) : null, fk: Math.round(f.kick.v.length()), dt: +(t - f.kick.t0).toFixed(2), bt: b.kick ? +(t - b.kick.t0).toFixed(1) : null });
+  if (live) phantoms.push({ b, until: performance.now() + 20000 });
+  for (const f of frags) laser.rehome(b, f);
+  laser.forget(b);
+  if (props.body === b) props.setup(null);
+  // Live: the rock as it was stays drawn until every piece is meshed, then
+  // they take its place in one frame (no gap, no coarse first draft).
+  if (live && b.group && frags.length) {
+    const now = performance.now(); if (b._splitT && now - b._splitT < 8000) for (const f of frags) f.hotT0 = now;
+    for (const f of frags) { if (!f.group) { materialize(f); sysG.add(f.group); } f.group.visible = false; }
+    ghosts.push({ b, frags, off: frags[0].pos.clone().sub(b.pos), t0: now });
+  } else { if (laser.detonate(b)) for (const f of frags) laser.rehome(b, f); dematerialize(b); }
+  // Whatever followed b follows the biggest piece.
+  if (target === b) target = frags[0] || sys.main;
+  if (P.ref === b) P.ref = frags[0] || null;
+  if (tracking === b) tracking = null;
+  if (nb === b) nb = null;
+  return true;
+}
+// Legacy saves: the plane splits of earlier versions.
+function breakBody(b, n, off, t, live = true, speed = null, rubble = b.R < 150) {
+  replaceBody(b, rubble ? [] : splitBody(b, n, off, t, 1, speed), t);
+}
+// Has b been cut through? Then its connected pieces go their own ways.
+// Crumbs too small to be bodies fly off as hot shards.
+// blast: {c, r, E} of the explosion that just hit it; its pressure shatters
+// rock out to 1.8 cavity radii, which breaks any bridge thin enough.
+// The connectivity check runs in a worker for live hits (it takes ~0.1 s);
+// replays on load run it here, synchronously.
+let splitWorker = null, splitId = 0; const splitWait = new Map();
+function breakApartAsync(b, t, blast) {
+  if (typeof Worker === 'undefined') return breakApart(b, t, true, blast);
+  if (b._splitBusy) { b._splitAgain = blast; return; }
+  splitWorker ||= Object.assign(new Worker(new URL('./split-worker.js', import.meta.url), { type: 'module' }), { onmessage: e => { const w = splitWait.get(e.data.id); splitWait.delete(e.data.id); w?.(e.data.res); } });
+  const F = blast ? [blast.c.x, blast.c.y, blast.c.z, blast.r * 1.8] : null, id = ++splitId, holes = (b.changes?.holes || []).map(h => h.slice(0, 4)), n = holes.length;
+  b._splitBusy = true;
+  splitWait.set(id, res => {
+    b._splitBusy = false; perf?.event('splitDone', { body: b.name, ms: Math.round(performance.now() - tw), pieces: res?.comps?.length ?? 0 });
+    let split = false;
+    if (res && bodies.includes(b) && (b.changes?.holes || []).length >= n) { res.comps = res.comps.map(c => ({ ...c, c: V().fromArray(c.c), contact: c.contact ? V().fromArray(c.contact) : null })); split = breakApart(b, t, true, blast, res); }
+    if (!split && bodies.includes(b)) laser.detonate(b);
+    const again = b._splitAgain; b._splitAgain = null; if (again && bodies.includes(b)) breakApartAsync(b, st.earthT || 0, again);
+  });
+  const tw = performance.now(); perf?.event('splitStart', { body: b.name, R: Math.round(b.R), holes: n });
+  splitWorker.postMessage({ id, key: b.name + '|' + (b.P.key || b.P.seed), P: b.P, R: b.R, hMax: b.hMax, holes, F });
+}
+function breakApart(b, t, live = true, blast = null, pre = null) {
+  const F = blast ? [blast.c.x, blast.c.y, blast.c.z, blast.r * 1.8] : null;
+  const ta = performance.now(), found = pre || components(b, F);
+  if (!found) return false;
+  const tb = performance.now(), { parts, crumbs } = pieceBodies(b, found, t, blast), tc = performance.now();
+  if (!live) perf?.event('replayParts', { body: b.name, comps: Math.round(tb - ta), pieces: Math.round(tc - tb), holes: (b.changes?.holes || []).length });
+  // Place the pieces where they are now: a split computed off-thread lands
+  // seconds after the hit, and placing them at the hit time made the
+  // reference body (and so the ship) jump by orbital speed x delay.
+  if (!replaceBody(b, parts, live ? motionT : t, live)) return false;
+  if (live) {
+    const host = parts[0];
+    if (host) for (const c of crumbs) laser.spray(host, c.c.clone().sub(V().fromArray(host.P.cut.c)), c.c.clone().normalize(), c.r, { n: Math.min(120, 20 + c.r), vmin: 20, vmax: 300, size: Math.max(.5, c.r * .4) });
+    (st.splits ||= {})[splitKey()] ||= [];
+    st.splits[splitKey()].push({ name: b.name, t, v: 2, blast: blast && { c: blast.c.toArray(), r: blast.r, E: blast.E } });
+    buildMarkers();
+    const msg = parts.length > 1 ? `${b.name} broke into ${parts.length} pieces` : `Pieces broke off ${b.name}`, gh = ghosts.find(g => g.b === b);
+    if (gh) gh.msg = msg; else toast(msg);
+    saveNow();
+  }
+  return true;
+}
+const weaponsReady = () => mode === 'flight' && !paused && !dead && !warp && !inside && (P.state === 'fly' || P.state === 'landed') && helpHidden();
+let missileQ = false, splitQ = false, reload = 0;
+
+function laserStep(dt) {
+  const from = ship.group.position.clone().add(camPos).addScaledVector(F, 9 * SCALE);
+  reload -= dt;
+  // H: one missile per press, repeating while held (not with Shift: that is the splitter).
+  const fireMissile = weaponsReady() && (missileQ || (keys.KeyH && !keys.ShiftLeft && !keys.ShiftRight && reload <= 0)); missileQ = false;
+  // Q: the two-stage splitting charge (one per press).
+  const fireSplit = !fireMissile && weaponsReady() && splitQ && reload <= 0; splitQ = false;
+  if (fireMissile) reload = .35; if (fireSplit) reload = 1.2;
+  if (perf && (fireMissile || fireSplit)) perf.event(fireSplit ? 'splitter' : 'missile', { target: target?.name, R: target ? Math.round(target.R) : null, d: target ? Math.round(target.pos.distanceTo(P.pos)) : null });
+  const s = laser.update({ dt, fire: false, missile: fireMissile ? 'missile' : fireSplit ? 'splitter' : false, from, aimFrom: camPos.clone(), aimDir: cursorDir(true), keep: P.state === 'landed' ? P.pos.clone() : null, camPos, bodies, t: st.earthT || 0, camera: cam, ref: P.ref || nb,
+    onRockHit: (b, blast) => { if (bodies.includes(b)) breakApartAsync(b, st.earthT || 0, blast); },
+    traceProps: (fromW, dirW, range) => { const b = props.body; if (!b?.terrain || !props.base) return null; const qi = b.terrain.qi, h = traceProps(props, fromW.clone().sub(b.pos).applyQuaternion(qi), dirW.clone().applyQuaternion(qi), range); return h ? { b, p: fromW.clone().addScaledVector(dirW, h.distance), distance: h.distance } : null; },
+    onImpact: (b, local, r) => { if (props.body === b && props.ruins) props.ruins.impact(local, null, r); } });
+  if (s.kick > .01) { flash = Math.max(flash, s.kick); flashC.set(1, .78, .55); shake = Math.max(shake, s.kick * 1.4); }
+}
 function setAnchor(s) {
-  site = null; const old = anchor; if (old && old.id !== s.id) keepTarget(old); for (const b of bodies) dematerialize(b); if (props.body) props.setup(null); nb = null;
+  site = null; laser.clear(); const old = anchor; if (old && old.id !== s.id) keepTarget(old); for (const b of bodies) dematerialize(b); if (props.body) props.setup(null); nb = null;
   if (old) P.pos.set(P.pos.x + (old.x - s.x) * LY, P.pos.y + (old.y - s.y) * LY, P.pos.z + (old.z - s.z) * LY);
   const wasTarget = target && target.star && target.star.id === s.id, wantBody = wasTarget && target.body;
   anchor = s; sys = buildSystem(s); bodies = sys.bodies;
@@ -202,18 +385,29 @@ function setAnchor(s) {
   }
   if (!target || wasTarget || !target.star) target = wasTarget || !target ? sys.main : target; if (target && !target.star && !bodies.includes(target)) target = sys.main;
   if (wantBody) target = bodies.find(b => b.name === wantBody) || sys.main;
-  { const rn = P.ref?.name; initMotion(); P.ref = rn ? bodies.find(b => b.name === rn) || null : null; if (tracking && !tracking.star && !bodies.includes(tracking)) tracking = null; }
+  { const rn = P.ref?.name; initMotion(); for (const s0 of st.splits?.[splitKey()] || []) { const b = bodies.find(q => q.name === s0.name); const tr = performance.now(); if (b) { if (s0.v === 2) breakApart(b, s0.t, false, s0.blast && { c: V().fromArray(s0.blast.c), r: s0.blast.r, E: s0.blast.E }); else breakBody(b, V().fromArray(s0.n), s0.off, s0.t, false, s0.speed ?? null, s0.rubble ?? b.R < 260); } perf?.event('replay', { body: s0.name, ms: Math.round(performance.now() - tr) }); } motionStep(true); P.ref = rn ? bodies.find(b => b.name === rn) || null : null; if (tracking && !tracking.star && !bodies.includes(tracking)) tracking = null; }
   hover = null; buildMarkers(); $('#place h2').textContent = sys.name; $('#place p').textContent = `${starClass(s)}, ${bodies.length - 1} known bodies, ${cur.name}`; audio.chord(s.k === 'star' ? ['star', 'binary', 'nebula'][s.seed % 3] : s.k);
 }
 function spawn(saved) { const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
-  target = null; anchor = null;
-  if (saved) { setGalaxy(uni.byId(saved.g)); const sid = saved.star.id.split('|').pop(), m = stars.marks.find(m => m.id.split('|').pop() === sid); setAnchor(m || { ...saved.star, G: cur }); P.pos.fromArray(saved.pos); P.q.fromArray(saved.q); target = sys.main; }
+  target = null; anchor = null; P.landing=null;
+  if (saved) { setGalaxy(uni.byId(saved.g)); const sid = saved.star.id.split('|').pop(), m = stars.marks.find(m => m.id.split('|').pop() === sid); setAnchor(m || { ...saved.star, G: cur }); P.pos.fromArray(saved.pos); P.q.fromArray(saved.q); target = sys.main;
+    // Load terrain around the current location of the saved site, even when
+    // the orbit has advanced between saving the world clock and the pose.
+    const pose=saved.state==='walk'?saved.excursion:saved.landing;
+    const host=pose && bodies.find(b=>b.name===pose.body);
+    if(validLanding(pose,host)){
+      P.landing=pose;
+      placeAnchoredShip(host,P);
+      P.landing=null;
+      P.ref=host;
+    }
+  }
   else { setAnchor(stars.marks[0]); const b = bodies.find(b => b.type === 'terran' && !b.moon), n = b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .95); n.y = .22; n.normalize(); P.pos.copy(b.pos).addScaledVector(n, b.R * 2.7); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b; }
   F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); trip = null; picked = false; hold = null; EN.last = 0; EN.skip = true; setTimeout(setOrigin); P.w = 0; P.thr = .3; P.drift.set(0, 0, 0); P.hull = 100; P.state = 'fly'; P.inv = 3; galPos(); stars.update(gal, 0, px()); sky.bakeNow(stars, gal); envMap(); trails.reset();
 }
 const px = () => post.scale * renderer.getPixelRatio() * innerHeight / 900;
 function envMap() { const pm = new THREE.PMREMGenerator(renderer); scene.userData.pm?.dispose(); const t = pm.fromCubemap(sky.rts[sky.cur].texture); scene.userData.pm = t; scene.environment = t.texture; scene.environmentIntensity = 2; pm.dispose(); }
-function setMode(m) { keys.roverTap=keys.roverFire=false; $('#atlas').hidden=true; walk.orbit=null; mode = m; body.classList.toggle('flying', m === 'flight'); body.classList.toggle('mapping', m === 'map'); if (m === 'map') $('#maplights').innerHTML = '<b>The seven lights</b>' + LIGHTS.map(l => { const g = st.got.includes(l.id); return `<div class="${g ? 'got' : ''}" style="--c:${l.hue}"><i></i><span>${l.name}</span><em>${g ? 'gathered' : l.how}</em></div>`; }).join('') + `<p>${st.got.length === 7 ? 'All seven: fall into the Heart for a new universe' : `${st.got.length} of 7. With all seven, fall into the Heart`}</p>`;
+function setMode(m) { keys.roverTap=keys.roverFire=false; $('#atlas').hidden=true; cancelFreeLook(); mode = m; body.classList.toggle('flying', m === 'flight'); body.classList.toggle('mapping', m === 'map'); if (m === 'map') $('#maplights').innerHTML = '<b>The seven lights</b>' + LIGHTS.map(l => { const g = st.got.includes(l.id); return `<div class="${g ? 'got' : ''}" style="--c:${l.hue}"><i></i><span>${l.name}</span><em>${g ? 'gathered' : l.how}</em></div>`; }).join('') + `<p>${st.got.length === 7 ? 'All seven: fall into the Heart for a new universe' : `${st.got.length} of 7. With all seven, fall into the Heart`}</p>`;
   if (m === 'map') gmap.open({ p: uniPos(), anchor, G: cur, way: target && (target.star ? { star: target.star, name: target.name } : { star: anchor, name: target.name }) }); }
 const roman = n => { let s = ''; for (const [v, r] of [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) while (n >= v) { s += r; n -= v; } return s; };
 function goWarp(fn, dur = 2.6) { if (warp) return; warp = { t: 0, dur, fn, done: false, ready: false }; audio.warp(); }
@@ -305,38 +499,44 @@ const gmap = new GMap(mapCam, flyToMapTarget,
   t => { const was = target; mapTarget(t); if (glide && target !== was) { glide = false; toast('Autopilot off, new waypoint: ' + target.name); } else toast('Waypoint: ' + target.name); if (!glide) pointAt(target); });
 
 // ---------- input
+function cancelFreeLook(){
+  walk.orbit=null;
+  if(inside)inside.orbit=null;
+}
+function freeLookActor(){
+  if(mode!=='flight' || paused || dead || !helpHidden())return null;
+  return inside ?? (P.state==='walk'?walk:null);
+}
 addEventListener('mousemove', e => {
-  const orbit=walk.orbit;
-  if(orbit?.held) {
-    if(P.state==='walk' && mode==='flight' && !paused && helpHidden()) {
-      const yaw=orbit.yaw-e.movementX*.0035;
-      orbit.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
-      orbit.pitch=THREE.MathUtils.clamp(orbit.pitch-e.movementY*.0035,-1.47-walk.pitch,1.47-walk.pitch);
-      return;
-    }
-    orbit.held=false;
-  }
+  const actor=freeLookActor();
+  if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   const x = e.clientX, y = e.clientY; if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y; const s = Math.min(innerWidth, innerHeight) * .42; mouse.x = Math.max(-1, Math.min(1, (x - innerWidth / 2) / s)); mouse.y = Math.max(-1, Math.min(1, (y - innerHeight / 2) / s)); });
 document.addEventListener('mouseleave', () => { mouse.x = mouse.y = 0; });
-addEventListener('blur', () => { walk.orbit=null; look.on = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
+addEventListener('blur', () => { cancelFreeLook(); look.on = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
 addEventListener('mousedown', e => {
+  // The admin menu takes the mouse: no steering, firing or pointer lock.
+  if (!$('#admin').hidden) return;
   if(e.button===2 && mode==='flight' && P.state==='walk' && walk.rover && !paused && !dead && !warp && helpHidden()) {
     // Keep quick clicks that start and end between rendered frames.
     keys.roverFire=keys.roverTap=true;
     return;
   }
-  if(e.button===0 && mode==='flight' && P.state==='walk' && !paused && !dead && helpHidden()) {
-    walk.orbit ??= {yaw:0,pitch:0};
-    walk.orbit.held=true;
+  const actor=freeLookActor();
+  if(e.button===0 && actor){
+    beginLook(actor);
+    if(inside)inside.mx=inside.my=0;
     mouse.x=0;
-    mouse.y=-walk.pitch/1.1;
+    mouse.y=inside?0:-walk.pitch/1.1;
     if(!document.pointerLockElement) lockPtr();
     return;
   }
   if (e.button === 2 && mode === 'flight') { if (!inside && (P.state === 'fly' || P.state === 'descend') && !paused && !dead && !warp && !gaze && helpHidden()) { steerT = 0; steerOn(true); } return; } mouse.down = true; gmap.moved = 0; if (e.button === 0 && mode === 'flight' && P.state !== 'walk' && !inside && !paused && !dead && !gaze && helpHidden()) { look.on = true; look.moved = 0; } if ((P.state === 'walk' || inside) && mode === 'flight' && helpHidden() && !paused) lockPtr(); });
 addEventListener('mouseup', e => {
   if(e.button===2) keys.roverFire=false;
-  if(e.button===0 && walk.orbit) walk.orbit.held=false;
+  if(e.button===0){
+    const orbit=(inside??walk).orbit;
+    if(orbit)orbit.held=false;
+  }
   if (e.button === 2) steerT = -1; else if (e.button === 0) { if (look.on && (look.moved || 0) < 5 && mode === 'flight' && P.state === 'fly' && !inside && !paused && helpHidden()) { const hv = pickHover(); if (!hv || hv.b === nb) pickSite(); } look.on = false; }  const was = mouse.down; mouse.down = false; if (was && mode === 'map' && !warp && helpHidden() && e.button === 0) gmap.click(); });
 addEventListener('dblclick', () => { if (mode === 'map') gmap.dbl(); else if (mode === 'flight' && P.state === 'fly' && !paused && !dead && !warp && !gaze && helpHidden() && !inside) { const hv = pickHover(); if (hv?.b && hv.b === nb && pickSite()) return; const was = target; choose(pickHover()); if (glide && target !== was) { glide = false; toast('Autopilot off, new waypoint: ' + target.name); } } });
 const look = { on: false, yaw: 0, pitch: 0, q: new THREE.Quaternion() }, camBase = new THREE.Quaternion();
@@ -381,13 +581,15 @@ addEventListener('wheel',e=>{
 },{passive:false});
 addEventListener('contextmenu', e => e.preventDefault());
 const lockPtr = () => { try { $('#c').requestPointerLock()?.catch?.(() => { }); } catch { } };
-const helpHidden = () => $('#help').hidden, showHelp = v => { keys.roverTap=keys.roverFire=false; $('#help').hidden = !v; if (v) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); body.classList.remove('flying'); } else if (mode === 'flight') body.classList.add('flying'); };
+const helpHidden = () => $('#help').hidden, showHelp = v => { if(v)cancelFreeLook(); keys.roverTap=keys.roverFire=false; $('#help').hidden = !v; if (v) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); body.classList.remove('flying'); } else if (mode === 'flight') body.classList.add('flying'); };
 $('#closehelp').onclick = () => showHelp(false);
 addEventListener('keydown', e => {
+  if(wardrobe.active){wardrobe.key(e);return;}
   if (tut.key(e)) return;
   const br = e.key === '[' || e.code === 'BracketLeft' ? -1 : e.key === ']' || e.code === 'BracketRight' ? 1 : 0; if (br && mode === 'flight' && !paused && !dead && helpHidden()) { e.preventDefault(); shiftGear(br); return; }
+  if (mode === 'flight' && (e.code === 'Insert' || (e.code === 'Escape' && !$('#admin').hidden)) && (import.meta.env.DEV || /[?&]admin/.test(location.search))) { e.preventDefault(); if (!e.repeat) adminMenu(e.code === 'Insert' ? undefined : false); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState?.('AltGraph')) return; if ((e.code === 'Space' || e.code.startsWith('Arrow')) && mode !== 'title') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
-  if (mode === 'title' || mode === 'warp') return; if (e.code === 'Escape' && helpHidden() && mode === 'flight') { setPause(!paused); return; } if (paused) return; if (e.key === '?' || (e.key === 'Escape' && !helpHidden())) { showHelp(helpHidden()); return; } if (!helpHidden()) return;
+  if (mode === 'title' || mode === 'warp') return; if ((e.code === 'Escape' || e.code === 'KeyP') && helpHidden() && mode === 'flight') { setPause(!paused); return; } if (paused) return; if (e.key === '?' || (e.key === 'Escape' && !helpHidden())) { showHelp(helpHidden()); return; } if (!helpHidden()) return;
   if (mode === 'map') { if (e.code === 'KeyM' || e.code === 'Escape') setMode('flight'); return; } if (dead) return;
   if (inLift()) { const I = inside, cur = liftSel ?? I.deck; if (e.code === 'Space') { liftSel = Math.min(NDECK - 1, cur + 1); return; } if (e.code === 'KeyX') { liftSel = Math.max(0, cur - 1); return; } if ((e.code === 'KeyE' || e.code === 'Enter') && liftSel != null && liftSel !== I.deck) { liftGo(liftSel); return; } }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg) { const d = +dg[1]; setSpeed(d < 2 ? d : gid(d, 0)); return; }
@@ -433,12 +635,25 @@ addEventListener('keydown', e => {
       }
       if (inside) useSpot(); else if (P.state === 'walk') board(); else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
     case 'KeyV': shared.uMeas.value = 1 - shared.uMeas.value; toast(shared.uMeas.value ? 'Measured: pure length contraction' : 'Seen: aberration and Doppler shift'); break;
-    case 'KeyH': body.classList.toggle('nohud'); break;
+    case 'KeyZ': body.classList.toggle('nohud'); break;
+    // H: missile (held: keeps firing). Shift+H: the two-stage splitting charge.
+    case 'KeyH': if (!e.repeat && P.state !== 'walk' && !inside) { if (e.shiftKey) splitQ = true; else if (reload <= 0) missileQ = true; } break;
     case 'KeyI': sheetOn = !sheetOn; toast(sheetOn ? 'Data sheet on' : 'Data sheet off'); break;
-    case 'KeyL': if (leaving) { leaving = null; toast('Stopped leaving'); } else if (P.state === 'descend') stopLanding('Landing cancelled, site cleared'); else if (P.state === 'fly' && site && site.b === nb) startLanding(); else if (P.state === 'fly' && nb?.terrain && !site && alt < nb.R * 2.5) toast('Click a spot on the ground first, then L'); else leavePlanet(); break;
+    case 'KeyQ':
+      if(P.state==='walk' && walk.rover && !warp){ walk.burstMode=!walk.burstMode; updateRoverAim(); toast(walk.burstMode?'Burst ×5':'Single'); }
+      break;
+    case 'KeyL':
+      if(P.state==='walk' && walk.rover){
+        walk.headlights=walk.headlights===false;
+        toast(walk.headlights?'Headlights on':'Headlights off');
+        saveNow();
+        break;
+      }
+      if (leaving) { leaving = null; toast('Stopped leaving'); } else if (P.state === 'descend') stopLanding('Landing cancelled, site cleared'); else if (P.state === 'fly' && site && site.b === nb) startLanding(); else if (P.state === 'fly' && nb?.terrain && !site && alt < nb.R * 2.5) toast('Click a spot on the ground first, then L'); else leavePlanet(); break;
     case 'KeyY': if (escapeG) { escapeG = null; head = null; toast('Escape stopped'); } else startEscape(); break;
     case 'KeyB':
-      if (!nb?.terrain || gaze || hole || warp || CREW.frozen) break;
+      if (CREW.frozen) { toast('Crew in cryo sleep · wait for them to thaw'); break; }
+      if (!nb?.terrain || gaze || hole || warp) break;
       if (P.state === 'walk') board(true);
       else if (P.state === 'landed') stepOut();
       break;
@@ -489,28 +704,83 @@ function landStep(dt) { const L = land, b = L.b, R0 = P.pos.distanceTo(b.pos), u
   else if (L.phase === 'go') { const vt = Math.max(0, Math.min(ground * .34, Math.max(420, ground * .22), above < 900 ? 500 : 6000, Math.sqrt(2 * GENTLE * .55 * ground))), ha = 420 + ground * .3; let vr = Math.max(-Math.max(90, Math.min(vt * .9 + hT * .12, Math.sqrt(2 * GENTLE * .55 * Math.max(0, hT - LH - 300)))), Math.min(Math.max(80, vt), (ha - hT) * .5)); if (above < 220) vr = Math.max(vr, (220 - above) * .8); want.copy(t).multiplyScalar(vt).addScaledVector(u, vr); { const dv = want.clone().sub(v).multiplyScalar(1 - Math.exp(-dt * 1.3)); if (dv.length() > lim * dt) dv.setLength(lim * dt); v.add(dv); } const flip = ground < 1500 && hT < 2500; if (!flip && v.length() > 20) { const n = v.clone().normalize(); m4.lookAt(V(), n, u); L.h.copy(t.lengthSq() ? t : L.h); } else m4.lookAt(V(), u, L.h.clone().negate()); dq.setFromRotationMatrix(m4); P.q.slerp(dq, 1 - Math.exp(-dt * (flip ? 1.1 : 1.6))); if (ground < 25 && hT < 900 && v.length() < 60 && F.dot(u) > .97) { L.phase = 'down'; props.clr = { d: L.db.clone(), r: 50 }; say('Final descent'); props.keys = {}; toast('Final descent'); } }
   else { const left = hT - LH; want.copy(t).multiplyScalar(Math.min(6, ground * .6)).addScaledVector(u, -Math.max(1.3, Math.min(75, left * .42))); { const dv = want.clone().sub(v).multiplyScalar(1 - Math.exp(-dt * 2.2)); if (dv.length() > GENTLE * dt) dv.setLength(GENTLE * dt); v.add(dv); } m4.lookAt(V(), u, L.h.clone().negate()); dq.setFromRotationMatrix(m4); P.q.slerp(dq, 1 - Math.exp(-dt * 2.5)); L.left = left; if (left < .25) { P.pos.copy(b.pos).addScaledVector(u, b.R + th + LH); P.w = 0; D.copy(F); site = null; touchDown(); return; } }
   ENG.copy(v).sub(v0).divideScalar(Math.max(dt, 1e-3)); P.w = v.length(); if (P.w > 1e-6) D.copy(v).divideScalar(P.w); { const st0 = P.pos.clone(); P.pos.addScaledVector(D, P.w * dt); const u2 = upAt(b, P.pos), g2 = b.R + b.terrain.height(u2) + LH * .9; if (P.pos.distanceTo(b.pos) < g2 && L.phase === 'go') P.pos.copy(b.pos).addScaledVector(u2, g2); } F.set(0, 0, -1).applyQuaternion(P.q); if (L.phase === 'down' || F.dot(u) > .8) ACC.lerp(V(0, 0, -(.45 + .4 * Math.min(1, P.w / 60))), 1 - Math.exp(-dt * 6)); }
-function touchDown() { legStart(); say(`Touchdown. Welcome to ${nb.name}`); P.state = 'landed'; P.thr = 0; P.roll = 0; ACC.set(0, 0, 0); audio.boom(.5, 260); shake = .5; st.landed++; const u = upAt(nb, P.pos); if (nb.type === 'asteroid') gain('asteroid'); banner(nb.name, `${nb.label}. E to walk through the ship, G to take off.`); persist(); }
+function showShipActions(){
+  const panel=$('#ship-actions');
+  panel.hidden=!!(dead || hole || !nb?.terrain || (P.state!=='landed' && P.state!=='walk'));
+  if(panel.hidden)return;
+  const b=nb,pose=validLanding(P.landing,b)?P.landing:null;
+  const site=pose?V().fromArray(pose.ship).normalize():upAt(b,P.pos).applyQuaternion(b.terrain.qi);
+  $('#ship-location').textContent=b.name;
+  $('#recover-ship').onclick=()=>{
+    if(!paused || b!==nb)return;
+    fixLanding(b,site,pose?new THREE.Quaternion().fromArray(pose.orientation):null);
+    shadows.f=0;
+    saveNow();
+    setPause(false);
+    toast('Ship recovered at the landing site');
+  };
+  $('#evening').hidden=P.state!=='landed';
+  if(P.state!=='landed'){
+    $('#sun-angle').textContent='Remote access';
+    return;
+  }
+  const times=forecastEvening(b,site,st.earthT);
+  $('#sun-angle').textContent=`Sun ${times.degrees.toFixed(1)}°`;
+  for(const name of ['sunset','dusk']){
+    const button=$('#wait-'+name),seconds=times[name];
+    button.disabled=seconds===null;
+    const angle=name==='sunset'?'0°':'−6°';
+    button.querySelector('small').textContent=button.disabled
+      ?`None in the next ${span(times.horizon)}`:`${angle} · in ${span(seconds)}`;
+    button.onclick=()=>{
+      if(!paused || b!==nb || P.state!=='landed' || !seconds)return;
+      setPause(false);
+      // Advance the clocks and rebuild the rotating frame exactly once.
+      // Running a multi-hour physics step would also advance local controls.
+      const proper=seconds/(GH.dil || 1);
+      st.earthT+=seconds;
+      st.years+=seconds/3.156e7;
+      yearsShip+=proper/3.156e7;
+      clockStep(proper);
+      motionStep();
+      rideStep();
+      shadows.f=0;
+      saveNow();
+      toast(`${name==='sunset'?'Sunset':'Dusk'} on ${b.name} · Waited ${span(proper)}`);
+    };
+  }
+}
+function fixLanding(b,site,orientation){
+  anchorShip(b,P,LH,site,orientation);
+  matchV.set(0,0,0);matching=null;
+  F.set(0,0,-1).applyQuaternion(P.q);
+  lockCourse();
+  props.clr={d:V().fromArray(P.landing.ship).normalize(),r:50};
+  props.keys={};
+  props.t0=props.t1=props.t2=-Infinity;
+}
+function touchDown() { fixLanding(land.b,land.db); land=null; legStart(); say(`Touchdown. Welcome to ${nb.name}`); P.state = 'landed'; P.thr = 0; P.roll = 0; ACC.set(0, 0, 0); audio.boom(.5, 260); shake = .5; st.landed++; const u = upAt(nb, P.pos); if (nb.type === 'asteroid') gain('asteroid'); banner(nb.name, `${nb.label}. E to walk through the ship, G to take off.`); persist(); }
 let leaving = null; const leaveGoal = b => 1.4 * b.R; // 0.7 diameters above the ground
 function leavePlanet() { if(cave || walk.diving) return; if (!nb || dead || hole) return; if (P.state === 'walk') { if (footDist() > 46) { toast('Board the ship first'); return; } board(); } if (P.state === 'descend') return; if (P.state === 'landed') takeOff(); glide = gaze = false; hold = null; head = null; coast = false; lockCourse(); leaving = { b: nb, t: 0 }; props.clr = null; toast(`Leaving ${nb.name}`); say(`Leaving ${nb.name}`); audio.tone(40, 3.5, .18, 'sawtooth', 160); }
 // autopilot from whatever we are doing: board, abort a landing, lift off, then fly
 function autoGo() { if(cave || walk.diving) return false; if (!target || hole || dead || gaze) return false;
   if (P.state === 'walk') { if (footDist() > 46) { toast('Walk back to the ship first: ' + dist(footDist())); return false; } board(); }
   if (P.state === 'descend') stopLanding('Landing cancelled');
-  if (P.state === 'landed') { say('Lift off'); takeT = 3.2; P.state = 'fly'; audio.boom(.3, 800); }
+  if (P.state === 'landed') { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; audio.boom(.3, 800); }
   if (P.state !== 'fly') return false; leaving = null; head = null; steerT = -1; hold = null; startGlide(); toast('Autopilot: ' + target.name); return true; }
-function takeOff() { walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; const u = upAt(nb, P.pos); P.drift.copy(u).multiplyScalar(9); P.thr = .25; lockCourse(); leaving = { b: nb, t: 0, short: true }; audio.boom(.3, 800); toast('Lift off'); }
-function goInside(at) { if (gaze || dead || hole || warp) return; const q = new THREE.Quaternion(); inside = { p: CAPS.clone(), v: V(), q, pitch: 0, buck: true, mx: 0, my: 0, deck: NDECK - 1 }; if (at === 'hatch') { inside.buck = false; inside.p.set(0, floorY(0) + 1, -(RAD[0] - 2.4)); } if (P.state === 'walk') P.state = 'landed'; ship.setInside(true); look.on = false; look.yaw = look.pitch = 0; steerT = -1; lockPtr(); toast(inside.buck ? 'In the pilot capsule. Look around, U unbuckles, E back to the outside view' : `${DECKS[0]}. U buckles you in at the capsule in the cockpit`); }
+function takeOff() { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; const u = upAt(nb, P.pos); P.drift.copy(u).multiplyScalar(9); P.thr = .25; lockCourse(); leaving = { b: nb, t: 0, short: true }; audio.boom(.3, 800); toast('Lift off'); }
+function goInside(at) { if (gaze || dead || hole || warp) return; cancelFreeLook(); const q = new THREE.Quaternion(); inside = { p: CAPS.clone(), v: V(), q, pitch: 0, buck: true, mx: 0, my: 0, deck: NDECK - 1 }; if (at === 'hatch') { inside.buck = false; inside.p.set(0, floorY(0) + 1, -(RAD[0] - 2.4)); } if (P.state === 'walk') P.state = 'landed'; ship.setInside(true); look.on = false; look.yaw = look.pitch = 0; steerT = -1; if(!paused)lockPtr(); toast(inside.buck ? 'In the pilot capsule. Look around, U unbuckles, E back to the outside view' : `${DECKS[0]}. U buckles you in at the capsule in the cockpit`); }
 function leaveInside() { inside = null; ship.setInside(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); camBase.copy(P.q); }
-function useSpot() { const I = inside, s = I.spot; if (I.buck) { leaveInside(); toast('Outside view'); return; } if (!s) { toast('Nothing to use here. U buckles in at the capsule'); return; } if (s.id === 'map') { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); } else if (s.id === 'hatch') { if (P.state === 'landed') stepOut(); else toast('The airlock only opens on the ground'); } }
-function buckle() { const I = inside; if (!I) return; if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(0, 0, -1.9)); I.v.set(0, 0, 0); toast(FELT.length() > .15 ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. Zero g: WASD, Space and X to push off, Q R to roll'); } else if (I.p.distanceTo(CAPS) < 2.8) { I.buck = true; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
+function useSpot() { const I = inside, s = I.spot; if(I.lift)return; if (I.buck) { leaveInside(); toast('Outside view'); return; } if (!s) { toast('Nothing to use here. U buckles in at the capsule'); return; } if(s.id==='wardrobe'){fitOutfit();return;} if (s.id === 'map') { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); } else if (s.id === 'hatch') { if (P.state === 'landed') stepOut(); else toast('The airlock only opens on the ground'); } }
+function buckle() { const I = inside; if (!I) return; if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(1.48, -.6, 1.48)); I.boom=undefined; I.v.set(0, 0, 0); toast(FELT.length() > .15 ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. Zero g: WASD, Space and X to push off, Q R to roll'); } else if (I.p.distanceTo(CAPS) < 2.8) { I.buck = true; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
 function showParked(pose,b,dt){
   rover.position.copy(b.pos).sub(camPos).add(pose.pos);
   rover.quaternion.copy(pose.q);
   rover.visible=rover.position.lengthSq()<1000**2;
   rover.drive(dt,0,false,0,0,0,true);
 }
-function stepOut() { walk.swimming=walk.diving=false; walk.orbit=null; const u = upAt(nb, P.pos), s = V(0, -1, 0).applyQuaternion(P.q); s.addScaledVector(u, -s.dot(u)).normalize(); const p = P.pos.clone().addScaledVector(s, 2.7 * SCALE), v = upAt(nb, p); ship.setInside(false); inside = null; walk.pos.copy(nb.pos).addScaledVector(v, nb.R + nb.terrain.height(v) + 1.75); walk.fwd.copy(s); walk.yaw = 0; walk.pitch = 0; walk.boom = 4.5; walk.turn = 0; walk.rover=walk.home=walk.spaceHeld=false; walk.jumpPressed=walk.flying=false; walk.grace=0; walk.pack=undefined; walk.ignition=0; walk.liftSign=0; walk.velocity.set(0,0,0); walk.footing=null; walk.grounded=true; walk.vy = 0; P.state = 'walk'; liftSel = null; updLift(); lockPtr(); if (nb.weather.length) gain('planet'); saveNow(); toast('Space jump · Press again for jets · R rover · B board'); }
-const footDist = () => walk.pos.distanceTo(P.pos.clone().addScaledVector(upAt(nb, P.pos), 1.75 - LH));
+function stepOut() { hudT=0; walk.swimming=walk.diving=false; walk.orbit=null; const u = upAt(nb, P.pos), s = V(0, -1, 0).applyQuaternion(P.q); s.addScaledVector(u, -s.dot(u)).normalize(); const p = P.pos.clone().addScaledVector(s, 2.7 * SCALE), v = upAt(nb, p); ship.setInside(false); inside = null; walk.pos.copy(nb.pos).addScaledVector(v, nb.R + nb.terrain.height(v) + 1.75); walk.fwd.copy(s); walk.yaw = 0; walk.pitch = 0; walk.boom = 4.5; walk.turn = 0; walk.rover=walk.home=walk.spaceHeld=false; walk.jumpPressed=walk.flying=false; walk.grace=0; walk.pack=undefined; walk.ignition=0; walk.liftSign=0; walk.velocity.set(0,0,0); walk.footing=null; walk.grounded=true; walk.vy = 0; P.state = 'walk'; liftSel = null; updLift(); lockPtr(); if (nb.weather.length) gain('planet'); saveNow(); toast('Space jump · Press again for jets · R rover · B board'); }
+const footDist = () => walk.pos.distanceTo(P.pos.clone().addScaledVector(upAt(nb, P.pos), 1.75 - LH - (P.landing?.lift || 0)));
 function board(direct = false) { if(cave || walk.diving) {toast(cave?'E · Return to the entrance':'Surface first');return;} if (footDist() > 46) { toast('Too far from the ship: ' + dist(footDist())); return; } goInside(direct ? 'pilot' : 'hatch'); saveNow(); say('Welcome aboard'); }
 
 // ---------- flight
@@ -549,18 +819,46 @@ function initMotion() { const main = sys.main; for (const b of bodies) { b.pos0 
     let h = 7; for (const c of b.name) h = (h * 31 + c.charCodeAt(0)) % 9973; const f = h / 9973, hours = b.kind === 'gas' ? 9 + f * 8 : b.type === 'asteroid' ? 2 + f * 18 : 10 + f * 34;
     if (b.moon) { b.spinW = b.orbW; b.spinAx = b.orbN; } else { b.spinW = (f < .1 ? -1 : 1) * TAU / (hours * 3600); b.spinAx = (b.up || V(0, 1, 0)).clone(); } }
   motionStep(true); }
-function motionStep(first) { const t = st.earthT || 0, main = sys.main; for (const b of bodies) { if (!b.prev) continue; b.prev.copy(b.pos); b.spinQp.copy(b.spinQ);
+// Time of the positions now in bodies[].pos (the clock runs ahead of it
+// between frames: at orbital speeds one frame is hundreds of metres).
+let motionT = 0;
+function motionStep(first) { const t = motionT = st.earthT || 0, main = sys.main; heat.now = t; if (heat.epoch === null || Math.abs(t - heat.epoch) > 5e5) heat.epoch = t; heat.u.uHeatNow.value = t - heat.epoch + 1e6;
+  // Broken-up bodies keep moving along their old path for a while: their
+  // blasts' debris flies in their frame (the pieces' centre of mass).
+  for (let i = phantoms.length - 1; i >= 0; i--) if (performance.now() > phantoms[i].until) phantoms.splice(i, 1);
+  for (const b of phantoms.length ? [...bodies, ...phantoms.map(q => q.b)] : bodies) { if (!b.prev) continue; b.prev.copy(b.pos); b.spinQp.copy(b.spinQ);
     if (b.parent) { b.pos.copy(b.orbR).applyAxisAngle(b.orbN, (b.orbW * t) % TAU).add(b.parent.pos); b.vel.crossVectors(b.orbN, b.pos.clone().sub(b.parent.pos)).multiplyScalar(b.orbW).add(b.parent.vel); }
-    if (b.spinW) { b.spinQ.setFromAxisAngle(b.spinAx, (b.spinW * t) % TAU); b.terrain?.setSpin(b.spinQ); if (b.u?.uSpin) b.u.uSpin.value = (b.spinW * t) % TAU; }
+    if (b.kick) { b.pos.add(b.kick.off).addScaledVector(b.kick.v, t - b.kick.t0); b.vel.add(b.kick.v); }
+    if (b.spin0) { spinAt(b, t, b.spinQ); b.terrain?.setSpin(b.spinQ); } else if (b.spinW) { b.spinQ.setFromAxisAngle(b.spinAx, (b.spinW * t) % TAU); b.terrain?.setSpin(b.spinQ); if (b.u?.uSpin) b.u.uSpin.value = (b.spinW * t) % TAU; }
     if (b.sunDir && b !== main) b.sunDir.copy(main.pos).sub(b.pos).normalize(); if (first) { b.prev.copy(b.pos); b.spinQp.copy(b.spinQ); } }
   for (const s of [site, land]) if (s?.db) { s.d.copy(s.db).applyQuaternion(s.b.spinQ); if (s.pos) s.pos.copy(s.b.pos).addScaledVector(s.d, s.b.R + (s.b.terrain ? s.b.terrain.height(s.d) : 0)); } }
 // carry the ship along with its reference; in the air or on the ground it also turns with the surface
-function rideStep() { const r = P.ref; if (!r || !r.prev || hole || dead) return; const hh = P.pos.distanceTo(r.pos) - r.R, corot = r.spinW && (P.state !== 'fly' || (r.atm ? hh < r.atm.top : hh < r.R * .05 + 5000));
-  if (corot) { const q = r.spinQ.clone().multiply(r.spinQp.clone().invert()); for (const p of [P.pos, walk.pos]) p.sub(r.prev).applyQuaternion(q).add(r.pos); P.q.premultiply(q); D.applyQuaternion(q); F.applyQuaternion(q); walk.fwd.applyQuaternion(q); walk.velocity.applyQuaternion(q); walk.hoverUp?.applyQuaternion(q); camBase.premultiply(q); }
-  else { const d = r.pos.clone().sub(r.prev); P.pos.add(d); walk.pos.add(d); } }
+function rideStep() {
+  const r=P.ref;
+  if(!r?.prev || hole || dead)return;
+  const fixed=P.landing && (P.state==='landed' || P.state==='walk');
+  const hh=P.pos.distanceTo(r.pos)-r.R;
+  const corot=r.spinW && (P.state!=='fly' || (r.atm?hh<r.atm.top:hh<r.R*.05+5000));
+  if(fixed)placeAnchoredShip(r,P);
+  if(corot){
+    const q=r.spinQ.clone().multiply(r.spinQp.clone().invert());
+    if(!fixed){
+      P.pos.sub(r.prev).applyQuaternion(q).add(r.pos);
+      P.q.premultiply(q);
+    }
+    walk.pos.sub(r.prev).applyQuaternion(q).add(r.pos);
+    D.applyQuaternion(q);F.applyQuaternion(q);
+    walk.fwd.applyQuaternion(q);walk.velocity.applyQuaternion(q);walk.hoverUp?.applyQuaternion(q);
+    camBase.premultiply(q);
+  }else{
+    const d=r.pos.clone().sub(r.prev);
+    if(!fixed)P.pos.add(d);
+    walk.pos.add(d);
+  }
+}
 // matching: the reference changes at once, your real motion does not; the leftover velocity is burnt off by the thrusters
 const matchV = V(); let matching = null;
-function matchRef(b, auto) { if (b === P.ref) { if (!auto) say(`Already matched with ${b ? b.name : sys.name}`); return; } const vO = P.ref?.vel || V(), vN = b?.vel || V(); P.ref = b; matchV.add(vO.clone().sub(vN)); const nm = b ? b.name : sys.name; if (matchV.length() < .5) { matchV.set(0, 0, 0); return; } matching = { name: nm, dv: matchV.length(), E: 0, t: 0 }; toast(`${auto ? 'Entering the frame of' : 'Matching velocity with'} ${nm}: Δv ${dist(matching.dv)}/s`); say(`Matching velocity with ${nm}`); }
+function matchRef(b, auto) { if (P.state==='landed' || P.state==='walk')return; if (b === P.ref) { if (!auto) say(`Already matched with ${b ? b.name : sys.name}`); return; } const vO = P.ref?.vel || V(), vN = b?.vel || V(); P.ref = b; matchV.add(vO.clone().sub(vN)); const nm = b ? b.name : sys.name; if (matchV.length() < .5) { matchV.set(0, 0, 0); return; } matching = { name: nm, dv: matchV.length(), E: 0, t: 0 }; toast(`${auto ? 'Entering the frame of' : 'Matching velocity with'} ${nm}: Δv ${dist(matching.dv)}/s`); say(`Matching velocity with ${nm}`); }
 function matchStep(dt, inAir) { const l = matchV.length(); if (!l || P.state !== 'fly' || dead || gaze || hole) return 0; const a = inAir ? GENTLE * .95 : l <= GENTLE * 600 ? GENTLE * .95 : AMAX, r = apB ? l : l * (1 - Math.exp(-dt * 2)) + .02; W = Math.min(Math.max(W, r / (a * dt)), Math.max(Wlim, 1)); const step = Math.min(r, a * dt * W, l), E = kinetic(l) - kinetic(l - step); matchV.setLength(l - step); EN.total += E; st.spent = (st.spent || 0) + E; EN.burn += E; EN.idle = 0; if (trip) trip.E += E; if (matching) { matching.E += E; matching.t += dt * W; }
   if (matchV.length() < .3) { matchV.set(0, 0, 0); if (matching) { toast(`Velocity matched with ${matching.name}: Δv ${dist(matching.dv)}/s in ${span(matching.t)}, ${si(matching.E, 'J').replace(/<[^>]+>/g, '')}`); say('Velocity matched'); matching = null; } } return step / (dt * W) * (l > 0 ? 1 : 0); }
 let tracking = null, autoNear = null, dbgG = null;
@@ -606,6 +904,8 @@ const CRYO = 10, CREW = { frozen: false, calm: 0, g: 0 };
 const legStart = () => { st.leg = { ship: st.shipT, crew: st.crewT, earthT: st.earthT }; };
 function clockStep(dt) { if (mode !== 'flight' || paused || warp) return; const tau = hole ? dt / hole.slow : dt; st.shipT += tau;
   const g = hole ? Infinity : Math.max(EN.a, GH.on ? GH.hold : 0) / 9.80665; CREW.g = g;
+  // On the ground nothing is pushing: wake at once.
+  if ((P.state === 'landed' || P.state === 'walk') && !hole) { if (CREW.frozen) { CREW.frozen = false; toast('Crew thawed and awake'); } CREW.calm = 0; CREW.g = 0; if (!CREW.frozen) { st.crewT += tau; if (trip) trip.crew += tau; } return; }
   if (g > CRYO) { CREW.calm = 0; if (!CREW.frozen) { CREW.frozen = true; say('Crew entering cryo sleep'); if (inside && !inside.buck) { inside.buck = true; toast('Strapped back into the capsule'); } toast(hole ? 'Crew frozen: the tides are deadly' : `Crew frozen in cryo sleep: ${gees(g * 9.80665)}`); } } else if (CREW.frozen && !glide && (CREW.calm += tau) > 5) { CREW.frozen = false; toast('Crew thawed and awake'); say('Crew awake'); }
   if (!CREW.frozen) { st.crewT += tau; if (trip) trip.crew += tau; } }
 const date = ms => { const d = new Date(ms); return isNaN(d) ? 'beyond the calendar' : d.toLocaleString('sv-SE'); };
@@ -636,7 +936,7 @@ function leaveHole() { const b = hole.b; hole = null; b.uFall && (b.uFall.value 
   // nobody knows what is past the singularity; the game lets you out of another one
   const near = uni.near(uniPos(), 30, 2).map(q => q[0]).filter(g => g !== cur), g = near[(Math.random() * Math.min(12, near.length)) | 0] || cur; glide = true; if (g !== cur) switchGalaxy(g); glide = false; const h = stars.marks[[12, 3, 9][(Math.random() * 3) | 0]]; if (h.id !== anchor.id) { P.pos.set(0, 0, 0); setAnchor(h); } const q = sys.main, u = V().randomDirection(); P.pos.copy(q.pos).addScaledVector(u, Math.max(q.R * 30, safeR(q) * 1.5)); m4.lookAt(V(), u, V(0, 1, .01)); P.q.setFromRotationMatrix(m4); F.set(0, 0, -1).applyQuaternion(P.q); D.copy(F); locked = true; P.w = C0 * .2; P.thr = .5; P.drift.set(0, 0, 0); picked = false; target = q; trails.reset(); banner('Beyond the singularity', `Known physics ends in there. You came out near ${sys.name}, in ${cur.name}.`); persist(); }
 function holeStep(dt) { const h = hole, b = h.b, u = P.pos.clone().sub(b.pos).normalize(), s = h.s; // thrust: outward lowers E towards 0 (longest life) and beyond that only hurts
-  const thr = keys.ShiftLeft || keys.ShiftRight ? 1 : keys.KeyW ? .4 : 0; if (thr && helpHidden()) { s.E -= F.dot(u) * thr * dt * .22; s.E = Math.max(-40, Math.min(40, s.E)); const t = V().crossVectors(u, F).dot(h.ax); s.L += t * thr * dt * .12; }
+  const thr = keys.KeyW ? 1 : 0; if (thr && helpHidden()) { s.E -= F.dot(u) * thr * dt * .22; s.E = Math.max(-40, Math.min(40, s.E)); const t = V().crossVectors(u, F).dot(h.ax); s.L += t * thr * dt * .12; }
   const dtau = dt / h.slow; h.t += dtau; fallStep(s, b.R, dtau); h.left = timeLeft(b.R, Math.max(s.x, 1e-6), s.E, s.L); if (s.x < .012 || h.left < 1e-9) return leaveHole();
   P.pos.copy(h.u0).applyAxisAngle(h.ax, s.phi).multiplyScalar(s.x * b.R).add(b.pos); if (b.uFall) b.uFall.value = 1; gamma = 1; beta = 0; shared.uBeta.value = 0; shared.uLogG.value = 0; const td = tidal(b.R, s.x * b.R) / 9.8; shake = Math.max(shake, Math.min(1.1, Math.max(0, Math.log10(td)) * .07)); post.u.uBend.value += (.12 - post.u.uBend.value) * dt * 2; }
 function simulate(dt) {
@@ -648,9 +948,11 @@ function simulate(dt) {
   const atm = nb?.atm, h = nb ? P.pos.distanceTo(nb.pos) - nb.R : 0, dens = atm ? Math.exp(-Math.max(h, 0) / atm.H) : 0, inAir = atm && h < atm.top;
   const man = ctl && !inside;
   if (man) { if (steerT >= 0) { steerT += dt; if (steerT > .25) head = cursorDir(false); } if (keys.ArrowLeft) yaw = 1; if (keys.ArrowRight) yaw = -1; if (keys.ArrowUp) pitch = 1; if (keys.ArrowDown) pitch = -1; if (pitch || yaw) { head = null; if (glide) glide = false; } roll = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0); if (keys.KeyW) P.thr = Math.min(1, P.thr + dt * .7); if (keys.KeyS) P.thr = Math.max(0, P.thr - dt * .7); }
-  if (coast && !inside && (keys.ShiftLeft || keys.ShiftRight)) coast = false;
   let escW = null; if (escapeG && (P.state !== 'fly' || gaze || dead)) escapeG = null; if (escapeG) escW = escapeStep();
-  const boost = man && (keys.ShiftLeft || keys.ShiftRight), brake = man && keys.KeyX; if (brake) { P.thr = Math.max(0, P.thr - dt * 2); glide = false; hold = null; } if (man && (keys.KeyS || keys.KeyW) && !glide) hold = null;
+  // Holding W at full throttle boosts (as Shift used to): past the
+  // altitude-based cruise cap, still slowing by itself near surfaces.
+  wHold = man && keys.KeyW && P.thr >= 1 ? wHold + dt : 0;
+  const boost = wHold > .5, brake = man && keys.KeyX; if (brake) { P.thr = Math.max(0, P.thr - dt * 2); glide = false; hold = null; } if (man && (keys.KeyS || keys.KeyW) && !glide) hold = null;
   P.boostT = boost ? P.boostT + dt : 0;
   if (near[0]) { const dn = Math.hypot(near[0].s.x - gal.x, near[0].s.y - gal.y, near[0].s.z - gal.z) * LY; if (dn > .01 * LY) nearD = Math.min(nearD, dn); }
   const far = nearD > .05 * LY; const over = far ? 1 + Math.max(0, P.boostT - 4) ** 2 * 3 : 1; const dGal = galPos().length() - cur.R; let cap = Math.min(Math.max(400, dGal * .25) * LY, Math.max(70, nearD * .9 + 60) * over); const airCap = inAir ? 290 / (dens * Math.min(1.6, atm.press) + .012) : Infinity; cap = Math.min(cap, Math.max(airCap, 60));
@@ -672,7 +974,7 @@ function simulate(dt) {
   if (head && !glide) { const f = V(0, 0, -1).applyQuaternion(P.q), ax = V().crossVectors(f, head), s = ax.length(), a = Math.atan2(s, f.dot(head)); if (a < .0015) { if (steerT < 0) head = null; } else { if (s < 1e-6) ax.set(0, 1, 0).applyQuaternion(P.q); else ax.divideScalar(s); const st = Math.min(a, Math.min(a * 3.2, 1.2) * dt); yaw = -Math.max(-1, Math.min(1, V(1, 0, 0).applyQuaternion(P.q).dot(head) * 2.5)) * .999; P.q.premultiply(dq.setFromAxisAngle(ax, st)).normalize(); } }
   const bank = yaw; if (head) yaw = 0; const steering = !!head || steerT >= 0 || pitch !== 0 || yaw !== 0;
   P.roll += (bank * .75 - P.roll) * (1 - Math.exp(-dt * 4)); eul.set(pitch * 1.25 * dt, yaw * 1.25 * dt, roll * 1.7 * dt); dq.setFromEuler(eul); P.q.multiply(dq).normalize(); F.set(0, 0, -1).applyQuaternion(P.q);
-  if (hole) { holeStep(dt); D.copy(F); lastList = list; EN.skip = true; EN.last = 0; vSkip = true; ACC.set(0, 0, 0); { const k = keys.ShiftLeft || keys.ShiftRight ? .9 : keys.KeyW ? .4 : 0; ACC.z = -k; } weatherStep(dt, 0, false, 0, V()); camera(dt, V()); return; }
+  if (hole) { holeStep(dt); D.copy(F); lastList = list; EN.skip = true; EN.last = 0; vSkip = true; ACC.set(0, 0, 0); { const k = keys.KeyW ? .9 : 0; ACC.z = -k; } weatherStep(dt, 0, false, 0, V()); camera(dt, V()); return; }
   const rate = leaving ? Math.min(1.4, GENTLE / Math.max(1, Math.abs(want - P.w))) : want > P.w ? (boost || glide ? 1.1 : 1.6) : brake || stop || (hold && !boost && P.w > Math.max(hold.w, 120) * 1.1) ? 5.5 : glide || inAir ? 3 : 1.7; P.dEta = null;
   if (P.w > LOWV && P.state === 'fly' && !gaze && !dead) { const [c, s] = turnAngle(D, F); const big = s > .02 || c < 0 || Math.atan2(s, c) * P.w / AMAX > ROTT; if (locked && big && !apB && (steering || (glide && (s > .03 || c < 0)))) unlock(); }
   const slow = P.w <= LOWV;
@@ -710,10 +1012,10 @@ function simulate(dt) {
     if (b.kind === 'star') { star01 = Math.max(star01, 1 - (d / b.R - 1.1) / .8); if (d < b.R * 1.01) die('Nothing that touches a star stays itself.'); else if (d < b.R * 1.9 && !dead) { coronaT += dt; if (coronaT > 4) gain('star'); } }
     if (b.kind === 'pulsar') { if (d < b.R * 1.05) die('A teaspoon of it weighs a mountain.'); if (b.beam && d < b.R * 4000) { const on = Math.abs(r.dot(b.beam) / d) > Math.cos(.16); if (on && !beamWas) { flashC.set(.4, .8, 1); flash = .3; audio.tone(90, .7, .3, 'sine', 45); if (d < b.R * 4000 && ++beamHits >= 3) gain('pulsar'); } beamWas = on; } }
     if (b.kind === 'blackhole' || b.kind === 'quasar') { bend = Math.max(bend, Math.max(0, 1 - (d / b.R - 1) / 8)); if (d < b.R * 60) nearHole = { b, d }; if (d < b.R * 9 && b.kind === 'blackhole') { holeT += dt; if (holeT > 5) gain('blackhole'); } if (b.jet) { const y = -r.dot(b.jet), rad = r.clone().addScaledVector(b.jet, y).length(), hh = Math.abs(y) / b.jetLen; if (hh > .02 && hh < 1 && rad < b.R * (.5 + 3.9 * hh)) { shake = Math.max(shake, .3); P.drift.addScaledVector(b.jet, Math.sign(y) * b.R * .5 * dt); jetT += dt; if (jetT > 2) gain('quasar'); } } if (d < b.R && !dead && P.state === 'fly' && !warp) return enterHole(b, d); } }
-  if (nb?.terrain && P.state === 'fly' && !dead && alt < 20000 && move.length() > 3) { const st0 = P.pos.clone().sub(move); for (let k = 1; k <= 6; k++) { const q = st0.clone().addScaledVector(move, k / 6), u = upAt(nb, q); if (q.distanceTo(nb.pos) < nb.R + nb.terrain.height(u) + 15 * K9) { P.pos.copy(q); break; } } }
+  if (nb?.terrain && P.state === 'fly' && !dead && alt < 20000 && move.length() > 3) { const st0 = P.pos.clone().sub(move); for (let k = 1; k <= 6; k++) { const q = st0.clone().addScaledVector(move, k / 6), u = upAt(nb, q); const qd = q.distanceTo(nb.pos); if (qd < nb.R + nb.terrain.floor(u, qd) + 15 * K9) { P.pos.copy(q); break; } } }
   if (nb && P.state === 'fly' && !dead) { const u = upAt(nb, P.pos);
     if (nb.kind === 'gas') { const dep = nb.R - P.pos.distanceTo(nb.pos); if (dep > nb.atm.H * .5) { shake = Math.max(shake, .4); if (dep > nb.atm.H * 3) die('The pressure took you, gently, then completely.'); } }
-    else if (nb.terrain) { const g = nb.R + nb.terrain.height(u) + (leaving || takeT > 0 ? 24 : 15) * K9, d = P.pos.distanceTo(nb.pos); if (d < g) { const vn = D.dot(u) * P.w + P.drift.dot(u); P.pos.copy(nb.pos).addScaledVector(u, g); if (vn < -140 && P.inv < 0) { die('You hit the ground at ' + dist(-vn) + '/s.'); } else if (vn < -45) { P.hull -= Math.min(45, -vn * .12); audio.boom(.4); shake = 1; P.w *= .35; P.drift.addScaledVector(u, 18 + -vn * .1); if (P.hull <= 0 && P.inv < 0) die('The ground was patient.'); } else { P.drift.addScaledVector(u, Math.max(0, 3 - P.drift.dot(u))); } } } }
+    else if (nb.terrain) { const d = P.pos.distanceTo(nb.pos), g = nb.R + nb.terrain.floor(u, d) + (leaving || takeT > 0 ? 24 : 15) * K9; /* cavity-aware: the ship can fly into craters */ if (d < g) { const vn = D.dot(u) * P.w + P.drift.dot(u); P.pos.copy(nb.pos).addScaledVector(u, g); if (vn < -140 && P.inv < 0) { die('You hit the ground at ' + dist(-vn) + '/s.'); } else if (vn < -45) { P.hull -= Math.min(45, -vn * .12); audio.boom(.4); shake = 1; P.w *= .35; P.drift.addScaledVector(u, 18 + -vn * .1); if (P.hull <= 0 && P.inv < 0) die('The ground was patient.'); } else { P.drift.addScaledVector(u, Math.max(0, 3 - P.drift.dot(u))); } } } }
   if (nb?.terrain && !dead && alt < 400 && (P.state === 'fly' || P.state === 'descend')) { const rp = P.pos.clone().sub(nb.pos), hitN = props.collide(rp, SCALE, 2); if (hitN) { P.pos.copy(rp).add(nb.pos); const vn = D.dot(hitN) * P.w + P.drift.dot(hitN); if (vn < -8) { P.hull -= Math.min(40, -vn * .12); audio.boom(.4); shake = Math.max(shake, .8); P.w *= .45; P.drift.addScaledVector(hitN, 8 - vn * .25); if (P.hull <= 0 && P.inv < 0) die('It was there first.'); } else P.drift.addScaledVector(hitN, 2); } }
   if (P.state === 'descend') { if (land.b !== nb && !land.b.terrain) stopLanding('Landing cancelled'); else { if (steerT >= 0 || keys.KeyX && !inside) stopLanding('Landing cancelled'); else landStep(dt); } }
   if (P.hull < 100) P.hull = Math.min(100, P.hull + dt * 4);
@@ -748,6 +1050,13 @@ function camera(dt, move) {
   crosshair.hidden=P.state!=='walk' || !walk.rover || dead || !helpHidden();
   if(P.state!=='walk' || !walk.rover || dead) {salvo.clear();keys.roverTap=keys.roverFire=false;}
   if (P.state!=='walk') audio.propulsion(0,0);
+  if(body.classList.contains('aboard')!==!!inside){
+    hudT=0;
+    $('#land').classList.remove('on');
+    $('#land span').textContent='';
+    body.classList.toggle('aboard',!!inside);
+  }
+  if(!inside)$('#lift')?.classList.remove('on');
   astronaut.group.visible = P.state === 'walk' && !dead;
   if (P.state === 'walk') {
     const b = nb, u = upAt(b, walk.pos);
@@ -804,21 +1113,20 @@ function camera(dt, move) {
     if (!walk.rover) usePack(walk.pack,dt,jets,!space && !down && !shift && !motion.lengthSq());
     const suit = astronaut.group;
     // Turn toward the travel direction without snapping on a strafe or stop.
-    const desired = walk.rover ? (motion.lengthSq() ? Math.atan2(-motion.dot(right),motion.dot(f)) : walk.turn) : walk.grounded || (walk.swimming && motion.lengthSq()) ? Math.atan2(-side,forward) : walk.flying ? 0 : walk.turn;
+    const desired = walk.rover ? (motion.lengthSq() ? Math.atan2(-motion.dot(right),motion.dot(f)) : walk.turn) : walk.grounded || ((walk.swimming || walk.diving) && motion.lengthSq()) ? Math.atan2(-side,forward) : walk.flying ? 0 : walk.turn;
     const delta = desired - walk.turn;
     walk.turn += Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*13));
     const facing = f.clone().applyAxisAngle(up,walk.turn);
     const deckUp=walk.rover ? walk.hoverUp : up;
     if(walk.rover) facing.addScaledVector(deckUp,-facing.dot(deckUp)).normalize();
     suit.quaternion.setFromRotationMatrix(m4.lookAt(V(),facing,deckUp));
-    if(walk.swimming) suit.rotateX(-.23*Math.min(1,walk.velocity.length()/4));
     if (walk.rover) {
       const bank=THREE.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-1,1)*Math.min(1,walk.velocity.length()/12);
       walk.bank=THREE.MathUtils.damp(walk.bank||0,bank,6,dt);
       suit.rotateZ(walk.bank*.19);
       rover.drive(dt,walk.velocity.length(),walk.home,walk.burst,walk.pressure,walk.airDrive);
     }
-    astronaut.animate(dt,walk.velocity.length(),!walk.grounded,jets.applyQuaternion(suit.quaternion.clone().invert()),walk.rover);
+    astronaut.animate(dt,walk.velocity.length(),!walk.grounded,jets.applyQuaternion(suit.quaternion.clone().invert()),walk.rover,false,walk);
     const firing=astronaut.wake.ports.reduce((peak,p)=>Math.max(peak,p.level),0);
     const drive=walk.rover ? Math.max(walk.airDrive,Math.min(1,walk.velocity.length()/40)) : 0;
     audio.propulsion(walk.rover ? .012+.043*drive+walk.burst*3 : firing,walk.rover ? .11+.23*drive+walk.pressure*.26 : 0);
@@ -849,14 +1157,22 @@ function camera(dt, move) {
     astronaut.wake.points.visible &&= suit.visible;
   }
   else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && !CREW.frozen; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
-    if (!document.pointerLockElement) { I.mx += mouse.x * Math.abs(mouse.x) * dt * 900; I.my += mouse.y * Math.abs(mouse.y) * dt * 500; }
+    if (!document.pointerLockElement && !I.orbit?.held) { I.mx += mouse.x * Math.abs(mouse.x) * dt * 900; I.my += mouse.y * Math.abs(mouse.y) * dt * 500; }
     const fl = FELT.clone().applyQuaternion(camQ.clone().invert()), gI = V(fl.x, -fl.z, fl.y); if (gI.length() > 98) gI.setLength(98); // the crew freezes above 10 g anyway
     const od = I.deck, mv = ok && !I.lift, lifting = I.tube && I.g > .15; stepBody(inn, I, gI, { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0, u: ok && !lifting ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: ok ? (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0) : 0, run: keys.ShiftLeft, dyaw: -I.mx * .0022, dpitch: -I.my * .0022 }, dt); I.mx = I.my = 0; if (I.lift) liftStep(I, dt); else if (I.deck !== od && !I.buck) toast(DECKS[I.deck]); if (!I.tube && !I.lift) liftSel = null; updLift();
     I.spot = inn.spots.find(s => s.deck === I.deck && Math.hypot(I.p.x - s.x, I.p.z - s.z) < s.r) || null; I.g = gI.length();
-    const qc = I.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), I.pitch)), eye = I.p.clone().addScaledVector(V(0, 1, 0).applyQuaternion(I.q), I.buck ? .45 : .7);
-    inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); inn.u.uAlarm.value = hole ? 1 : 0; inn.update(dt, THR, I.q); inn.pod.visible = !I.buck; inn.gimA.visible = true;
+    const {feet,eye,view:qc,visible}=cabinView(inn,I,dt);
+    const cabinQ=camQ.clone().multiply(inn.group.quaternion);
+    const suit=astronaut.group;
+    suit.visible=visible && !dead;
+    suit.position.copy(feet).sub(eye).applyQuaternion(cabinQ);
+    suit.quaternion.copy(cabinQ).multiply(I.q);
+    const speed=I.buck || I.lift?0:Math.hypot(I.v.x,I.v.z);
+    astronaut.animate(dt,speed,!I.buck && !I.lift && !I.tube && !I.ground,null,I.buck,I.buck);
+    $('#deck-name').textContent='Deck '+String(I.deck+1).padStart(2,'0')+'  ·  '+DECKS[I.deck]+'  /  P  Ship menu';
+    inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); inn.u.uAlarm.value = hole ? 1 : 0; inn.update(dt, THR, I.q); inn.pod.visible = true; inn.gimA.visible = true;
     if ((inn.tt -= dt) < 0) { inn.tt = .25; const [n, un] = speedText(P.w); inn.text([P.state === 'landed' ? `Landed on ${nb?.name}` : `${n} ${un}`, hold ? `Gear ${gearName(hold.n)}, ${hold.t}` : glide ? 'Autopilot' : 'Manual', `Waypoint: ${target?.name || 'none'}`, `Felt gravity ${gees(gI.length())}`, `Energy spent: ${si(st.spent || 0, 'J').replace(/<sup>/g, '^').replace(/<[^>]+>/g, '')}`]); }
-    cam.quaternion.copy(camQ).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
+    cam.quaternion.copy(cabinQ).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
   else if (gaze && target && !target.star) { if (!gz) { const l = target.sunDir && target.sunDir.lengthSq(); const d = P.pos.clone().sub(target.pos); gz = { a: l ? Math.atan2(target.sunDir.x, target.sunDir.z) + .8 : Math.atan2(d.x, d.z), p: 0 }; } gz.a += dt * .05; gz.p += dt * .1; const D = target.kind === 'rock' ? target.R * 2.6 : arrive(target) * 1.15; camPos.set(Math.sin(gz.a) * D, D * (.16 + .12 * Math.sin(gz.p)), Math.cos(gz.a) * D).add(target.pos); m4.lookAt(camPos, target.pos, V(0, 1, 0)); cam.quaternion.setFromRotationMatrix(m4); P.w = 0; P.pos.copy(camPos); P.q.copy(cam.quaternion); }
   else { const tall = nb && (P.state === 'landed' || (P.state === 'descend' && land && (land.phase === 'down' || F.dot(upAt(nb, P.pos)) > .55)) || (leaving && alt < 420)); if (tall) { const u = upAt(nb, P.pos), hh = (land?.h || V(1, 0, 0).applyQuaternion(P.q)).clone(); hh.addScaledVector(u, -hh.dot(u)); if (hh.lengthSq() < .01) hh.set(1, 0, 0).applyQuaternion(P.q).addScaledVector(u, -u.x); hh.normalize().addScaledVector(u, P.state === 'landed' ? -.02 : -.12); m4.lookAt(V(), hh, u); camQ.setFromRotationMatrix(m4); } else camQ.copy(P.q); camBase.slerp(camQ, 1 - Math.exp(-dt * 5.5)); if (!look.on) { look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.exp(-dt * 4); look.pitch *= Math.exp(-dt * 4); } look.q.setFromEuler(eul.set(look.pitch, look.yaw, 0, 'YXZ')); eul.order = 'XYZ'; cam.quaternion.copy(camBase).multiply(look.q); A.set(0, tall ? 1.2 : 3.4, tall ? 15 : 19).multiplyScalar(SCALE).applyQuaternion(cam.quaternion); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); if (nb?.terrain && alt < 400) { const u = upAt(nb, camPos), g = nb.R + nb.terrain.height(u) + 1.2, d = camPos.distanceTo(nb.pos); if (d < g) { camPos.addScaledVector(u, g - d); shipRel.addScaledVector(u, d - g); } } }
   if(P.state==='landed' && walk.parked && nb?.terrain)showParked(parkedPose(walk.parked,nb,exterior,dt),nb,dt);
@@ -871,19 +1187,55 @@ function camera(dt, move) {
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
   // light on the ship
   const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); let sI = 3, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .12 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .15; if (P.pos.length() > 2000 * AU) sI = .6; } sunL.intensity = sI;
+  if(inside){
+    hemi.position.set(0,1,0).applyQuaternion(ship.interior.group.quaternion).applyQuaternion(camQ);
+    hemi.color.set(0xe4f2ff);
+    hemi.groundColor.set(0x9c94a3);
+    hemi.intensity=1.65;
+    sunL.position.set(.56,1,-.38).applyQuaternion(ship.interior.group.quaternion).applyQuaternion(camQ);
+    sunL.color.set(0xffe6ce);
+    sunL.intensity=1.8;
+  }else hemi.groundColor.set(0x2a2622);
+  // Underground (in a cave or blasted tunnel): rock overhead keeps the sun
+  // and sky out, for everything lit by the scene lights.
+  if (!inside && nb?.terrain?.edits?.holes.length) { const E = nb.terrain.edits, loc = camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi), l = loc.length(), d = nb.R + E.height(loc.x / l, loc.y / l, loc.z / l, 2) - l, inC = E.holeDist(loc.x, loc.y, loc.z) < 0;
+    const want = inC ? Math.min(1, Math.max(0, (d - 2) / 8)) : 0; walk.under = (walk.under || 0) + (want - (walk.under || 0)) * Math.min(1, dt * 3); }
+  else walk.under = 0;
+  if (walk.under > .001) { sunL.intensity *= 1 - .96 * walk.under; hemi.intensity *= 1 - .9 * walk.under; }
+  const lightsOn=P.state==='walk' && walk.rover && !dead && walk.headlights!==false;
+  rover.setLights(lightsOn);
+  aimLights(astronaut.group,lightsOn);
+  perf?.begin('bodies');
+  // Rocks that just broke up, drawn as they were until their pieces are in.
+  for (let i = ghosts.length - 1; i >= 0; i--) {
+    const g = ghosts[i], f0 = g.frags[0], now = performance.now();
+    const done = now - g.t0 > 2500 || g.frags.every(f => !f.group || !f.terrain || (f.terrain.solid && f.terrain.solid.covered && f.terrain.solid.frame > 2));
+    if (done || !g.b.terrain) { if (g.msg) toast(g.msg); if (laser.detonate(g.b)) for (const f of g.frags) laser.rehome(g.b, f); perf?.event('swap', { body: g.b.name, pieces: g.frags.length, waitMs: Math.round(now - g.t0), timeout: now - g.t0 > 2500 }); for (const f of g.frags) if (f.group) f.group.visible = true; dematerialize(g.b); ghosts.splice(i, 1); continue; }
+  }
   // per-body sync
   const pxr = innerHeight * renderer.getPixelRatio() * post.scale / (2 * Math.tan(cam.fov * Math.PI / 360)), half = shared.uBeta.value > .001 ? -2 : Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .03;
-  for (const b of bodies) if (b.group) { if (b.terrain) {
+  for (const b of [...bodies, ...ghosts.map(g => g.b)]) if (b.group) { if (b.terrain) {
       b.terrain.u.uEconomy.value=post.economy;
       b.terrain.u.uDive.value=b===nb && P.state==='walk' && walk.diving ? Math.max(.01,walk.depth||0) : 0;
       if (b.terrain.sunRadius) b.terrain.sunRadius.value=sys.main.kind==='star' ? sys.main.R/camPos.distanceTo(sys.main.pos) : 0;
       b.terrain.update(camPos.clone().sub(b.pos), shared.uFwd.value, pxr, half); const tu = b.terrain.u; tu.uLampI.value = b === nb && alt < 300 ? 1 : 0; tu.uLamp.value.copy(ship.group.position);
+      tu.uSwimmer.value.set(0,0,0,0);
+      tu.uHot.value = b.hotT0 ? Math.max(0, 1 - (performance.now() - b.hotT0) / 40000) ** 1.6 : 0;
+      if(b===nb && P.state==='walk' && walk.swimming){
+        const p=astronaut.group.position;
+        tu.uSwimmer.value.set(p.x,p.y,p.z,.12+Math.min(1,walk.velocity.length()/4));
+        tu.uSwimDir.value.copy(walk.velocity).normalize();
+      }
       tu.uField.value.set(0,0,0,0);
       if(b===nb && rover.visible) {
         const p=rover.position;
         tu.uField.value.set(p.x,p.y,p.z,walk.rover?1+walk.pressure*.4+walk.burst*6:.65);
       } } else b.sync(camPos); }
+  perf?.end("bodies");
   pump(); (props.fogC ||= new THREE.Color()).setRGB(u_fog.x, u_fog.y, u_fog.z); props.fogK = nb?.terrain?.u.uFog.value ?? cloudIn*.02; props.update(nb ? camPos.clone().sub(nb.pos) : V(1, 0, 0), nb, P.state === 'fly' ? alt : Math.min(alt, 100), P.w);
+  // Natural caves around wherever you are near the ground.
+  if (nb?.terrain && nb.terrain.edits) { const loc = camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi); if (loc.length() < nb.R + 20000) (nb.caves ||= new Caves(nb)).update(loc, nb.terrain.edits); }
+  holeView.update(nb?.terrain ? nb : null, camPos);
   const shOn = nb && nb.terrain && alt < 6000 && shared.uBeta.value < .001; shadows.update(renderer, scene, nb ? nb.sunDir : V(0, 1, 0), nb ? camPos.clone().sub(nb.pos) : V(), shOn && upAt(nb, P.pos).dot(nb.sunDir) > -.05, nb?.terrain,props,post.economy);
   props.filterView(cam);
   // points
@@ -894,10 +1246,27 @@ function camera(dt, move) {
 }
 function speedText(w) { if (beta > .01) { if (gamma < 1.6) return [(beta).toFixed(4), 'c']; const nines = -Math.log10(1 / (gamma * gamma) / (1 + beta)); return [nines < 5 ? beta.toFixed(Math.min(7, Math.ceil(nines) + 1)) : `1 − 10⁻${[...String(Math.floor(nines + .03))].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')}`, 'c']; } return w < 1000 ? [w.toFixed(0), 'm/s'] : w < 1e6 ? [(w / 1e3).toFixed(w < 1e4 ? 2 : 1), 'km/s'] : [Math.round(w / 1e3).toLocaleString('en'), 'km/s']; }
 const gfmt = g => g < 100 ? g.toFixed(2) : g < 1e5 ? Math.round(g).toLocaleString('en') : sci(g);
+function cabinPrompt(I){
+  if(I.buck){
+    const gravity=I.g>.15?'felt gravity '+gees(I.g):'zero g';
+    return ['U','Unbuckle, '+gravity+' · E outside view'+(P.state==='landed'?' · B step outside':'')];
+  }
+  if(I.lift)return ['Lift','To '+DECKS[I.lift.to]];
+  if(inLift() && liftSel!=null && liftSel!==I.deck)return ['E','Go to '+DECKS[liftSel]];
+  if(I.spot){
+    const prompts={wardrobe:'Choose a suit and helmet',map:'Open the star map',hatch:P.state==='landed'?'Step outside':'Airlock locked in flight'};
+    return ['E',prompts[I.spot.id]];
+  }
+  if(inLift())return ['Space X','Choose a deck · E to go'];
+  if(I.p.distanceTo(CAPS)<2.8)return ['U','Buckle in'];
+  if(I.g<=.15)return ['0 g','WASD Space X push · Q R roll'];
+  return null;
+}
 function hud(dt) {
   drawMarkers(); const a = $('#aim'); a.style.transform = `translate(${mouse.px || innerWidth / 2}px,${mouse.py || innerHeight / 2}px)`; a.style.opacity = inside || look.on || gaze || P.state !== 'fly' ? 0 : 1; $('#reticle').style.opacity = inside || gaze || P.state !== 'fly' || Math.abs(look.yaw) + Math.abs(look.pitch) > .03 ? 0 : 1;
   if ((hovT -= dt) < 0) { hovT = .08; hover = pickHover(); }
-  drawDial(dt);
+  // The dial's 2D canvas costs GPU raster time; 30 Hz animates just as smoothly.
+  dialDt += dt; if (dialDt >= .032) { drawDial(dialDt); dialDt = 0; }
   { const el = $('#turn'); let s = ''; if (P.state === 'fly' && !inside && !glide && !gaze && P.w > LOWV) { const d = steerT > .25 ? F : head || cursorDir(true), [c, n] = turnAngle(D, d), a = Math.atan2(n, c); if (a > .002) { const w = turn && !locked ? Math.min(turn.goal, afterTurn(turn.w0, ...turnAngle(turn.from, d))) : afterTurn(P.w, c, n), g = gearAt(w); s = `${(a * 57.2958).toFixed(a < .17 ? 1 : 0)}° → ${g < 1.95 ? 'cruise' : gearName(Math.floor(g + .05))}`; } } if (el.textContent !== s) el.textContent = s; el.style.transform = `translate(${(mouse.px || innerWidth / 2) + 14}px,${(mouse.py || innerHeight / 2) - 24}px)`; el.style.opacity = steerT >= 0 || head || !locked ? 1 : .55; }
   if ((hudT -= dt) > 0) return; hudT = .1; const [n, un] = speedText(P.w); $('#speed b').textContent = `${n} ${un}`;
   $('#speed em').textContent = `relative to ${P.ref ? P.ref.name : sys.name}`; $('#speed span').textContent = P.state === 'landed' ? 'Landed' : P.state === 'walk' ? 'On foot' : P.state === 'descend' ? 'Landing' : glide ? 'Gliding' : gaze ? 'Gazing' : P.boostT ? 'Boost' : hold && hold.n !== 1 ? `Gear ${gearName(hold.n)}` : `Throttle ${Math.round(P.thr * 100)}%`; if (glide && hold) $('#speed span').textContent = `Gliding, gear ${gearName(hold.n)}`;
@@ -930,12 +1299,19 @@ function hud(dt) {
       }); } else walkT = P.state === 'walk' ? walkT : 0; }
   const b = nb, on = P.state !== 'walk' && b && (alt < Math.max(b.atm ? b.atm.top * 1.6 : 0, Math.min(b.R * .4, 150000))); $('#alt').classList.toggle('on', !!on);
   if (on) { const fA = P.state === 'walk' ? walk.pos.distanceTo(P.pos) : 0, hh = P.pos.distanceTo(b.pos) - b.R, d = b.atm ? Math.exp(-Math.max(0, hh) / b.atm.H) * b.atm.press : 0; $('#alt b').textContent = P.state === 'walk' ? dist(fA) + ' to ship' : P.state === 'landed' ? 'On the ground' : dist(Math.max(0, alt - 14)); const vs = upAt(b, P.pos).dot(D) * P.w + upAt(b, P.pos).dot(P.drift); $('#alt p').innerHTML = [P.state === 'fly' ? `${vs < 0 ? '↓' : '↑'} ${dist(Math.abs(vs))}/s` : '', `${b.name}, ${b.label.toLowerCase()}`, `Radius ${dist(b.R)}, gravity ${b.grav} g`, b.atm ? (d > 900 ? 'Crushing pressure' : d < .005 ? 'Edge of the atmosphere' : `Pressure ${d < .1 ? d.toFixed(3) : d.toFixed(2)} atm`) : 'No atmosphere', b.T !== undefined ? `${Math.round(b.T)} °C` : '', b.atm && b.kind === 'rock' && hh < b.atm.cloudH * 1.5 ? WEATHER[wx.f > .05 ? wx.k : 'clear'] : ''].filter(Boolean).join('<br>'); }
-  const l = $('#land'), t = inside ? (inside.buck ? ['U', `Unbuckle${inside.g > .15 ? `, felt gravity ${gees(inside.g)}` : ', zero g'}. E: outside view${P.state === 'landed' ? ' · B to step outside' : ''}`] : inside.spot ? ['E', { map: 'Open the star map', hatch: P.state === 'landed' ? 'Step outside' : 'Airlock, locked in flight' }[inside.spot.id]] : inside.p.distanceTo(CAPS) < 2.8 ? ['U', 'Buckle in'] : inside.lift ? ['Lift', `To ${DECKS[inside.lift.to]}`] : inside.tube && inside.g > .15 ? ['Space X', liftSel != null && liftSel !== inside.deck ? `${DECKS[liftSel]}, E to go` : 'Choose a deck, E to go'] : inside.g <= .15 ? ['0 g', `Floating, ${DECKS[inside.deck]}. WASD Space X push, Q R roll`] : null) : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
+  const l = $('#land'), t = inside ? cabinPrompt(inside) : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
   { const e = $('#energy'), r = e.classList.contains('on') ? e.getBoundingClientRect().bottom + 18 : 230; $('#sheet').style.top = Math.max(230, r) + 'px'; } $('#reticle .hull').style.strokeDasharray = `${P.hull < 99 ? P.hull / 100 : 0} 1`;
 }
 // ---------- loop
 let last=performance.now(), avg=16, meterTime=0, meterFrames=0;
-const quality=new Quality();
+const quality=new Quality(), gpuTimer=new GpuTimer(renderer.getContext());
+// A reduced render scale lowers the canvas resolution itself (the browser
+// scales it up), so post-processing never runs above the rendered size.
+function applyQuality() { const q = quality.settings, pr = Math.min(devicePixelRatio, 1.5) * q.scale; if (Math.abs(renderer.getPixelRatio() - pr) > 1e-3) { renderer.setPixelRatio(pr); resize(); } post.configure({ ...q, scale: 1 }); post.u.uSharp.value = Math.min(.9, Math.max(0, (devicePixelRatio / pr - 1) * .5)); }
+// Shader variants compiled off the critical moment (see Terrain.update).
+{ const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); for (const [k, n] of [['normal', 3], ['aux', 4], ['morph', 4], ['tile', 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n));
+  Terrain.warm = m => { const sc = new THREE.Scene(), me = new THREE.Mesh(geo, m); me.frustumCulled = false; sc.add(me); try { renderer.compile(sc, cam); } catch {} }; }
+const perf = import.meta.env.DEV ? perfLog(slow => { const r = renderer.info.render, c = laser.counts(), rs = rockStats(); return { st: P.state, nb: nb?.name, R: nb ? Math.round(nb.R) : null, alt: Number.isFinite(alt) ? Math.round(alt) : null, calls: r.calls, ktri: Math.round(r.triangles / 1000), scale: +post.scale.toFixed(2), ...c, rockQ: rs.queue, rockMs: rs.ms, ghosts: ghosts.length, bodies: bodies.length, ...(slow ? {} : { w: renderer.domElement.width, h: renderer.domElement.height }) }; }) : null;
 const profile=import.meta.env.DEV && import.meta.hot
   ? createProfile(renderer,row=>import.meta.hot.send('afterlight:frames',row)) : null;
 if(profile) {
@@ -951,10 +1327,10 @@ function graphicsUI() {
   $('#meter').textContent=$('#fps').hidden?'Show FPS':'Hide FPS';
 }
 graphicsUI();
-post.configure(quality.settings);
+applyQuality();
 $('#quality').onclick=()=>{
   quality.select({Auto:'Performance',Performance:'Quality',Quality:'Auto'}[quality.mode]);
-  post.configure(quality.settings);
+  applyQuality();
   graphicsUI();
   try { localStorage.setItem('afterlight-graphics',quality.mode); } catch {}
 };
@@ -967,16 +1343,18 @@ $('#meter').onclick=()=>{
 function measureFrame(raw) {
   if(document.hidden || warp || mode!=='flight' || raw<=0) return;
   avg+=(Math.min(raw,500)-avg)*.06;
-  if(quality.sample(raw)) post.configure(quality.settings);
+  if(quality.sample(raw, gpuTimer.ext ? gpuTimer.poll() : 0)) applyQuality();
   meterTime+=raw; meterFrames++;
   if(meterTime>=600) {
-    if(!$('#fps').hidden) $('#fps').textContent=Math.round(1000*meterFrames/meterTime)+' FPS · '+Math.round(post.scale*100)+'% · '+quality.mode;
+    if(!$('#fps').hidden) $('#fps').textContent=Math.round(1000*meterFrames/meterTime)+' FPS · '+Math.round(quality.settings.scale*100)+'% · '+quality.mode;
     meterTime=meterFrames=0;
   }
 }
 
-function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if (paused) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
+// GPU time of each frame's own work (not the wait for the next vsync).
+function frame(now) { requestAnimationFrame(frame); gpuTimer.begin(); try { frameBody(now); } finally { gpuTimer.end(); } }
+function frameBody(now) {
+  const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active){wardrobe.render(dt);return;} if (paused) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
   measureFrame(raw);
   if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; Promise.resolve(warp.fn()).catch(e => console.error(e)).then(() => { warp.ready = true; warp.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
@@ -985,9 +1363,10 @@ function frame(now) {
     const recording=profile && !document.hidden && !warp;
     if(recording) profile.start(inside ? 'cabin' : P.state!=='walk' ? P.state :
       walk.rover ? 'rover' : walk.flying ? 'jets' : 'walk');
-    if (mode === 'flight') { simulate(dt); hud(dt); }
+    if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('hud', () => hud(dt)); } else { simulate(dt); laserStep(dt); hud(dt); } }
     if(recording) profile.rendering();
-    post.render(scene, cam);
+    if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
+    perf?.frame(raw, gpuTimer.ms);
     if(recording) profile.end(raw,post.scale,nb?.terrain?.drawn||0,
       P.state==='walk' ? walk.velocity.length() : P.w,
       Number(P.state==='walk' && astronaut.wake.ports.some(port=>port.level>.1)));
@@ -999,4 +1378,93 @@ function begin(isNew) { audio.start(); if (isNew) { Object.assign(st, fresh()); 
 $('#begin').onclick = () => begin(false); $('#again').onclick = () => begin(true); if (save) { $('#begin').textContent = 'Continue'; $('#again').hidden = false; }
 $('#title p').innerHTML = 'A galaxy at its true size. Every star you can see is a place you can reach.<br>Fly close to light, land anywhere, and gather its seven colours.';
 gmap.D = gmap.tD = 57000; gmap.e = .42; loadGalaxy(); { const m = stars.marks[0]; sky.bakeNow(stars, V(m.x, m.y, m.z)); } drawSpectrum(); requestAnimationFrame(frame);
-if (import.meta.env.DEV) window.__g = { st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };
+// Dev only: ?surface continues the game and, unless already on the ground,
+// puts the ship down on the nearest world with terrain and steps outside.
+function devLand(db){ db??=upAt(nb,P.pos).applyQuaternion(nb.spinQ.clone().invert()); land={b:nb,db}; touchDown(); }
+// Dry, gentle ground on b near direction u (world), in the body frame.
+function dryGround(b, u) {
+  for(let i=0,best=-1e9,base=u.clone();i<400;i++){
+    const a=i*2.39996,r=Math.sqrt(i)*.004,t=V(1,0,0).cross(base).normalize(),w=base.clone().cross(t);
+    const d=base.clone().addScaledVector(t,Math.cos(a)*r).addScaledVector(w,Math.sin(a)*r).normalize();
+    const h=b.terrain.raw(d),e=60/b.R,slope=Math.abs(b.terrain.raw(d.clone().addScaledVector(t,e).normalize())-h);
+    const score=(h>4||!b.P.sea?0:-1e6+h)-slope*20;
+    if(score>best){best=score;u=d;}
+    if((h>4||!b.P.sea)&&slope<6)break;
+  }
+  return u.clone().applyQuaternion(b.spinQ.clone().invert());
+}
+// Back in the pilot seat and free flight, whatever we were doing.
+function toCockpit() {
+  if (inside) leaveInside();
+  if (P.state === 'walk') { walk.pos.copy(P.pos); board(true); }
+  if (P.state === 'descend') stopLanding('Cancelled');
+  P.landing = null; land = null; P.state = 'fly'; P.thr = 0; P.w = 0; glide = false; AP = null; hold = null; matchV.set(0, 0, 0); matching = null;
+}
+// how: 'walk' (step out), 'ship' (landed), 'hover' (5 km up) or 'far' (one radius up).
+function goSurface(b, how = 'walk') {
+  if (!b) return;
+  jumped();
+  if (P.state === 'walk' || P.state === 'landed' || P.state === 'descend' || inside) toCockpit();
+  if (!b.terrain) { materialize(b); sysG.add(b.group); }
+  const db = dryGround(b, P.pos.clone().sub(b.pos).normalize());
+  const u = db.clone().applyQuaternion(b.spinQ);
+  P.pos.copy(b.pos).addScaledVector(u, b.R + Math.max(0, b.terrain.raw(u)) + (how === 'far' ? b.R : how === 'hover' ? 5000 : 2500)); P.w = 0; target = b; P.ref = b;
+  // One radius up, the whole world in view.
+  if (how === 'far') { P.q.setFromUnitVectors(V(0, 0, -1), u.clone().negate()); toast(`${dist(b.R)} above ${b.name}`); return; }
+  if (how === 'hover') { const t = V().crossVectors(u, V(0, 1, 0)).normalize(); P.q.setFromUnitVectors(V(0, 0, -1), t.addScaledVector(u, -.6).normalize()); toast(`5 km above ${b.name}`); return; }
+  const near = setInterval(() => { if (nb !== b || !b.terrain.ready) return; clearInterval(near); devLand(db); if (how === 'walk') setTimeout(stepOut, 400); }, 200);
+}
+// In the ship, stopped 3 radii from the asteroid closest to size R, facing it.
+// A jump in place is not an acceleration: the crew stays awake.
+function jumped() { EN.skip = true; vSkip = true; EN.a = 0; CREW.frozen = false; CREW.calm = 0; }
+function goAsteroid(R) {
+  jumped();
+  const as = bodies.filter(b => b.type === 'asteroid' || b.fragment);
+  if (!as.length) { toast('No asteroids in this system'); return; }
+  const a = as.sort((x, y) => Math.abs(Math.log(x.R / R)) - Math.abs(Math.log(y.R / R)))[0];
+  toCockpit();
+  const dir = V(.3, .5, 1).normalize();
+  P.pos.copy(a.pos).addScaledVector(dir, a.R * 3 + 400); target = a; P.ref = a;
+  P.q.setFromUnitVectors(V(0, 0, -1), dir.clone().negate());
+  toast(`${a.name}: ${dist(a.R * 2)} across`);
+}
+// Insert: situations to jump straight into.
+let adminT = -1e9;
+function adminMenu(open = $('#admin').hidden) {
+  const e = $('#admin');
+  e.hidden = !open;
+  adminT = performance.now();
+  if (!open) { document.activeElement?.blur?.(); return; }
+  document.exitPointerLock?.();
+  const L = e.querySelector('div');
+  L.textContent = '';
+  const row = (label, acts) => {
+    const r = document.createElement('p');
+    r.append(Object.assign(document.createElement('span'), { textContent: label }));
+    for (const [t, fn] of acts) r.append(Object.assign(document.createElement('button'), { textContent: t, onclick: () => { adminMenu(false); fn(); } }));
+    L.append(r);
+  };
+  const as = bodies.filter(b => b.type === 'asteroid' || b.fragment);
+  if (as.length) row('In the ship by an asteroid', [['~300 m', () => goAsteroid(150)], ['~1 km', () => goAsteroid(500)], ['~5 km', () => goAsteroid(2500)], ['largest', () => goAsteroid(1e9)]]);
+  for (const b of bodies.filter(b => b.kind === 'rock' && b.type !== 'asteroid' && !b.fragment).sort((x, y) => x.pos.distanceTo(P.pos) - y.pos.distanceTo(P.pos)))
+    row(`${b.name} · ${b.label || b.type} · ${dist(b.R * 2)}`, [['On foot', () => goSurface(b, 'walk')], ['Landed', () => goSurface(b, 'ship')], ['Hover 5 km', () => goSurface(b, 'hover')], ['Hover 1 radius', () => goSurface(b, 'far')]]);
+}
+const devSurface = new URLSearchParams(location.search).get('surface');
+const TEST_SPAWN = import.meta.env.DEV && !new URLSearchParams(location.search).has('nospawn');
+if (import.meta.env.DEV && devSurface !== null && !TEST_SPAWN) {
+  setTimeout(()=>begin(false),600);
+  const wait=setInterval(async()=>{
+    if(!started || warp || mode!=='flight')return;
+    clearInterval(wait);
+    if(P.state==='walk'||P.state==='landed'){ if(P.state==='landed'&&devSurface!=='ship')stepOut(); return; }
+    const b=devSurface==='tube'?bodies.filter(x=>x.mineral&&x.kind==='rock'&&x.type!=='asteroid').sort((x,y)=>x.pos.distanceTo(P.pos)-y.pos.distanceTo(P.pos))[0]:target?.terrain?target:bodies.filter(x=>x.terrain).sort((x,y)=>x.pos.distanceTo(P.pos)-y.pos.distanceTo(P.pos))[0];
+    goSurface(b, devSurface === 'ship' ? 'ship' : 'walk');
+  },200);
+}
+// TESTING (remove later): every dev load starts in front of a 1 km asteroid,
+// whatever the save or the URL says.
+if (TEST_SPAWN) {
+  setTimeout(() => { if (!started) begin(false); }, 600);
+  const wait = setInterval(() => { if (!started || warp || mode !== 'flight') return; clearInterval(wait); goAsteroid(500); }, 250);
+}
+if (import.meta.env.DEV) window.__g = { laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };

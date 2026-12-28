@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {rng,clock} from './glsl.js';
+import {noise} from './height.js';
 
 // Faceted strata share vertices along each fracture line. The same triangles
 // form the collision shell, including the inside of a lava tube.
@@ -12,27 +13,33 @@ export function formation(seed,kind,base,ore) {
   const join=(a,b,color)=>{
     for(let j=0;j<a.length;j++){
       const k=(j+1)%a.length;
-      const tint=color.clone().multiplyScalar(rand.range(.85,1.15));
+      const tint=color.clone().multiplyScalar(rand.range(.95,1.05));
       face(a[j],b[j],a[k],tint);
       face(a[k],b[j],b[k],tint);
     }
   };
   if(kind==='tube'){
+    // Dense enough that the walls read as rock: coherent relief at three
+    // scales, flow ridges along the tube and a lumpy floor line.
+    const NI=66,NJ=48,o=seed*.37;
+    const relief=(x,y,z,k)=>.11*noise(x*1.3+o,y*1.3,z*1.1,seed+k)+.05*noise(x*3.7,y*3.7+o,z*3.2,seed+k+1)+.022*noise(x*9,y*9,z*8+o,seed+k+2);
     let last;
-    for(let i=0;i<=22;i++){
-      const z=(i-11)*.19, row=[];
-      for(let side of [1,-1]) for(let j=0;j<=16;j++){
-        const angle=Math.PI*(side>0?j:16-j)/16;
-        const radius=(side>0?rand.range(1.05,1.36):rand.range(.65,.78))+.07*Math.sin(i*.68);
-        row.push([Math.cos(angle)*radius+.22*Math.sin(z*1.6),
-          Math.sin(angle)*radius*1.2-(j===0||j===16?.74:0),z+rand.range(-.06,.06)]);
+    for(let i=0;i<=NI;i++){
+      const z=(i-NI/2)*.19*22/NI, row=[];
+      for(let side of [1,-1]) for(let j=0;j<=NJ;j++){
+        const angle=Math.PI*(side>0?j:NJ-j)/NJ,c=Math.cos(angle),sn=Math.sin(angle);
+        const ridge=.035*Math.sin(angle*7+noise(z*.8,c,sn,seed+9)*3)*(side>0?1:.6);
+        const radius=(side>0?1.2:.715)+.07*Math.sin(z/.19*.68)+relief(c,sn,z,side>0?0:5)*(side>0?1:.55)+ridge;
+        row.push([c*radius+.22*Math.sin(z*1.6),
+          sn*radius*1.2-(j===0||j===NJ?.74:0),z+.03*noise(c*2,sn*2,z*2,seed+7)]);
       }
-      if(last) join(last,row,base.clone().multiplyScalar(i%4===0?.46:.87));
-      if(!i||i===22) for(let j=0;j<16;j++){
+      const tone=.68+.24*noise(z*1.4,0,0,seed+11)+(i%9===0?-.12:0);
+      if(last) join(last,row,base.clone().multiplyScalar(tone));
+      if(!i||i===NI) for(let j=0;j<NJ;j++){
         const tint=base.clone().lerp(ore,.17);
         // The two end rings have opposite winding. Keep the shell oriented
         // consistently so solid sampling leaves both tunnel mouths open.
-        const a=row[j],b=row[j+1],c=row[32-j],d=row[33-j];
+        const a=row[j],b=row[j+1],c=row[2*NJ-j],d=row[2*NJ+1-j];
         if(i){face(a,d,b,tint);face(b,d,c,tint);}
         else {face(a,b,d,tint);face(b,c,d,tint);}
       }
@@ -43,18 +50,30 @@ export function formation(seed,kind,base,ore) {
     for(let i=0;i<(vent?1:7);i++){
       const a=i*2.4,x=i?Math.sin(a)*.59:0,z=i?Math.cos(a)*.45:0;
       const w=vent?1:i?rand.range(.15,.43):.55,h=vent?.87:i?rand.range(.28,1.45):1.66;
-      const sides=vent?17:7, lean=vent?0:rand.range(-.34,.34);
+      const sides=vent?17:24, lean=vent?0:rand.range(-.34,.34);
       const rings=vent?[[-.5,1],[.21,.88],[.28,.92],[.7,.49],[.91,.4],[1,.44],[.98,.25],[.73,.17],[.72,0]]:
         [[-.85,1],[.17,1],[.35,.78],[.4,.94],[.52,.9],[.55,.72],[.72,.68],[.74,.94],[.91,.9],[1,.72],[1,0]];
       let last;
-      for(const [y,r] of rings){
+      // Insert a ring between each designed pair and roughen every vertex
+      // with coherent noise, so faces read as weathered rock, not facets.
+      const dense=[];
+      rings.forEach(([y,r],k)=>{
+        if(k&&!vent){const [y0,r0]=rings[k-1];for(const f of [1/3,2/3])dense.push([y0+(y-y0)*f,(r0+(r-r0)*f)*rand.range(.93,1.05),1]);}
+        dense.push([y,r,0]);
+      });
+      let band=rand.range(.7,1.15);
+      for(const [y,r,mid] of dense){
         const row=[];
         for(let j=0;j<sides;j++){
-          const theta=j*2*Math.PI/sides+a, d=w*r*rand.range(.89,1.12);
-          row.push([x+d*Math.cos(theta)+lean*y,h*(y+.038*Math.cos(theta*3)*r),z+d*Math.sin(theta)]);
+          const theta=j*2*Math.PI/sides+a, c=Math.cos(theta), sn=Math.sin(theta);
+          const rough=vent?0:.15*noise(c*1.7+i*3.1,y*3.2,sn*1.7,seed)+.07*noise(c*4.3,y*8.1+i,sn*4.3,seed+1)+.03*noise(c*10,y*19+i,sn*10,seed+3)+.04*Math.sin(theta*9+noise(c,y*2,sn,seed+4)*4);
+          const d=w*r*(rand.range(.95,1.05)+rough);
+          row.push([x+d*c+lean*y,h*(y+.038*Math.cos(theta*3)*r+(vent?0:.025*noise(c*3,y*5,sn*3,seed+2))),z+d*sn]);
         }
+        // Strata: each layer keeps one tone, a few shift sharply.
+        if(!mid && rand()<.45)band=rand.range(.6,1.2);
         if(last) join(last,row,vent && y<=.73 && r<.2?ore.clone().multiplyScalar(3):
-          base.clone().multiplyScalar(rand.range(.45,1.25)));
+          base.clone().multiplyScalar(band*rand.range(.92,1.08)));
         last=row;
       }
     }
@@ -63,7 +82,17 @@ export function formation(seed,kind,base,ore) {
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geo.computeVertexNormals();
+  smoothFacets(geo,.75);
   return geo;
+}
+// Blend flat face normals toward the normal averaged over every face that
+// shares the vertex, keeping a hint of the fracture planes.
+function smoothFacets(geo,k){
+  const p=geo.attributes.position,n=geo.attributes.normal,sum=new Map(),key=i=>`${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+  for(let i=0;i<p.count;i++){const q=key(i),a=sum.get(q)||[0,0,0];a[0]+=n.getX(i);a[1]+=n.getY(i);a[2]+=n.getZ(i);sum.set(q,a);}
+  for(let i=0;i<p.count;i++){const a=sum.get(key(i)),l=Math.hypot(...a)||1;
+    const x=n.getX(i)*(1-k)+a[0]/l*k,y=n.getY(i)*(1-k)+a[1]/l*k,z=n.getZ(i)*(1-k)+a[2]/l*k,m=Math.hypot(x,y,z)||1;
+    n.setXYZ(i,x/m,y/m,z/m);}
 }
 
 // One draw for the whole field. A different ballistic spray cycle per vent.

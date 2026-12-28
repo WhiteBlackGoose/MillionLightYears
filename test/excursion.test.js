@@ -8,9 +8,9 @@ test('a saved excursion stays fixed to a moving and rotating planet',()=>{
   const body={name:'Ice',pos:new Vector3(1e9,0,0),terrain:{q:new Quaternion(),qi:new Quaternion()}};
   const ship={pos:new Vector3(1e9,100,0),q:new Quaternion()};
   const walk={pos:new Vector3(1e9,90,30),fwd:new Vector3(1,0,0),velocity:new Vector3(2,0,0),
-    yaw:1,pitch:.4,turn:.3,vy:4,grounded:false,burstMode:true,burstSpread:43};
+    yaw:1,pitch:.4,turn:.3,vy:4,grounded:false,headlights:false,burstMode:true,burstSpread:43};
   const data=JSON.parse(JSON.stringify(saveExcursion(body,ship,walk,83)));
-  walk.burstSpread=28;walk.burstMode=false;
+  walk.burstSpread=28;walk.burstMode=false;walk.headlights=true;
   body.pos.set(0,0,1e9);
   body.terrain.q.setFromAxisAngle(new Vector3(0,1,0),Math.PI/2);
   assert.ok(restoreExcursion(data,body,ship,walk));
@@ -22,6 +22,7 @@ test('a saved excursion stays fixed to a moving and rotating planet',()=>{
   assert.equal(walk.vy,4);
   assert.equal(walk.pitch,.4);
   assert.equal(walk.burstSpread,43);
+  assert.equal(walk.headlights,false);
   assert.equal(walk.burstMode,true);
   assert.equal(restoreExcursion(null,body,ship,walk),false);
 });
@@ -45,4 +46,20 @@ test('jet rises and decays gradually, particles outlive ignition and vacuum has 
   for(let i=0;i<90;i++) step(0,0);
   assert.equal(wake.points.visible,false);
   assert.equal(wake.ports[0].mesh.visible,false);
+});
+
+test('headlights follow the rover nose and bank and switch off without moving it',async()=>{
+  const {aimLights,lamps}=await import('../src/headlights.js');
+  const pose=new Group();
+  pose.position.set(1,-2,5);
+  pose.rotation.set(.65,-1.7,.3);
+  const local=v=>v.applyQuaternion(pose.quaternion.clone().invert());
+  aimLights(pose,true);
+  const p=new Vector3().copy(lamps.uLampOrigin.value).sub(pose.position);
+  assert.ok(local(p).distanceTo(new Vector3(0,.22,-1.76))<1e-6);
+  assert.ok(local(lamps.uLampForward.value.clone()).distanceTo(new Vector3(0,0,-1))<1e-6);
+  assert.equal(lamps.uLampOrigin.value.w,1);
+  aimLights(pose,false);
+  assert.equal(lamps.uLampOrigin.value.w,0);
+  assert.deepEqual(pose.position.toArray(),[1,-2,5]);
 });

@@ -18,7 +18,9 @@ export function advanceRover(walk,body,props,dt,input,boost,heading) {
   const gravity=Math.max(.002,body.g);
   const tilt=walk.hoverUp ??= up.clone();
   const along=new Vector3(), across=new Vector3();
-  const heightAt=(x,z)=>body.terrain.height(sample.copy(pos)
+  // Ground at the deck's level: the floor of a cavity when inside one.
+  const gnd=dir=>body.terrain.floor ? body.terrain.floor(dir,pos.length()-DECK+.4) : body.terrain.height(dir);
+  const heightAt=(x,z)=>gnd(sample.copy(pos)
     .addScaledVector(right,x).addScaledVector(forward,z).normalize());
   let blocked=false;
   walk.airDrive=0;
@@ -33,7 +35,7 @@ export function advanceRover(walk,body,props,dt,input,boost,heading) {
     if(Math.abs(forward.dot(up))>.999999*forward.length()) forward.set(Math.abs(up.x)<.8?1:0,0,Math.abs(up.x)<.8?0:1);
     right.crossVectors(forward,up).normalize();
     forward.crossVectors(up,right).normalize();
-    const ground=body.terrain.height(up);
+    const ground=gnd(up);
     const altitude=pos.length()-body.R-DECK-ground;
     const fl=heightAt(-.866,1.04), fr=heightAt(.866,1.04);
     const rl=heightAt(-.926,-1.04), rr=heightAt(.926,-1.04);
@@ -114,13 +116,13 @@ export function advanceRover(walk,body,props,dt,input,boost,heading) {
       offset.copy(across).multiplyScalar(x).addScaledVector(along,z);
       sample.copy(pos).addScaledVector(up,-DECK).add(offset);
       const r=sample.length();
-      const floor=body.R+body.terrain.height(sample.divideScalar(r));
+      const floor=body.R+gnd(sample.divideScalar(r));
       const intrusion=floor+.37-r;
       if(intrusion<=0) continue;
       // A downhill-facing skid may be many metres above the centre ground.
       // Resolve steep contacts horizontally so a wall cannot act as a shelf.
       const tip=probe.copy(sample).multiplyScalar(r);
-      const at=(axis,d)=>body.terrain.height(sample.copy(tip).addScaledVector(axis,d).normalize());
+      const at=(axis,d)=>gnd(sample.copy(tip).addScaledVector(axis,d).normalize());
       const dx=(at(right,.08)-at(right,-.08))/.16;
       const dz=(at(forward,.08)-at(forward,-.08))/.16;
       const slope=Math.hypot(dx,dz);
@@ -133,7 +135,7 @@ export function advanceRover(walk,body,props,dt,input,boost,heading) {
         continue;
       }
       const travel=velocity.length()*h;
-      if(travel>1e-7 && floor-body.R-body.terrain.height(sample.copy(tip).addScaledVector(velocity,-h).normalize())>travel*(MAX_GRADE+.001)) {
+      if(travel>1e-7 && floor-body.R-gnd(sample.copy(tip).addScaledVector(velocity,-h).normalize())>travel*(MAX_GRADE+.001)) {
         pos.addScaledVector(velocity,-h);
         velocity.set(0,0,0);
         blocked=walk.wallContact=true;
@@ -168,6 +170,18 @@ export function advanceRover(walk,body,props,dt,input,boost,heading) {
         if(vertical>.5 && walk.vy<0) walk.vy=0;
         if(vertical<-.5 && walk.vy>0) walk.vy=0;
       }
+    }
+    // Cavity walls and ceiling: back out of the rock and slide along it.
+    for(const [x,z,y,m] of [[0,0,-DECK+.3,1.1],[0,1.9,-DECK+.4,.6],[0,-1.7,-DECK+.4,.6],[1,0,-DECK+.4,.6],[-1,0,-DECK+.4,.6],[0,0,.3,.6]]) {
+      probe.copy(pos).addScaledVector(right,x).addScaledVector(forward,z).addScaledVector(up,y);
+      const d=body.terrain.pushOut?.(probe,m);
+      if(!d) continue;
+      pos.add(d);
+      const n=d.normalize(),into=velocity.dot(n);
+      if(into<0) velocity.addScaledVector(n,-into);
+      const v=n.dot(up);
+      if(v>.5 && walk.vy<0) walk.vy=0;
+      if(v<-.5 && walk.vy>0) walk.vy=0;
     }
   }
   up.copy(pos).normalize();
