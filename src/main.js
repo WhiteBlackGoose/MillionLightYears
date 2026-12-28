@@ -209,8 +209,8 @@ function drawDial(dt) { const gp = gearPos(), g = hold ? hold.n : Math.max(gp > 
   dial.draw(dt, { gp, sel: hold ? hold.n : -1, label: hole ? 'Fall' : hold ? gearName(hold.n) : gearName(g), speed: SET[g][2], energy: kinetic(SET[g][0]), segE, power: busy, sign: EN.sign, up: b < TOP ? Math.abs(kinetic(SET[b + 1][0]) - E) : null, down: c > 0 ? Math.abs(E - kinetic(SET[c - 1][0])) : null, mode: hole ? 'NO WAY BACK' : escapeG ? 'ESCAPING' : leaving ? 'LEAVING' : coast ? 'COASTING' : !locked && P.w > LOWV ? 'CHANGING COURSE' : glide ? (hold ? 'AUTOPILOT, GEAR SET' : 'AUTOPILOT') : hold ? 'GEAR SET' : 'MANUAL' }); }
 const drawGears = () => { $('#spent').innerHTML = `<b>Energy spent ${si(st.spent || 0, 'J')}</b><br>= ${mass(st.spent || 0)} of mass`; };
 function startGlide() { tracking = null; AP = null; say(`Autopilot engaged. Destination, ${target.name}`); coast = false; leaving = null; if (hold && (hold.n < 2 || hold.auto)) hold = null; glide = true; gaze = false; head = null; if (target.star) startTrip(target.name); }
-function startTrip(name) { legStart(); const A = target.star ? starRel(target.star, V()) : target.pos; trip = { name, E: 0, g: 0, crew: 0, t: 0, y0: st.years, d: A.distanceTo(P.pos), peak: 0 }; $('#report').classList.remove('on'); }
-let repT; function endTrip(ok) { const t = trip; trip = null; if (t.t < 1) return; const E = t.E, r = $('#report'); r.querySelector('h3').textContent = ok ? `Journey to ${t.name}` : `Journey to ${t.name}, interrupted`; const rows = [['Energy used', si(E, 'J')], ['Equivalent mass, E = mc²', mass(E)], ['', ships(E)], ['For comparison', compare(E)], ['Distance', dist(t.d)], ['Ship time', span(t.t)], ['Crew awake', span(t.crew)], ['Time outside', span((st.years - t.y0) * 3.156e7)], ['Peak acceleration felt', gees(t.g)], ['Peak γ', gfmt(t.peak)]]; r.querySelector('dl').innerHTML = rows.filter(q => q[1]).map(q => `<dt>${q[0]}</dt><dd>${q[1]}</dd>`).join(''); r.classList.add('on'); clearTimeout(repT); repT = setTimeout(() => r.classList.remove('on'), 90000); }
+function startTrip(name) { legStart(); const A = target.star ? starRel(target.star, V()) : target.pos; trip = { name, E: 0, g: 0, crew: 0, t: 0, y0: st.years, d: A.distanceTo(P.pos), peak: 0 }; }
+function endTrip() { trip = null; }
 function energyStep(dt) {
   const E = kinetic(P.w), dE = E - EN.last, freeBrake = (nb?.atm && P.pos.distanceTo(nb.pos) - nb.R < nb.atm.top && dE < 0 && !keys.KeyX) || dead || P.state !== 'fly'; EN.last = E;
   // proper acceleration: what is felt on board, exact near c as well
@@ -362,17 +362,19 @@ function breakApart(b, t, live = true, blast = null, pre = null) {
   }
   return true;
 }
-const weaponsReady = () => mode === 'flight' && !paused && !dead && !warp && !inside && (P.state === 'fly' || P.state === 'landed') && helpHidden();
-let missileQ = false, splitQ = false, reload = 0;
+const weaponsReady = () => mode === 'flight' && !paused && !dead && !warp && !inside && P.state !== 'walk' && helpHidden();
+// A press waits here until the tube is loaded, it is never lost: the reload
+// runs on the clock, not on frames (they get long while a rock breaks up).
+let shotQ = [], loaded = 0;
+function pressMissile(kind) { if (shotQ.length < 3) shotQ.push(kind); }
 
 function laserStep(dt) {
-  const from = ship.group.position.clone().add(camPos).addScaledVector(F, 9 * SCALE);
-  reload -= dt;
-  // H: one missile per press, repeating while held (not with Shift: that is the splitter).
-  const fireMissile = weaponsReady() && (missileQ || (keys.KeyH && !keys.ShiftLeft && !keys.ShiftRight && reload <= 0)); missileQ = false;
-  // Q: the two-stage splitting charge (one per press).
-  const fireSplit = !fireMissile && weaponsReady() && splitQ && reload <= 0; splitQ = false;
-  if (fireMissile) reload = .35; if (fireSplit) reload = 1.2;
+  const from = ship.group.position.clone().add(camPos).addScaledVector(F, 9 * SCALE), now = performance.now();
+  if (!weaponsReady()) shotQ.length = 0;
+  // H: a missile per press, repeating while held. Shift+H: the splitting charge.
+  else if (!shotQ.length && keys.KeyH && !keys.ShiftLeft && !keys.ShiftRight && now >= loaded) shotQ.push('missile');
+  const shot = shotQ.length && now >= loaded ? shotQ.shift() : null, fireMissile = shot === 'missile', fireSplit = shot === 'splitter';
+  if (shot) loaded = now + (fireSplit ? 900 : 350);
   if (perf && (fireMissile || fireSplit)) perf.event(fireSplit ? 'splitter' : 'missile', { target: target?.name, R: target ? Math.round(target.R) : null, d: target ? Math.round(target.pos.distanceTo(P.pos)) : null });
   const s = laser.update({ dt, fire: false, missile: fireMissile ? 'missile' : fireSplit ? 'splitter' : false, from, aimFrom: camPos.clone(), aimDir: cursorDir(true), keep: P.state === 'landed' ? P.pos.clone() : null, camPos, bodies, t: st.earthT || 0, camera: cam, ref: P.ref || nb,
     onRockHit: (b, blast) => { if (bodies.includes(b)) breakApartAsync(b, st.earthT || 0, blast); },
@@ -653,7 +655,6 @@ addEventListener('keydown', e => {
     if ((e.code === 'KeyE' || e.code === 'Enter') && liftSel != null && liftSel !== I.deck) { liftGo(liftSel); return; } }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg) { const d = +dg[1]; setSpeed(d < 2 ? d : gid(d, 0)); return; }
   switch (e.code) {
-    case 'Enter': $('#report').classList.remove('on'); break;
     case 'KeyM': freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); break;
     case 'KeyT': pickTarget(); break;
     case 'Space':
@@ -701,7 +702,7 @@ addEventListener('keydown', e => {
     case 'KeyO': if (!inside || inside.buck) { solarOpen(); break; } break;
     // H: missile (held: keeps firing). Shift+H: the two-stage splitting charge.
     case 'KeyH': if (!e.repeat && P.state === 'walk' && walk.rover && !inside && !dead && !warp) { keys.roverFire = keys.roverTap = true; break; }
-      if (!e.repeat && P.state !== 'walk' && !inside) { if (e.shiftKey) splitQ = true; else if (reload <= 0) missileQ = true; } break;
+      if (!e.repeat && P.state !== 'walk' && !inside) pressMissile(e.shiftKey ? 'splitter' : 'missile'); break;
     case 'KeyI': sheetOn = !sheetOn; toast(sheetOn ? 'Data sheet on' : 'Data sheet off'); break;
     case 'KeyQ':
       if(P.state==='walk' && walk.rover && !warp){ walk.burstMode=!walk.burstMode; updateRoverAim(); toast(walk.burstMode?'Burst ×5':'Single'); }
@@ -729,6 +730,12 @@ addEventListener('keydown', e => {
     case 'KeyN': toast(audio.mute() ? 'Sound off' : 'Sound on'); break;
   }
 });
+// A clicked button keeps the focus, and Enter or Space would press it again
+// much later ("Fly there", at full speed). In flight no button keeps it.
+addEventListener('click', e => { if (e.detail > 0 && mode === 'flight' && !paused) e.target.closest?.('button,[tabindex]')?.blur(); });
+let tabbed = false; // reached with Tab on purpose: then Enter is meant for it
+addEventListener('pointerdown', () => { tabbed = false; }, true);
+addEventListener('keydown', e => { if (e.code === 'Tab') tabbed = true; if (!tabbed && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && mode === 'flight' && !paused && helpHidden() && $('#admin').hidden && !tut.on && !wardrobe.active && document.activeElement?.closest?.('button,a,[role=button],[tabindex]')) { e.preventDefault(); document.activeElement.blur(); } }, true);
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') keys.roverFire = false; });
 let lastPick = 0;
 function pickTarget() { const f = V(0, 0, -1).applyQuaternion(P.q), now = performance.now(); const s = bodies.filter(b => !b.swarm || b.pos.distanceTo(P.pos) < 1e8).map(b => { const r = b.pos.clone().sub(P.pos), d = r.length(); return [b, Math.acos(Math.max(-1, Math.min(1, r.dot(f) / d))) - Math.min(.6, b.R / d)]; }).sort((a, b) => a[1] - b[1]); const st0 = stars.pick(galPos(), f, .9992);
