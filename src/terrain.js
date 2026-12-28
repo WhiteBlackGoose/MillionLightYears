@@ -237,16 +237,13 @@ if(sand>.02&&f4>0.){float w=sin((X.x*96.+X.z*64.+X.y*32.)*6.28318/512.+a2.r*9.+a
        gr+=ckG*(1.-snow*.5);
        gr-=up*dot(gr,up);vec3 Nb=normalize(N-gr*(.55+.55*rk)*(1.-snow*.6));
        float water=uDive>0.?0.:uSea*smoothstep(.0,-1.2,vA.x),spec=0.;vec3 emi=vec3(0);
-       // Polished outcrop with a luminous core. The mesh field follows the
-       // actual geology, texture coordinates remain continuous across tiles.
+       // Exposed seams are bare rock with a hint of their mineral. No glow:
+       // only molten rock shines (below).
        alb=mix(alb,vec3(.048,.031,.023),clamp(-vA.z,0.,1.)*.89);
        float ore=vA.z*(1.-water)*(1.-snow*.8);
        float band=smoothstep(.08,.68,ore+(a2.r-.5)*.24*f2);
-       float fissure=1.-smoothstep(.012,.09,abs(a2.b+.15*(a3.r-.5)*f3));
-       float pulse=.82+.18*sin(uTime*.72+a1.r*13.);
-       alb=mix(alb,vec3(.025,.018,.042)+uMineral*(.11+.42*mh),band*.88);
-       gloss=mix(gloss,.84,band);
-       emi+=uMineral*band*pulse*(.055+fissure*f2*1.35+.24*smoothstep(.68,.92,ore));
+       float rl=dot(rock,vec3(.3,.55,.15));
+       alb=mix(alb,mix(vec3(rl),rock,.25)*(.75+.4*mh)*mix(vec3(1.),uMineral+.4,.2),band*.9);
        if(uLava>.5){
          float melt=smoothstep(.72,.94,ore+.12*sin(uTime*.86+a3.r*9.));
          emi+=uGlow*melt*(.55+1.6*smoothstep(.12,.58,a2.g));
