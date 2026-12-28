@@ -7,6 +7,7 @@ const floorAt=(body,dir,r)=>body.terrain.floor ? body.terrain.floor(dir,r) : bod
 
 export function advanceSuit(walk, body, props, dt, direction, lift, boost, heading) {
   if(walk.rover) return advanceRover(walk,body,props,dt,direction,boost,heading);
+  walk.impact=0;
   const pos=walk.pos.clone().sub(body.pos), up=pos.clone().normalize();
   const velocity=walk.velocity;
   if (walk.liftSign!==lift) walk.ignition=0;
@@ -55,6 +56,7 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
     lift<0 ? Math.min(0,Math.max(vertical,gravity+(-limit-walk.vy)/dt)) : 0;
   jets.addScaledVector(up,thrust);
   walk.vy=Math.max(-48,walk.vy+(thrust-gravity)*dt);
+  const inbound=walk.vy;
   const move=velocity.clone().addScaledVector(up,walk.vy);
   // Even at maximum descent, never cross a surface between samples.
   const steps=Math.max(1,Math.ceil(move.length()*dt/.19));
@@ -106,6 +108,8 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
     walk.footing=pos.clone().applyQuaternion(body.terrain.qi);
   }
   walk.vy=move.dot(up);
+  // Downward speed the surface took away this frame.
+  walk.impact=Math.max(0,Math.min(0,walk.vy)-inbound);
   velocity.copy(move).addScaledVector(up,-walk.vy);
   walk.grounded=grounded && lift<=0;
   walk.pos.copy(body.pos).add(pos);

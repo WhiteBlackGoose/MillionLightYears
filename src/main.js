@@ -20,6 +20,7 @@ import { makeRover, homeCourse } from './rover.js';
 import {parkRover,mountRover,parkedPose,parkedContacts,parkingDistance,boardingRange,loadParking} from './parking.js';
 import { saveExcursion, restoreExcursion } from './surface-save.js';
 import { advanceSuit } from './locomotion.js';
+import { FallWatch } from './fall.js';
 import { makeAstronaut } from './astronaut.js';
 import '@fontsource/italiana'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
@@ -874,6 +875,17 @@ function elevStep(dt) {
 // capsule and stand: it goes to the other end. Stand on the empty landing
 // and it comes to you. Heights are deck-relative, +down, ship units.
 const LIFT_TIME = 1;
+// Fall warning, right of the view: what the coming landing would do, then
+// what the last one would have done. Nobody gets hurt.
+const falls = new FallWatch();
+function fallHud() {
+  const e = $('#fall'), f = P.state === 'walk' && !walk.rover && !dead && !inside ? falls.shown : null;
+  if (P.state !== 'walk') { falls.reset(); falls.shown = null; }
+  e.classList.toggle('on', !!f); if (!f) return;
+  const key = [f.live, f.level, Math.round(f.speed), Math.round(f.height), f.water].join(); if (e.dataset.k === key) return; e.dataset.k = key;
+  e.classList.toggle('lethal', f.level === 2);
+  e.innerHTML = `<b>${f.level === 2 ? 'Lethal fall' : 'Injury-risk fall'}</b><p>${f.live ? 'Impact at' : f.water ? 'Hit the water at' : 'Landed at'} ${Math.round(f.speed)} m/s</p><small>${f.live ? 'Space · jetpack' : 'Fell ' + Math.max(1, Math.round(f.height)) + ' m'}</small>`;
+}
 function elevRide(dt) {
   elev.moving = false; walk.liftView = null;
   if (P.state !== 'walk' || walk.rover || elev.out < .99) { elev.ride = null; return; }
@@ -1238,6 +1250,7 @@ function camera(dt, move) {
     const shift=active && !!(keys.ShiftLeft || keys.ShiftRight);
     const wet=!cave && !walk.rover && swimmable(b) &&
       walk.pos.distanceTo(b.pos)<=b.R+1.79 && b.terrain.raw(u)<-.04;
+    const splash=wet && !walk.swimming && !walk.diving ? Math.max(0,-walk.vy) : 0;
     if(wet && !walk.diving && walk.vy<=0 && !walk.flying) walk.swimming=true;
     if(walk.swimming && down) {
       walk.diving=true;
@@ -1268,6 +1281,8 @@ function camera(dt, move) {
     const world=cave?{pos:b.pos,R:b.R,g:b.g,terrain:cave.terrain}:b;
     const {up,jets,blocked}=walk.diving||walk.swimming?swim(walk,b,contacts,motion,dt,space,down,shift):advanceSuit(walk,world,contacts,dt,motion,controls.lift,controls.boost,heading);
     if(!cave) elevRide(dt);
+    if(walk.rover || walk.diving || dead || elev.ride) falls.reset();
+    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),velocity:walk.velocity,vy:walk.vy,grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash,body:world,contacts,sea:!cave && swimmable(b)});
     if(walk.rover) {
       walk.obstructed=blocked ? (walk.obstructed||0)+dt : 0;
       if(walk.home && walk.obstructed>.45) {
@@ -1456,6 +1471,7 @@ function hud(dt) {
     else if (nearHole && !dead) { const { b, d } = nearHole, x = d / b.R; const zone = x < 1.5 ? 'Inside the photon sphere: light itself orbits here' : x < 3 ? 'No stable orbit any more' : x < 6 ? 'Close to the last stable orbit' : ''; s = `<b class="o">Event horizon in ${dist(d - b.R)}</b><dl>${[['Black hole', b.name], ['Real length of the way', dist(properDist(b.R, d))], ['Clock rate here', `${dilation(b.R, d).toFixed(x < 3 ? 4 : 3)} × far away`], ['Escape speed', `${Math.sqrt(1 / x).toFixed(3)} c`], ['Stretching over 10 m', gees(tidal(b.R, d))]].map(q => `<dt>${q[0]}</dt><dd>${q[1]}</dd>`).join('')}</dl>${zone ? `<p>${zone}</p>` : ''}`; }
     el.classList.toggle('on', !!s); el.classList.toggle('in', !!hole); if (s && el.innerHTML !== s) el.innerHTML = s; document.body.classList.toggle('inhole', !!hole); }
   { const e = $('#selbar'), on = !!target && P.state === 'fly' && !inside && !hole; e.classList.toggle('on', on); if (on) { const t = target, nm = t.name, r = t.star ? starRel(t.star, V()).sub(P.pos) : t.pos.clone().sub(P.pos), rv = t.vel && !t.star ? t.vel.clone().sub(P.ref?.vel || V()).sub(D.clone().multiplyScalar(P.w)).dot(r.clone().normalize()) : null; const txt = `<b>${nm}</b><span>${dist(Math.max(0, r.length() - (t.R || 0)))}${rv !== null ? `, ${rv > 0 ? 'receding' : 'closing'} ${dist(Math.abs(rv))}/s` : ''}</span><button data-k="F" class="${glide ? 'act' : ''}"><kbd>F</kbd> Fly there</button><button data-k="K" class="${tracking === t ? 'act' : ''}"><kbd>K</kbd> Track</button><button data-k="J" class="${(t.star ? !P.ref : P.ref === t) ? 'act' : ''}"><kbd>J</kbd> ${matching ? `Matching, ${dist(matchV.length())}/s left` : 'Match velocity'}</button>`; if (e.dataset.t !== txt) { e.dataset.t = txt; e.innerHTML = txt; for (const bt of e.querySelectorAll('button')) bt.onmousedown = ev => { ev.stopPropagation(); const k = bt.dataset.k; if (k === 'F') { if (glide) glide = false; else startGlide(); } else if (k === 'K') track(target); else matchRef(target.star ? null : target); }; } } }
+  fallHud();
   { const e = $('#suit'), on = P.state === 'walk' && nb; e.classList.toggle('on', !!on); if (on) { const b = nb, u = upAt(b, walk.pos), s = u.dot(b.sunDir), el = Math.asin(Math.max(-1, Math.min(1, s))) * 57.3, hh = walk.pos.distanceTo(b.pos) - b.R, a = b.atm, pr = a ? a.press * Math.exp(-Math.max(0, hh) / a.H) : 0, Tl = (b.T ?? 0) + (s > 0 ? s * 14 : s * 22) * (a ? 1 : 5), m0 = sys.main, Ls = m0.kind === 'star' ? (m0.R / 6.957e8) ** 2 * (m0.T / 5780) ** 4 * 3.828e26 : 0, dS = b.pos.distanceTo(m0.pos), top = Ls / (4 * Math.PI * dS * dS), trn = a ? Math.exp(-(a.tau.x + a.tau.y + a.tau.z) / 3 * 2.5 * Math.exp(-Math.max(0, hh) / a.H) / (Math.max(s, 0) + .05)) : 1, fl = top * Math.max(0, s) * trn, air = AIR[b.type] || 'none', o2 = /oxygen/.test(air) && !/traces/.test(air), ok = o2 && pr > .5 && pr < 3 && Tl > -50 && Tl < 55; walkT += dt;
       const pack=walk.pack ?? {charge:1};
       const status=astronaut.wake.ports.some(p=>p.level>.1) && !pack.locked ? ' · thrust' : pack.locked ? (pack.charge<.25 ? ' · recharging' : ' · release controls') : pack.delay>0 && pack.charge<1 ? ' · cooling' : '';
