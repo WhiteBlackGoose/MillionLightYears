@@ -589,8 +589,8 @@ export function makeAstronaut() {
     }
     if(swim.weight)swim.pose(hips,chest,head,limbs);
     // Free fall in the cabin: the relaxed posture a body takes by itself,
-    // arms up in front, knees a little bent. A push sweeps both arms back;
-    // at speed one hand leads and the legs trail.
+    // arms loose and a little bent, knees too. A push sweeps both arms back;
+    // at speed arms and legs trail.
     float+=((view.free && !riding?1:0)-float)*(1-Math.exp(-dt*4));
     if(float>.002) {
       const f=view.free || idle, w=float, fast=smoothstep(f.speed,1.2,6), push=Math.sin(Math.PI*clamp(f.stroke,0,1));
@@ -599,10 +599,10 @@ export function makeAstronaut() {
       chest.rotation.x=lerp(chest.rotation.x,-.1+.07*sway2+.12*fast,w); chest.rotation.y=lerp(chest.rotation.y,.06*sway2,w); chest.rotation.z*=1-w;
       head.rotation.x=lerp(head.rotation.x,.06+.72*fast,w); head.rotation.y=lerp(head.rotation.y,.07*sway,w); head.rotation.z*=1-w;
       for(const {s,arm,elbow,thigh,knee,foot} of limbs) {
-        const lead=s>0?fast:0, k=.06*Math.sin(time*.8+s*1.3);
-        arm.rotation.x=lerp(arm.rotation.x,lerp(lerp(.82+k,2.55,lead),-.35,push*(1-lead*.6))-.75*fast*(s>0?0:1),w);
-        arm.rotation.z=lerp(arm.rotation.z,s*lerp(.42+k,.2,fast)+s*.45*push,w);
-        elbow.rotation.x=lerp(elbow.rotation.x,lerp(.95-k,.3,Math.max(lead,push)),w);
+        const k=.06*Math.sin(time*.8+s*1.3);
+        arm.rotation.x=lerp(arm.rotation.x,lerp(lerp(.4+k+.07*s,-.08+.5*k,fast),-.45,push),w);
+        arm.rotation.z=lerp(arm.rotation.z,s*lerp(.34+k,.27,fast)+s*.45*push,w);
+        elbow.rotation.x=lerp(elbow.rotation.x,lerp(lerp(.7-k,.42,fast),.3,push),w);
         thigh.rotation.reorder('XYZ'); foot.rotation.reorder('XYZ');
         thigh.rotation.set(lerp(thigh.rotation.x,.42*(1-fast)+(.05+.05*fast)*Math.sin(time*(1+1.5*fast)+s*1.57)+.1*s*(1-fast),w),thigh.rotation.y*(1-w),lerp(thigh.rotation.z,s*.1,w));
         knee.rotation.x=lerp(knee.rotation.x,-lerp(.72+.1*s,.22,fast)-.5*push*(1-fast),w);
