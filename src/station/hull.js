@@ -22,7 +22,7 @@ function dockLift(body) {
   const lift=outerLift(root,{metal:titanium(),light:finish(.24,.24,{emissive:0x63cfff,emissiveIntensity:2})});
   // Shorter vestibule behind the sill to meet the cylindrical dock skin.
   root.traverse(m=>{
-    if(m.name!=='Airlock') return;
+    if(m.name!=='Airlock' && m.name!=='Airlock back') return;
     const p=m.geometry.attributes.position;
     for(let i=0;i<p.count;i++) {
       const y=p.getY(i);
@@ -36,6 +36,7 @@ function dockLift(body) {
     head.position.y=Math.min(head.position.y,-oldLift.door-oldLift.pad.y);
   };
   update({});
+  update.back=root.getObjectByName('Airlock back');
   return update;
 }
 
@@ -65,7 +66,8 @@ export function buildShip() {
   const ship={
     group,body,glow,thrust,st,setLift,
     legs:gear.legs,legCount:gear.legCount,footAt:gear.footAt,
-    setInside(v) {ship.inside=v; panes.visible=!v;},
+    // The inner wall of the airlock porch goes when the real airlock is there.
+    setInside(v,outside=false) {ship.inside=v; panes.visible=!v||outside; setLift.back.visible=!v;},
     turrets:guns.turrets,
     setArray:solar.setArray,arrays:solar.arrays,
     tips:drive.tips,flame:drive.flame,

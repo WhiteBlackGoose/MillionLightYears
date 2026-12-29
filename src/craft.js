@@ -650,10 +650,12 @@ export function outerLift(body, { metal, light }) {
   fr.box(pearl, 0, (back + D) / 2, dz - .006, .3, D - back, .012);
   fr.box(ice, 0, (back + D) / 2, dz + .004, .2, (D - back) * .7, .004, light);
   fr.box(steel, 0, (back + D) / 2, .0071, .29, D - back, .012);
-  fr.box(charcoal, 0, back, dz / 2, .3, .01, -dz);
-  fr.box(silver, 0, back - .006, dz * .45, .14, .006, -dz * .85);
-  for (const k of signs) fr.box(ice, k * .085, back - .008, dz * .45, .008, .004, -dz * .8, light);
-  fr.box(orange, 0, back - .008, dz * .9 - .004, .14, .005, .01);
+  { const fb = batch(root, 'Airlock back', metal);
+    fb.box(charcoal, 0, back, dz / 2, .3, .01, -dz);
+    fb.box(silver, 0, back - .006, dz * .45, .14, .006, -dz * .85);
+    for (const k of signs) fb.box(ice, k * .085, back - .008, dz * .45, .008, .004, -dz * .8, light);
+    fb.box(orange, 0, back - .008, dz * .9 - .004, .14, .005, .01);
+    fb.flush(); }
   // The outer frame.
   for (const k of signs) fr.box(gold, k * .152, D - .006, dz / 2, .018, .022, -dz + .02);
   fr.box(gold, 0, D - .006, dz - .01, .322, .022, .02);

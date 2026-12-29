@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { V, clock } from '../glsl.js';
 import { nanoGlass } from '../glass-tube.js';
 import { tagLD } from '../ship.js';
-import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight } from './plan.js';
+import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, PORTS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight } from './plan.js';
 import { Solids, clearance } from './body.js';
 import { Loose } from './loose.js';
 import { Hands } from './hands.js';
+import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
 import { furnish } from './rooms/index.js';
@@ -36,7 +37,7 @@ export class Station {
   constructor() {
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 } };
-    this.solids = new Solids(); this.spots = []; this.loose = new Loose(this); this.hands = new Hands(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
+    this.solids = new Solids(); this.spots = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
   // works for about that long, build() finishes whatever is left at once.
@@ -46,7 +47,7 @@ export class Station {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment });
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
     yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
-    yield* this.bake(); this.hatches(); this.transit(); this.seat(); tagLD(this.group);
+    yield* this.bake(); this.hatches(); this.transit(); this.seat(); this.lock.build(this.kits.dock); tagLD(this.group);
   }
   kitAt(p) { return this.kits[roomAt(p).id]; }
   // ---- walls, windows and the rims where tunnels meet rooms
@@ -59,6 +60,7 @@ export class Station {
       for (const q of [a, b, d]) kit.bin.corner(q.p, q.n.clone().negate(), col, 0, kind, q.u, q.v);
     }); yield; }
     this.panes = [];
+    for (const w of PORTS) this.kits.dock.bin.put(windowFrame(w, -.3, SKIN + .5), new M4(), PAL.dark);
     for (const w of WINDOWS) { const kit = this.kitAt(w.p.clone().addScaledVector(w.n, -.4)); kit.bin.put(windowFrame(w, -.22, SKIN + .12), new M4(), PAL.dark); this.panes.push(windowPane(w)); }
     // Collars where a tunnel leaves the room it is joined to.
     for (const v of VOLS) if (v.kind === 'tunnel') for (const e of [0, 1]) { yield;
@@ -150,7 +152,7 @@ export class Station {
   update(dt, ctx) {
     const t = clock.value, eye = this.u.uEye.value; this.ctx = ctx;
     const here = roomAt(eye)?.id; if (here !== this.here) { this.here = here; this.sight = inSight(here); }
-    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
+    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = ctx.outside ? k.id === 'dock' : d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
     this.lastHeavy = ctx.heavy; this.setIris(ctx.heavy ? 0 : 1); this.loose.step(dt, ctx, t);
     this.pod.quaternion.copy(ctx.q); const e = new THREE.Euler().setFromQuaternion(ctx.q, 'YXZ'); this.gimA.rotation.set(0, e.y, 0); this.gimB.rotation.set(e.x, 0, 0);
   }

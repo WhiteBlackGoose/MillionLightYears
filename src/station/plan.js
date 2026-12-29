@@ -80,6 +80,12 @@ export const HATCHES = [
   ...[1, -1].map(s => { const y = 70, z = s * (46 - 20 * (y - 13.6) / 57.4); return { p: V(0, y - .15, z), c: V(0, y - .15, z), R: 2.5, r: 1.4 }; }),
 ];
 
+// ---- the airlock in the dock: a chamber between two doors, and the way out
+// through the hull. in, out: the doors' z; w, h: the chamber; dw, dh: doorway.
+export const LOCK = { floor: -44, in: -5.9, out: -10.95, w: 1.5, h: 3.2, dw: 1.36, dh: 3.15, mid: V(0, -42.55, -8.3), hook: V(1.2, -42.75, -9.3) };
+// Openings without glass, cut into wall and hull like windows.
+export const PORTS = [{ p: V(0, -44 + 1.64, -11), n: V(0, 0, -1), up: V(0, 1, 0), side: V(-1, 0, 0), w: 1.4, h: 1.6, round: .3 }];
+
 // ---- windows: p on the inner wall, n outward, up, half width and height
 export const WINDOWS = [];
 const win = (p, n, w, h, up = V(0, 1, 0)) => { up = up.clone().addScaledVector(n, -up.dot(n)).normalize(); WINDOWS.push({ p, n, up, side: up.clone().cross(n), w, h, round: Math.min(w, h) * .45 }); };

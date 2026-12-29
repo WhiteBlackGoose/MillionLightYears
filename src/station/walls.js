@@ -2,7 +2,7 @@
 // within (o = 0, facing in) and the hull around them (o = SKIN, facing out).
 // Whatever lies inside a neighbouring volume or a window is cut away.
 import * as THREE from 'three';
-import { VOLS, WINDOWS, volDist, winDist, SKIN } from './plan.js';
+import { VOLS, WINDOWS, PORTS, volDist, winDist, SKIN } from './plan.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, EPS = .012;
 const LAP = .07; // floors reach a little into the walls, whose coarse cells are chords
 
@@ -35,7 +35,7 @@ const reach = v => v.kind === 'ring' ? null : v.kind === 'tunnel' ? { c: v.a.clo
 // the way asked for. grow: how much wider than the glass the openings are.
 export function skin(v, o, inward, emit, { windows = true, grow = 0 } = {}) {
   const i = VOLS.indexOf(v), others = VOLS.map((w, j) => ({ w, j })).filter(q => q.j !== i).map(q => ({ ...q, s: q.j > i ? 1 : -1 }));
-  const wins = windows ? WINDOWS.filter(w => volDist(v, w.p.x, w.p.y, w.p.z) < .6) : [];
+  const wins = windows ? [...WINDOWS, ...PORTS].filter(w => volDist(v, w.p.x, w.p.y, w.p.z) < .6) : [];
   const q = V();
   const keep = (p, n) => { let d = 1e9; for (const { w, s } of others) { const k = s * EPS; const e = volDist(w, p.x + n.x * k, p.y + n.y * k, p.z + n.z * k, o); if (e < d) d = e; } for (const w of wins) { const e = winDist(w, p.x, p.y, p.z, grow); if (e < d) d = e; } return d; };
   const lerp = (a, b) => { const t = a.k / (a.k - b.k); return { p: a.p.clone().lerp(b.p, t), n: a.n.clone().lerp(b.n, t).normalize(), u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t, k: 0 }; };

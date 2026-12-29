@@ -1,6 +1,6 @@
 // Habitat deck. Local fixtures face +Z, heights are measured from their sill.
 import * as T from 'three';
-import { HUBS } from '../plan.js';
+import { HUBS, LOCK } from '../plan.js';
 import { Bin } from '../kit.js';
 import { suits, helmets } from '../../outfits.js';
 
@@ -1328,33 +1328,52 @@ function pod(k,m){
   k.post(at(m,0,4.092,0),.333,.597);
   k.light(at(m,0,3.369,2.359),sky,.762,4);
 }
+// A pressure tunnel from the dock to the hull: two portals with the sliding
+// doors' pockets (the doors: airlock.js), ribbed walls, rails, a bench of light.
+function airlock(k){
+  const yellow=0xffac20, B=k.at(0,0,0), L=LOCK, len=L.in-L.out, mid=(L.in+L.out)/2, wall=.26, x0=L.w+wall/2;
+  for(const [z,out] of [[L.in,1],[L.out+.5,-1]]){
+    for(const d of signs){
+      block(k,B,d*(L.w+.8),1.75,z+.2,1.6,3.9,.14,ink);
+      block(k,B,d*(L.w+.8),1.75,z-.2,1.6,3.9,.14,ink);
+      box(k,B,d*(L.w+1.56),1.75,z,.12,3.9,.46,yellow);
+      if(out>0){
+        pad(k,B,d*(L.w+.82),1.72,z+.28,1.36,3.3,.1,yellow);
+        for(let i=0;i<4;i++)disc(k,B,d*(L.w+.82),.4+i*.88,z+.35,.075,.05,ink,0,6);
+        keypad(k,B,d*(L.w+.45),1.3,z+.37,aqua);
+      }
+    }
+    block(k,B,0,L.h+.3,z,2*L.w+3.2,.44,.48,ink);
+    if(out>0){
+      strap(k,at(B,0,L.h+.32,z+.27),0,0,3.9,yellow);
+      for(const d of signs)box(k,B,d*(L.w-.015),L.h/2,z+.25,.05,L.h,.02,aqua,1);
+      box(k,B,0,L.h+.055,z+.25,2*L.w,.05,.02,aqua,1);
+    }
+  }
+  for(const d of signs){
+    block(k,B,d*x0,L.h/2,mid,wall,L.h,len,W);
+    rail(k,at(B,d*L.w,0,mid,-d*H),0,1.02,.06,3.4,honey);
+    rail(k,at(B,d*L.w,0,mid,-d*H),0,2.62,.06,3.4,honey);
+    for(let i=0;i<5;i++){
+      const z=L.out+1+i*.92;
+      box(k,B,d*(L.w-.02),L.h/2,z,.06,L.h,.11,dark);
+      if(i<4)box(k,B,d*(L.w-.005),.42,z+.46,.03,.5,.62,silver);
+    }
+    box(k,B,d*(L.w-.05),.05,mid,.06,.05,len-1,warm,1.3);
+    box(k,B,d*(x0+.17),2.2,mid,.1,.5,len-1,yellow);
+    for(let i=0;i<3;i++)rim(k,at(B,d*(x0+.18),1.05,mid-1.3+i*1.3,H),.3,.05,orange,0,20);
+  }
+  block(k,B,0,L.h+wall/2,mid,2*L.w+2*wall,wall,len,W);
+  box(k,B,0,L.h-.03,mid,.5,.05,len-1.4,warm,1.35);
+  for(let i=0;i<7;i++)box(k,B,0,.012,L.out+.9+i*.62,2*L.w-.3,.02,.3,dark);
+  for(let i=0;i<4;i++)for(const d of signs)box(k,B,d*(L.w+.1),.015,L.in+.75+i*.6,.13,.03,.4,yellow,.4);
+  k.light(k.at(0,mid+1.2,2.7),warm,1.1,4.5); k.light(k.at(0,mid-1.4,2.7),warm,1.1,4.5);
+  k.light(k.at(0,L.in+2.2,3.6),warm,1.1,5);
+  k.spot('hatch',k.at(0,mid,1.45),2.2,'Use airlock',null);
+}
 habitat.dock=k=>{
   const yellow=0xffac20;
-  const gate=k.pol(180,10.473,0,PI);
-  block(k,gate,0,2.639,-.166,5.699,5.339,.71,ink,true);
-  pad(k,gate,0,2.346,.206,4.993,4.56,.31,yellow);
-  disc(k,gate,0,2.26,.359,1.937,.237,dark,0,36);
-  disc(k,gate,0,2.26,.491,1.596,.203,silver,0,36);
-  rim(k,at(gate,0,2.26,.561),1.733,.077,ink,0,40);
-  rim(k,at(gate,0,2.26,.6),1.545,.043,aqua,1,40);
-  for(let i=0;i<12;i++){
-    const u=at(gate,0,2.26,.634,0,0,i*PI/6);
-    box(k,u,0,1.755,0,.232,.36,.158,W);
-    disc(k,u,0,1.735,.095,.073,.074,ink,0,6);
-    if(i%3===0)box(k,u,0,.905,0,.123,.847,.131,dark);
-  }
-  disc(k,gate,0,2.259,.654,.538,.219,ink);
-  disc(k,gate,0,2.259,.789,.313,.107,0x20485a,.239);
-  rim(k,at(gate,0,2.259,.863),.373,.037,yellow);
-  k.solid(at(gate,0,2.284,.497),1.755,1.738,.188);
-  for(const d of signs){
-    rail(k,gate,d*2.186,2.088,.456,2.679,ink,true);
-    keypad(k,gate,d*2.192,1.345,.387,aqua);
-  }
-  strap(k,at(gate,0,4.86,.241),0,0,4.552,yellow);
-  k.light(at(gate,0,3.47,2.547),warm,1.154,5.027);
-  k.spot('hatch',at(gate,0,1.37,1.092),1.932,'Use airlock',null);
-  for(let j=0;j<6;j++)for(const d of signs)box(k,gate,d*1.669,.038,1.254+j*.739,.127,.056,.506,yellow,.44);
+  airlock(k);
 
   pod(k,k.pol(270,7.236,0,PI));
   for(const angle of [147,213]){
@@ -1473,7 +1492,7 @@ habitat.dock=k=>{
   });
   loose(k,k.pol(289,7.397,1.144),.21,named('wrench',(b,m)=>wrench(b,m,honey)));
   loose(k,k.pol(116,6.847,2.631),.23,named('helmet',(b,m)=>helmet(b,m,helmets[0])));
-  loose(k,k.pol(166,8.225,1.225),.147,medkit);
+  loose(k,k.pol(153,8.225,1.225),.147,medkit);
   loose(k,k.pol(31,8.039,1.78),.132,bottle(orange));
 };
 function ringHook(b,f){
