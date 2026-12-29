@@ -47,11 +47,11 @@ export function cleanMe(m) {
 export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384, aim: 32768, blast: 65536 };
 export const STATES = ['fly', 'descend', 'landed'];
 // The ship as the host has it. y: which system; r: the body it goes with,
-// null in open space; t: in that body's turning frame.
+// null in open space; turn: in that body's turning frame (t is the message's type).
 export function cleanShip(m) {
   if (!num(m?.c) || !num(m.T, 1e25) || !nums(m.p, 3, 1e24) || !quat(m.q) || !STATES.includes(m.s) || !text(m.y, 200) || !(m.r === null || text(m.r))) return null;
   const v = (a, lim) => nums(a, 3, lim) ? [...a] : [0, 0, 0], n = (x, lim, d = 0) => num(x, lim) ? x : d;
-  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.t && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null, el: nums(m.el, 3, 1) && m.el.every(v => v >= 0) ? [...m.el] : null };
+  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.turn && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null, el: nums(m.el, 3, 1) && m.el.every(v => v >= 0) ? [...m.el] : null };
   if (o.s === 'landed') { const L = m.L; if (!L || L.body !== m.r || !nums(L.ship, 3, 1e9) || !quat(L.orientation) || !num(L.clearance, 1e4) || !num(L.lift, 1e4)) return null; o.L = { body: L.body, ship: [...L.ship], orientation: [...L.orientation], clearance: L.clearance, lift: L.lift }; }
   return o;
 }
@@ -70,6 +70,7 @@ export function remember(crew, id, place, name) {
   const ids = Object.keys(crew); if (ids.length > 32) delete crew[ids.sort((a, b) => crew[a].t - crew[b].t)[0]]; return true;
 }
 const DOCK = { p: [0, -42.95, -8.6], q: [0, 1, 0, 0], pitch: 0, buck: false, pov: false }; // just inside the airlock
+const BESIDE = { p: [1.6, 140.1, 1], q: [0, 0, 0, 1], pitch: 0, buck: false, pov: false }; // standing next to the pilot's capsule
 // The save for a guest: the host's world and ship, the guest's own place.
 export function worldFor(save, landing, place) {
   const at = { ...save.at }, ship = at.state === 'walk' || at.state === 'landed'; at.aboard = undefined; at.excursion = undefined; at.parked = undefined; at.state = ship ? 'landed' : 'fly'; at.landing = ship ? landing ?? at.landing : undefined;
@@ -77,7 +78,7 @@ export function worldFor(save, landing, place) {
   if (p?.k === 'in') at.aboard = p.a;
   // On foot only while the ship still stands there; else it took them along.
   if (p?.k === 'walk') { if (ship && at.landing?.body === p.x.body) { at.state = 'walk'; at.car = p.car; at.excursion = { ...p.x, ship: at.landing.ship, orientation: at.landing.orientation, clearance: at.landing.clearance }; } else at.board = 'taken'; }
-  if (!p) at.board = 'new'; if (at.board) at.aboard = { ...DOCK };
+  if (!p) at.board = 'new'; if (at.board === 'taken') at.aboard = { ...DOCK }; else if (at.board || p.k === 'out') at.aboard = { ...BESIDE };
   return s;
 }
 // A big landscape file must not stop anybody from joining.
@@ -135,7 +136,7 @@ export class Net {
   }
   raw(m) { if (this.ws?.readyState !== 1) return false; this.ws.send(JSON.stringify(m)); return true; }
   // Quick poses are dropped when the line is full, all else waits its turn.
-  send(type, data, to) { if (!this.open || (type === 'me' || type === 'ship') && this.ws.bufferedAmount > 65536) return false; return this.raw(to ? { ...data, t: type, to } : { ...data, t: type }); }
+  send(type, data, to) { if (!this.open || (type === 'me' || type === 'ship' || type === 'held') && this.ws.bufferedAmount > 65536) return false; return this.raw(to ? { ...data, t: type, to } : { ...data, t: type }); }
   take(raw) {
     let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
     const peer = q => { const id = cleanId(q?.id); if (!id || id === this.id) return null; const p = { id, name: cleanName(q.name) || 'Crew', outfit: cleanOutfit(q.outfit) }; this.peers.set(id, Object.assign(this.peers.get(id) || {}, p)); return this.peers.get(id); };
@@ -150,7 +151,7 @@ export class Net {
     }
     // Only from people who are here, and the ship and the world only from the host.
     if (!this.peers.has(m.from) || ['welcome', 'join', 'peer', 'leave', 'host', 'refused', 'update', 'down'].includes(m.t)) return;
-    if ((m.t === 'ship' || m.t === 'world' || m.t === 'sys') && m.from !== this.host) return;
+    if (['ship', 'world', 'sys', 'helm', 'note'].includes(m.t) && m.from !== this.host) return;
     this.tell(m.t, m, m.from);
   }
 }
