@@ -41,7 +41,8 @@ export function cleanMe(m) {
   if (!num(m?.c) || !['in', 'walk', 'none'].includes(m.k)) return null; if (m.k === 'none') return { c: m.c, k: 'none' };
   const walk = m.k === 'walk'; if (!nums(m.p, 3, walk ? 1e9 : 1e3) || !quat(m.q) || !nums(m.v, 3, 1e5) || walk && !text(m.b)) return null;
   const o = { c: m.c, k: m.k, p: [...m.p], q: [...m.q], v: [...m.v], f: num(m.f, 262143) ? m.f & 262143 : 0, s: num(m.s, 1e4) ? m.s : 0, vy: num(m.vy, 1e5) ? m.vy : 0, d: num(m.d, 1e5) ? m.d : 0, j: nums(m.j, 3, 1e3) ? [...m.j] : [0, 0, 0] };
-  if (walk) { o.b = m.b; if (num(m.l, 1) && m.l >= 0) o.l = m.l; } if (quat(m.h)) o.h = [...m.h]; return o;
+  if (walk) { o.b = m.b; if (num(m.l, 1) && m.l >= 0) o.l = m.l; } if (quat(m.h)) o.h = [...m.h];
+  if (!walk && nums(m.a, 4, 3) && [0, 1, 2, 3].includes(m.a[0]) && m.a.every(v => v >= 0) && m.a.slice(1).every(v => v <= 1)) o.a = [...m.a]; return o;
 }
 export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384, aim: 32768, blast: 65536 };
 export const STATES = ['fly', 'descend', 'landed'];
@@ -50,7 +51,7 @@ export const STATES = ['fly', 'descend', 'landed'];
 export function cleanShip(m) {
   if (!num(m?.c) || !num(m.T, 1e25) || !nums(m.p, 3, 1e24) || !quat(m.q) || !STATES.includes(m.s) || !text(m.y, 200) || !(m.r === null || text(m.r))) return null;
   const v = (a, lim) => nums(a, 3, lim) ? [...a] : [0, 0, 0], n = (x, lim, d = 0) => num(x, lim) ? x : d;
-  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.t && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null };
+  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.t && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null, el: nums(m.el, 3, 1) && m.el.every(v => v >= 0) ? [...m.el] : null };
   if (o.s === 'landed') { const L = m.L; if (!L || L.body !== m.r || !nums(L.ship, 3, 1e9) || !quat(L.orientation) || !num(L.clearance, 1e4) || !num(L.lift, 1e4)) return null; o.L = { body: L.body, ship: [...L.ship], orientation: [...L.orientation], clearance: L.clearance, lift: L.lift }; }
   return o;
 }

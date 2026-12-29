@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 const el=()=>new Proxy({style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},append(){},querySelector:()=>el()},{get:(o,k)=>k in o?o[k]:undefined,set:(o,k,v)=>(o[k]=v,true)});
 globalThis.document={createElement:el,body:el()};globalThis.innerWidth=800;globalThis.innerHeight=600;
-const {hostiles,HOST}=await import('../src/hostiles.js');
+const {hostiles,HOST,LEVELS}=await import('../src/hostiles.js');
 const {strike}=await import('../src/combat/sections.js');
 const {ShipDamage}=await import('../src/combat/damage.js');
 const {WEAPONS}=await import('../src/combat/weapons.js');
@@ -56,4 +56,8 @@ test('a second game follows the first and can hit back',()=>{
   for(let t=0;t<300&&n<400;t+=.03){a.run(.03);const s=JSON.parse(JSON.stringify(a.bots.exportState()));for(const e of a.bots.take())b.bots.applyEvent(JSON.parse(JSON.stringify(e)));b.bots.importState(s);b.bots.update(b.c);
     if(a.bots.bots.length){n++;assert.deepEqual(b.bots.bots.map(m=>m.id).sort(),a.bots.bots.map(m=>m.id).sort());}}
   assert.ok(n>100,'none came');const m=a.bots.bots[0]||null;if(m){const hp=m.hp;a.bots.applyEvent({t:'hurt',id:m.id,a:5});assert.ok(m.hp<hp);}
+});
+test('hard: they come everywhere and often; easy leaves peaceful worlds alone',()=>{
+  const seen=level=>{HOST.level=level;let n=0;const g=game({threat:0}),ids=new Set();for(let t=0;t<240;t+=2){g.run(2);for(const m of g.bots.bots)ids.add(m.id);}n=ids.size;HOST.level='normal';return n;};
+  assert.equal(seen('easy'),0);assert.ok(seen('hard')>3);assert.deepEqual(Object.values(LEVELS).map(l=>l.name),['Easy','Medium','Hard']);assert.ok(LEVELS.hard.every*2<LEVELS.normal.every);
 });

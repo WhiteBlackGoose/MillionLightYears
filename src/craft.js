@@ -669,9 +669,15 @@ export function outerLift(body, { metal, light }) {
   const deckP = pivot(root, V()), plateP = pivot(deckP, V(0, D - SILL, 0));
   const dk = batch(plateP, 'Airlock deck', metal);
   dk.box(steel, 0, -LP / 2, .012, PX * 2, LP, .024);
-  for (let i = 0; i < 14; i++) dk.box(carbon, 0, -(i + .5) * LP / 14, -.001, .27, .012, .004);
+  // The walkway: all of it flat (nothing stands up more than 2 cm, or whoever
+  // walks here hops). A dark runway between two lines of light, and arrows in
+  // it that run toward the ship.
+  const flat = (pts, z) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => V2(-x, y)))).rotateY(PI); return g.translate(0, 0, z); };
+  dk.put(flat([[-.135, 0], [.135, 0], [.135, -LP], [-.135, -LP]], -.0003), carbon);
+  for (const k of signs) { dk.put(flat([[k * .139, 0], [k * .144, 0], [k * .144, -LP], [k * .139, -LP]], -.0005), ice, light); for (let i = 0; i < 9; i++) dk.put(flat([[k * .2, -(i + .2) * LP / 9], [k * .24, -(i + .2) * LP / 9], [k * .24, -(i + .8) * LP / 9], [k * .2, -(i + .8) * LP / 9]], -.0003), charcoal); }
+  const runway = Array.from({ length: 7 }, (_, i) => { const y = -(i + .62) * LP / 7, w = .092, h = .036, t = .017; const m = mesh(plateP, flat([[0, y + h], [w, y], [w, y - t], [0, y + h - t], [-w, y - t], [-w, y]], -.0006), new THREE.MeshBasicMaterial({ color: 0x6fe6ff })); m.name = 'Runway arrow'; return m; });
   for (const k of signs) {
-    dk.box(orange, k * .16, -LP / 2, -.0008, .006, LP, .002);
+    dk.box(orange, k * .16, -LP / 2, .0006, .006, LP, .002);
     dk.box(charcoal, k * .27, -LP / 2, .037, .03, LP, .026);
     dk.rod(pearl, V(k * (PX - .008), -.01, -.08), V(k * (PX - .008), -LP, -.08), .006);
     dk.rod(pearl, V(k * (PX - .008), -.01, -.042), V(k * (PX - .008), -LP, -.042), .004);
@@ -723,8 +729,8 @@ export function outerLift(body, { metal, light }) {
     head.box(steel, 0, -PY - .002, .012, PX * 2 + .008, .004, .024);
     for (const [z, w] of [[-.08, .006], [-.042, .004]]) head.rod(pearl, V(-PX + .008, -PY + .008, z), V(PX - .008, -PY + .008, z), w);
     for (const y of [-.13, .13]) head.box(charcoal, 0, y, .036, .51, .02, .022);
-    for (let i = 1; i < 4; i++) for (const k of signs) head.box(carbon, k * (L.cr + .04 + (HX - L.cr - .06) * (i - 1) / 3), 0, -.0008, .01, HY * 1.7, .002);
-    head.put(new THREE.RingGeometry(L.cr + .006, L.cr + .012, 40).rotateY(PI).translate(0, 0, -.0008), orange); }
+    for (let i = 1; i < 4; i++) for (const k of signs) head.box(carbon, k * (L.cr + .04 + (HX - L.cr - .06) * (i - 1) / 3), 0, .0006, .01, HY * 1.7, .002);
+    head.put(new THREE.RingGeometry(L.cr + .006, L.cr + .012, 40).rotateY(PI).translate(0, 0, -.0005), orange); }
   // Walls (+z is down: the roof is at -HZ).
   for (const k of signs) { head.box(pearl, k * (HX - .006), 0, -HZ / 2, .012, HY * 2, HZ); head.box(ice, k * (HX - .013), -HY * .5, -HZ / 2, .003, .01, HZ * .8, light); }
   head.box(pearl, 0, -HY + .006, -HZ / 2, HX * 2, .012, HZ);
@@ -780,6 +786,7 @@ export function outerLift(body, { metal, light }) {
     cabLeaves.forEach((lp, i) => { lp.position.x = signs[i] * (DW + .002) * cab; });
     const slide = THREE.MathUtils.smoothstep(out, 0, .3), drop2 = THREE.MathUtils.smoothstep(out, .25, 1);
     deckP.visible = out > .002;
+    if (out > .002) { const t = performance.now() * .0011; runway.forEach((m, i) => { const w = ((i / 7 + t) % 1 + 1) % 1; m.material.color.setRGB(.25, .9, 1.1).multiplyScalar(.35 + 2.3 * Math.max(0, w * 1.6 - .6) ** 2); }); }
     // Stowed, the lift head sits inside the hull; it carries the platform out.
     tube.position.y = THREE.MathUtils.lerp(-.5, L.y, slide);
     const ext = (D - SILL - PY - tube.position.y) / LP;

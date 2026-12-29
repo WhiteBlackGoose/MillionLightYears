@@ -60,14 +60,14 @@ export class Crewmates {
   // env: { ship: { rel, q, plan }, body (the world one is at), cam, inside,
   // rooms, seated, host, view: { h, tan, bare } }. Everything camera-relative.
   update(dt, now, peers, env) {
-    this.lift = this.pilot = null; let torch = null, near = 70, seats = env.seated ? 1 : 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
+    this.lift = this.pilot = this.lock = null; this.feet = []; let torch = null, near = 70, seats = env.seated ? 1 : 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
     for (const id of [...this.mates.keys()]) if (!peers.has(id)) this.forget(id);
     for (const p of order) {
       const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null;
       if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = seats++; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
       if (!s || !this.seen(s, env)) { this.mates.get(p.id)?.hide(); continue; }
       let o = this.mates.get(p.id); if (!o) this.mates.set(p.id, o = new Mate(this.scene)); o.dress(p); o.show(dt, s, env.view);
-      if (m.l != null) this.lift = m.l; const d = s.feet.length(); if (has(m.f, FLAG.lamp) && d < near) { near = d; torch = s; }
+      if (m.l != null) this.lift = m.l; if (m.a) this.lock = m.a; if (m.k === 'walk') this.feet.push(s.feet); const d = s.feet.length(); if (has(m.f, FLAG.lamp) && d < near) { near = d; torch = s; }
     }
     // The ground knows one lamp: one's own, else that of whoever is nearest.
     if (torch && lamps.uLampOrigin.value.w === 0) { const rv = has(torch.f, FLAG.rover); aimLights({ position: rv ? torch.feet : torch.feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(torch.q), 1.45), quaternion: rv ? torch.q : torch.head }, true, rv ? {} : { up: 0, fwd: .35, single: true }); }

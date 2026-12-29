@@ -793,7 +793,7 @@ addEventListener('keydown', e => {
   if (inside?.survey && !['KeyM', 'KeyN', 'KeyZ'].includes(e.code)) return; if (inside?.survey && e.code === 'KeyM') survey(false);
   if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
-  if (inside && lock.phase !== 'in' && (/^(Digit|Numpad|Bracket)/.test(e.code) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', ...(inside.buck || inside.sit ? [] : ['KeyU']), 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BH]$/.test(e.code)) toast('Close the airlock first'); return; }
+  if (inside && lock.phase !== 'in' && !lock.led && (/^(Digit|Numpad|Bracket)/.test(e.code) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', ...(inside.buck || inside.sit ? [] : ['KeyU']), 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BH]$/.test(e.code)) toast('Close the airlock first'); return; }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg) { const d = +dg[1]; setSpeed(d < 2 ? d : gid(d, 0)); return; }
   if (multi.guest && !inside && P.state !== 'walk' && /^(Key[WASDX]|Arrow\w+)$/.test(e.code)) { helm(); return; }
   switch (e.code) {
@@ -1013,7 +1013,7 @@ function surveyView(dt) {
   camPos.copy(mid).add(off); if (nb?.terrain && alt < 3000) { const u = upAt(nb, camPos), g = nb.R + nb.terrain.height(u) + 4, d = camPos.distanceTo(nb.pos); if (d < g) camPos.addScaledVector(u, g - d); }
   cam.quaternion.setFromRotationMatrix(m4.lookAt(V(), mid.sub(camPos), U)); shipRel.copy(P.pos).sub(camPos);
 }
-function setAboard(v) { lock.reset(); body.classList.remove('survey'); if (inside) inside.survey = null; ship.interior.hands.drop(); ship.setInside(v); ship.interior.group.visible = v; if (!v) transit.close(); }
+function setAboard(v) { if (multi.on && lock.led) lock.drop(); else lock.reset(); body.classList.remove('survey'); if (inside) inside.survey = null; ship.interior.hands.drop(); ship.setInside(v); ship.interior.group.visible = v; if (!v) transit.close(); }
 // The telescope: E, Esc, C or V bring one back to where one stood, and the
 // ship to where it was (the orbit view carries it along).
 let gazeFrom = null;
@@ -1147,6 +1147,8 @@ function elevStep(dt) {
   legStep(dt);
   const ground = (P.state === 'landed' || P.state === 'walk') && nb?.terrain && !dead;
   elev.out = ground ? Math.min(1, elev.out + dt / 4) : Math.max(0, elev.out - dt / 1.6);
+  // One and the same deck, door and lift for everybody: the host's, a little eased.
+  const theirs = multi.guest && ground && multi.track.newest?.s === 'landed' ? multi.track.newest.el : null; if (theirs) { elev.out = Math.abs(theirs[0] - elev.out) > .3 ? theirs[0] : elev.out + (theirs[0] - elev.out) * Math.min(1, dt * 8); if (multi.crew.lift === null && !elev.ride && !elev.moving) elev.car += (theirs[1] - elev.car) * Math.min(1, dt * 12); }
   if (ground && (elev.sampled = (elev.sampled || 0) - dt) <= 0) {
     // The plinth stands 30 cm above the highest ground under it.
     elev.sampled = .5; let hi = Infinity;
@@ -1156,6 +1158,7 @@ function elevStep(dt) {
   }
   let near = false;
   if (P.state === 'walk' && !walk.rover) { const l = toShip(walk.pos); near = Math.hypot(l.x, l.y + LIFT.door) * SCALE < 7 && Math.abs(l.z - LIFT.zd) * SCALE < 5; }
+  if (multi.on && multi.crew?.feet) for (const f of multi.crew.feet) { const l = toShip(f.clone().add(camPos)); near ||= Math.hypot(l.x, l.y + LIFT.door) * SCALE < 7 && Math.abs(l.z - LIFT.zd) * SCALE < 5; }
   elev.door += ((near && elev.out > .99 ? 1 : 0) - elev.door) * Math.min(1, dt * 4);
   // No grass through the plinth or the ramp.
   const gu = props.grass?.material.uniforms.uClear?.value;
@@ -1163,7 +1166,7 @@ function elevStep(dt) {
   // The lift-house doors stand open while the capsule waits at the top.
   const cabWant = elev.out > .99 && elev.car < .004 && !elev.leaving ? 1 : 0;
   elev.cab = THREE.MathUtils.clamp((elev.cab || 0) + Math.sign(cabWant - (elev.cab || 0)) * dt * 4, 0, 1);
-  ship.setLift({ out: elev.out, len: elev.len, car: elev.car, door: Math.max(elev.door, inside ? lock.outer : 0), moving: elev.moving, drop: elev.drop || 0, cab: elev.cab });
+  ship.setLift({ out: elev.out, len: elev.len, car: elev.car, door: Math.max(elev.door, inside || multi.on ? lock.outer : 0), moving: elev.moving, drop: elev.drop || 0, cab: elev.cab });
 }
 // The walker and the capsule, after the suit's own step. Step into the
 // capsule and stand: it goes to the other end. Stand on the empty landing
@@ -1645,7 +1648,7 @@ function camera(dt, move) {
     if (mv && fingers) { inp.f ||= fingers.stick.y; inp.r ||= fingers.stick.x; }
     I.pov = walk.pov; if (I.sit && (I.buck || I.ride || I.eva || I.gun != null)) I.sit = null;
     const was = I.room; I.g = gI.length();
-    { const now = lock.step(dt); if (now === 'open') { if (P.state === 'landed') { lock.reset(); stepOut(); return camera(dt, move); } evaBegin(I); toast(`Outside on a ${LINE} m line · F reels you in`); } }
+    { if (multi.on) lock.follow(multi.crew.lock); const now = lock.step(dt); if (now === 'open' && inLock(I.p)) { if (P.state === 'landed') { lock.reset(); stepOut(); return camera(dt, move); } evaBegin(I); toast(`Outside on a ${LINE} m line · F reels you in`); } }
     if (I.ride) { const p0 = I.p.clone(); stepBody(I, gI, { ...inp, f: 0, r: 0, u: 0 }, dt, inn.iris, inn.solids); I.p.copy(p0); if (stepRide(I, dt)) { audio.tone(330, .2, .07, 'sine', 330); I.boom = undefined; } }
     else if (I.sit) stepSit(I, inp);
     else if (I.eva) evaStep(I, inp, dt);
@@ -2050,17 +2053,17 @@ const multi = new Multi({ zap: m => crewZap(m), scene, st, toast, saveNow, save:
   join(w) { save = w; HOST.on = false; bots.settingsChanged(); for (const k in st) delete st[k]; Object.assign(st, fresh(), w, { outfit: multi.me.outfit, suit: undefined, crew: undefined, landscapes: w.landscapes || {} }); astronaut.equip(st.outfit); loadGalaxy(); begin(false); },
   // The ship for the others, in the frame of the body it moves with.
   ship() { if (mode !== 'flight' && mode !== 'map' || warp || !anchor) return null; const far = gaze && gazeFrom, r = P.ref && bodies.includes(P.ref) ? P.ref : null, s = P.state === 'walk' ? 'landed' : P.state, t = !!r && (s !== 'fly' || !!corotates(r)), p = far ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos.clone(), q = (far ? gazeFrom.q : P.q).clone(); if (r) p.sub(r.pos); if (t) { const qi = r.spinQ.clone().invert(); p.applyQuaternion(qi); q.premultiply(qi); }
-    return { T: st.earthT, y: systemKey(), r: r ? r.name : null, t, s, p: p.toArray(), q: q.normalize().toArray(), w: P.w, D: D.toArray(), a: ACC.toArray(), e: ENG.toArray(), ea: EN.a, bk: P.roll, W, hp: Math.max(0, P.hull), st: st.shipT, ct: st.crewT, L: s === 'landed' ? P.landing : undefined,
+    return { T: st.earthT, y: systemKey(), r: r ? r.name : null, t, s, p: p.toArray(), q: q.normalize().toArray(), w: P.w, D: D.toArray(), a: ACC.toArray(), e: ENG.toArray(), ea: EN.a, bk: P.roll, W, hp: Math.max(0, P.hull), el: s === 'landed' ? [elev.out, elev.car, 0] : undefined, st: st.shipT, ct: st.crewT, L: s === 'landed' ? P.landing : undefined,
       x: (land && P.state === 'descend' && (land.phase === 'down' || F.dot(upAt(land.b, P.pos)) > .7) ? SHIP.down : 0) | (leaving ? SHIP.leaving : 0) | (dead ? SHIP.dead : 0) | (glide ? SHIP.glide : 0) | (hole ? SHIP.hole : 0) }; },
   // A sample a, told in the frame of the later sample b.
   reframe(a, b) { const f = n => n === null ? null : bodies.find(q => q.name === n), ra = f(a.r), rb = f(b.r); if (ra === undefined || rb === undefined) return null; const p = V().fromArray(a.p), q = new THREE.Quaternion().fromArray(a.q); if (a.t) { const k = spunAt(ra, a.T); p.applyQuaternion(k); q.premultiply(k); } if (ra) p.add(bodyAt(ra, a.T)); if (rb) p.sub(bodyAt(rb, a.T)); if (b.t) { const k = spunAt(rb, a.T).invert(); p.applyQuaternion(k); q.premultiply(k); } return { p: p.toArray(), q: q.toArray() }; },
   // One's own body for the others.
   me() { if (dead || warp || hole || mode !== 'flight' && mode !== 'map') return { k: 'none', p: [], q: [], v: [] }; const I = inside, lamp = walk.torch ? FLAG.lamp : 0;
     if (P.state === 'walk') { const b = nb; if (!b?.terrain) return null; const qi = b.spinQ.clone().invert(), up = upAt(b, walk.pos), g = astronaut.group.quaternion, l = p => p.applyQuaternion(qi).toArray(), f = walk.fwd.clone().applyAxisAngle(up, walk.yaw), look = f.multiplyScalar(Math.cos(walk.pitch)).addScaledVector(up, Math.sin(walk.pitch));
-      return { k: 'walk', b: b.name, p: l(walk.pos.clone().sub(b.pos).addScaledVector(up, -1.75)), q: qi.clone().multiply(g).toArray(), v: l(walk.velocity.clone()), s: walk.velocity.length(), vy: walk.vy, j: multi.jets?.toArray(), h: qi.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), look, up))).normalize().toArray(), l: elev.ride ? elev.car : undefined,
+      return { k: 'walk', b: b.name, p: l(walk.pos.clone().sub(b.pos).addScaledVector(up, -1.75)), q: qi.clone().multiply(g).toArray(), v: l(walk.velocity.clone()), s: walk.velocity.length(), vy: walk.vy, j: multi.jets?.toArray(), h: qi.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), look, up))).normalize().toArray(), l: elev.ride || elev.moving ? elev.car : undefined,
         f: (walk.grounded ? 0 : FLAG.air) | (walk.rover ? FLAG.rover : 0) | (walk.swimming ? FLAG.swim : 0) | (walk.diving ? FLAG.dive : 0) | (walk.flying ? FLAG.flying : 0) | (arm.kind && arm.on > .5 ? FLAG.aim | (arm.kind === 'blast' ? FLAG.blast : 0) : 0) | (cave ? FLAG.cave : 0) | (walk.rover ? walk.headlights !== false ? FLAG.lamp : 0 : lamp) }; }
     if (!I || I.buck) return { k: 'in', p: CAPS.toArray(), q: (I ? I.body : new THREE.Quaternion()).toArray(), v: [0, 0, 0], s: 0, f: FLAG.seat };
-    return { k: 'in', p: I.p.toArray(), q: I.body.toArray(), v: I.v.toArray(), s: I.ride || I.free ? 0 : Math.hypot(I.v.x, I.v.z), j: I.eva?.jets?.toArray(), h: I.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), I.pitch)).toArray(), f: (I.ride ? FLAG.ride : 0) | (I.eva ? FLAG.eva | lamp : 0) | (I.free && !I.ride ? FLAG.free : 0) | (I.near ? FLAG.near : 0) | (lock.phase !== 'in' && inLock(I.p) || I.eva ? FLAG.lock : 0) | (I.gun != null ? FLAG.gun : 0) | (I.sit ? FLAG.sit : 0) }; },
+    return { k: 'in', a: lock.told, p: I.p.toArray(), q: I.body.toArray(), v: I.v.toArray(), s: I.ride || I.free ? 0 : Math.hypot(I.v.x, I.v.z), j: I.eva?.jets?.toArray(), h: I.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), I.pitch)).toArray(), f: (I.ride ? FLAG.ride : 0) | (I.eva ? FLAG.eva | lamp : 0) | (I.free && !I.ride ? FLAG.free : 0) | (I.near ? FLAG.near : 0) | (lock.phase !== 'in' && inLock(I.p) || I.eva ? FLAG.lock : 0) | (I.gun != null ? FLAG.gun : 0) | (I.sit ? FLAG.sit : 0) }; },
   view: () => { const inn = ship.interior; if (multi.crew.lift !== null && !elev.ride) elev.car = multi.crew.lift; return { ship: { rel: shipRel, q: ship.group.quaternion, plan: ship.group.quaternion.clone().multiply(inn.group.quaternion) }, body: nb, cam: camPos, inside: !!inside && !inside.eva && !inside.survey, rooms: inn.group.visible, seated: !!inside?.buck, view: { car: inn.car, h: innerHeight, tan: Math.tan(cam.fov * Math.PI / 360), bare: body.classList.contains('nohud') } }; },
   place() { if (!started || !anchor || warp || dead || hole) return null; const t = Date.now(); if (P.state === 'walk') return nb?.terrain ? { t, k: 'walk', car: elev.car, x: JSON.parse(JSON.stringify(saveExcursion(nb, P, walk, walkT))) } : null; const a = savedPlace(); return a ? { t, k: 'in', a } : { t, k: 'out' }; },
   // A moment at which starting again loses nothing.

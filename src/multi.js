@@ -31,6 +31,8 @@ export class Multi {
       const t = setTimeout(() => end('No answer from the server'), 8000), end = why => { clearTimeout(t); if (why) this.close(); done(why); };
       net.on('refused', why => { if (this.on) { this.game.toast(why || 'Disconnected'); this.leave(); } else end(why || 'Not let in'); });
       net.on('welcome', () => {
+        // The server was started anew with another version: this page is an old one.
+        if (this.built ??= net.info?.version) if (net.info?.version && net.info.version !== this.built) this.stale = performance.now() + 1500;
         if (role === 'host' && net.host !== net.id) { const w = `${net.peers.get(net.host)?.name || 'Somebody'} already has a world open here`; if (this.on) { this.game.toast(w); this.leave(); } else end(w); return; }
         if (!this.on) { this.on = true; this.host = role === 'host'; this.guest = !this.host; this.crew = new Crewmates(this.game.scene); keep(sessionStorage, ROLE, role); this.wire(); }
         if (this.guest) this.ask(); this.show(); end(null); });

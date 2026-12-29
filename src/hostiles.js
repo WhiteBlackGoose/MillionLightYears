@@ -29,15 +29,16 @@ const NEAR = 22e3, DROP = 40e3, SHOW = 16e3, MAXB = 480;
 const DEF = { on: false, level: 'normal', traders: true, patrols: true, raiders: true, hunters: true, turrets: true, hover: true };
 const KEY = 'afterlight-hostiles';
 export const HOST = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } })();
+if (HOST.level === 'brutal') HOST.level = 'hard'; // there were four once
 export const saveHost = () => { try { localStorage.setItem(KEY, JSON.stringify(HOST)); } catch { } };
 // dmg: their damage; err: aim error (rad); rate: fire rate; hp: their armour;
 // react: how soon they dodge what is aimed at them (s); every: time between
-// encounters; max: craft at once.
+// encounters; max: craft at once; floor: no world is safer than this threat
+// (hard: they come everywhere, also to the peaceful ones); nests: ground turrets.
 export const LEVELS = {
-  easy: { name: 'Easy', pd: .5, dmg: .45, err: .045, rate: .6, hp: .7, react: .8, every: 1.7, max: 3, turn: .7 },
-  normal: { name: 'Normal', pd: 1, dmg: 1, err: .022, rate: 1, hp: 1, react: .45, every: 1, max: 5, turn: 1 },
-  hard: { name: 'Hard', pd: 1.3, dmg: 1.5, err: .011, rate: 1.3, hp: 1.3, react: .25, every: .7, max: 6, turn: 1.25 },
-  brutal: { name: 'Brutal', pd: 1.7, dmg: 2.2, err: .005, rate: 1.6, hp: 1.7, react: .12, every: .5, max: 8, turn: 1.5 },
+  easy: { name: 'Easy', pd: .5, dmg: .45, err: .045, rate: .6, hp: .7, react: .8, every: 1.8, max: 3, turn: .7, floor: 0, nests: .6 },
+  normal: { name: 'Medium', pd: 1, dmg: 1, err: .022, rate: 1, hp: 1, react: .45, every: .8, max: 5, turn: 1, floor: 0, nests: 1 },
+  hard: { name: 'Hard', pd: 1.4, dmg: 1.5, err: .011, rate: 1.35, hp: 1.3, react: .22, every: .3, max: 8, turn: 1.3, floor: 2, nests: 1.5 },
 };
 export const KINDS_UI = [
   ['traders', 'Freighters', 'never attack'], ['patrols', 'Patrols', 'only fire back'], ['raiders', 'Raiders', 'strike first, flee when hurt'],
@@ -368,7 +369,7 @@ export function hostiles(scene, audio, laser) {
       if (have.has(key) || dead?.has(key)) continue;
       // Outposts: some stretches are guarded, most are not.
       const zone = hash(f, i >> 3, j >> 3, seed) < .22 ? .2 : .02;
-      if (hash(f, i, j, seed + 1) > zone * th.nests * (HOST.level === 'easy' ? .6 : HOST.level === 'brutal' ? 1.5 : 1)) continue;
+      if (hash(f, i, j, seed + 1) > zone * th.nests * L().nests) continue;
       const fx0 = (i + .2 + .6 * hash(f, i, j, seed + 2)) / cpu, fy0 = (j + .2 + .6 * hash(f, i, j, seed + 3)) / cpu;
       if (Math.abs(fx0) > 1 || Math.abs(fy0) > 1) continue;
       faceDir(f, fx0, fy0, o); const d = V(o[0], o[1], o[2]);
@@ -584,7 +585,7 @@ export function hostiles(scene, audio, laser) {
     if (warmFrames > 0 && --warmFrames === 0) for (const [k, m] of warmers) { scene.remove(m.root); m.root.traverse(o => o.frustumCulled = true); (pool[k] ||= []).push(m); }
     // Without bots there is still a gunner in a turret, who may shoot at rocks.
     if (!HOST.on && !follow) { if (bots.length || groups.length) clearAll(); if (!c.gunFrom && !c.handGun && !c.shipGun && !bolts.length && !flares1.length) { draw(c); return; } }
-    th = THREAT[c.threat ?? OPEN_SPACE]; c.grounded = c.state === 'landed' || c.state === 'walk';
+    th = THREAT[Math.max(L().floor, c.threat ?? OPEN_SPACE)]; c.grounded = c.state === 'landed' || c.state === 'walk';
     // Craft in space: the player's frame, his place and speed in it.
     if (!refSet || c.ref !== ref) { if (refSet) rebase(c.ref); else ref = c.ref; refSet = true; }
     lp.copy(c.shipPos).sub(O());
@@ -707,5 +708,5 @@ export function hostiles(scene, audio, laser) {
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };
   const counts = () => ({ shots: stats.shots || 0, now: +now.toFixed(2), bots: bots.length, far: groups.filter(g => g.far).length, bolts: bolts.length });
-  return { update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { follow = v; clearAll(); }, share: v => { share = v; }, clear: clearAll, lockOn, hitBots, missileHit, roverHit, crewShot, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); } };
+  return { update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { follow = v; clearAll(); }, share: v => { share = v; }, clear: clearAll, lockOn, hitBots, missileHit, roverHit, crewShot, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
 }

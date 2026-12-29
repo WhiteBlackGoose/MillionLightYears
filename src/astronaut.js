@@ -1,5 +1,6 @@
 import {SwimCycle} from './swimming.js';
 import {outfit} from './outfits.js';
+import {makeBlaster} from './blaster.js';
 import { exhaust, makeWake } from './exhaust.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -29,6 +30,7 @@ function pattern(rows, start, end, pleat) {
 }
 
 function insignia() {
+  if(typeof document==='undefined') return new THREE.MeshStandardMaterial();
   const canvas=document.createElement('canvas');
   canvas.width=512; canvas.height=256;
   const c=canvas.getContext('2d');
@@ -449,11 +451,26 @@ export function makeAstronaut() {
     for(const {id,mount} of fittings)mount.visible=id===suit.id || id===helmet.id;
   }
   equip();
-  for(const [joint,materials] of batches) for(const [m,parts] of materials) {
-    const mesh=new THREE.Mesh(mergeGeometries(parts),m);
-    mesh.layers.enable(1); joint.add(mesh);
+  function bake() {
+    for(const [joint,materials] of batches) for(const [m,parts] of materials) {
+      const mesh=new THREE.Mesh(mergeGeometries(parts),m);
+      mesh.layers.enable(1); joint.add(mesh);
+    }
+    batches.clear();
   }
-  batches.clear();
+  bake();
+  function holster() {
+    const cradle=new THREE.Group();
+    cradle.name='holster';
+    cradle.position.set(.17,-.265,-.041);
+    box(cradle,rubber,-.037,0,.026,.028,.158,.118,.013);
+    box(cradle,metal,.037,0,0,.017,.127,.097,.008);
+    for(const s of [-1,1]) box(cradle,metal,0,0,s*.044,.075,.128,.016,.006);
+    box(cradle,shell,.045,-.012,0,.012,.082,.084,.006);
+    box(cradle,orange,.051,.016,0,.006,.014,.073,.003);
+    bake();
+    return cradle;
+  }
   const swim=new SwimCycle();
   const {clamp,lerp,smoothstep}=THREE.MathUtils;
   const previousInverse=new THREE.Quaternion();
@@ -644,12 +661,16 @@ export function makeAstronaut() {
       arm.rotation.x=lerp(arm.rotation.x,lerp(.62,1.02,p),w); arm.rotation.z=lerp(arm.rotation.z,lerp(.12,-.02,p),w);
       elbow.rotation.x=lerp(elbow.rotation.x,lerp(.98,.86,p),w); elbow.rotation.z*=1-w;
     }
+    if(view.aim?.on>0) weapons??=aimRig(hips,chest,head,limbs,holster);
+    if(weapons?.active || view.aim?.on>0)
+      weapons.pose(dt,view.aim,view.pov,grounded && !view.free ? 1-run : 0);
     // First person: no helmet in front of the eye; the arms keep the same
     // pose as in the chase view (down at rest, swinging on the stride).
     head.visible=view.pov<.5;
   }
   // free: {speed, stroke, near} while floating in the cabin, else null.
-  const view={pov:0,free:null,hold:0};
+  const view={pov:0,free:null,hold:0,aim:null};
+  let weapons;
   animate(0,0,false,false);
   // The rider's eye, in the suit's own space.
   function eye(out){
@@ -662,5 +683,147 @@ export function makeAstronaut() {
     group.updateMatrixWorld(true);
     return group.localToWorld(group.worldToLocal(right.localToWorld(out.set(-.035,-.385,.02)))).sub(group.position.clone().setFromMatrixPosition(group.matrixWorld)).add(group.position);
   }
-  return {group,animate,wake,equip,view,eye,palm};
+  function muzzle(out) {
+    const gun=weapons?.active;
+    if(!gun || !view.aim || view.aim.on<.9 || gun.group.name!==view.aim.kind) return null;
+    gun.group.updateWorldMatrix(true,false);
+    return out.copy(gun.muzzle).applyMatrix4(gun.group.matrixWorld);
+  }
+  return {group,animate,wake,equip,view,eye,palm,muzzle};
+}
+
+// Both targets live in chest space. This keeps gait, jet banking and the
+// non-uniform suit scale out of the inverse kinematics.
+function aimRig(hips,chest,head,[left,right],holster) {
+  const {clamp,smoothstep}=THREE.MathUtils, X=V(1,0,0), Y=V(0,1,0), forward=V(0,0,-1);
+  const cache=new Map(), basis=new THREE.Matrix4();
+  const armQ=new THREE.Quaternion(), elbowQ=new THREE.Quaternion();
+  const x=V(), y=V(), z=V();
+  const a=-right.elbow.position.y, b=V(.035,-.385,.02).length(), scale=right.arm.scale.z;
+  const align=[left,right].map(({s})=>new THREE.Quaternion().setFromUnitVectors(
+    V(-s*.035,-.385,.02).normalize(),V(0,-1,0)));
+
+  function reach({arm,elbow,s},target,weight) {
+    if(!weight) return;
+    y.subVectors(arm.position,target);
+    const d=clamp(y.length(),.225,a+b-.001);
+    y.normalize();
+    // Local +Z points toward the elbow. Project an outward/downward
+    // pole onto the plane perpendicular to the shoulder-to-palm line.
+    z.set(s*.54,-1,.56);
+    x.crossVectors(y,z);
+    if(x.lengthSq()<1e-8) x.crossVectors(y,X);
+    x.normalize();
+    z.crossVectors(x,y);
+    // The upper sleeve scales the forearm's Z component. Solve
+    // d² = (a + b cos flex)² + (scale b sin flex)² for cos flex.
+    const A=b*b*(1-scale*scale), B=2*a*b, C=a*a+(scale*b)**2-d*d;
+    const cos=clamp(-2*C/(B+Math.sqrt(B*B-4*A*C)),-1,1);
+    const flex=Math.acos(cos), drop=Math.atan2(scale*b*Math.sin(flex),a+b*cos);
+    armQ.setFromRotationMatrix(basis.makeBasis(x,y,z)).multiply(elbowQ.setFromAxisAngle(X,-drop));
+    elbowQ.setFromAxisAngle(X,flex).multiply(align[s===1?1:0]);
+    arm.quaternion.slerp(armQ,weight);
+    elbow.quaternion.slerp(elbowQ,weight);
+  }
+
+  const body=new THREE.Quaternion(), inverse=new THREE.Quaternion(), turn=new THREE.Quaternion();
+  const barrel=new THREE.Quaternion(), goal=V(), support=V(), dir=V(), up=V(), side=V(), delta=V();
+  const rack=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,-.7,'ZXY'))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2));
+  const down=new THREE.Quaternion().setFromAxisAngle(X,-Math.PI/2);
+  let active,cradle,kick=0,velocity=0;
+  function pose(dt,aim,pov,walking) {
+    const on=aim?.on??0, heavy=aim?.kind==='blast';
+    if(on>0 && !cache.has(aim.kind)) {
+      cache.set(aim.kind,makeBlaster(aim.kind));
+      if(!heavy) cradle=holster();
+    }
+    const gun=cache.get(aim?.kind);
+    if(active!==gun) {
+      active?.group.removeFromParent();
+      cradle?.removeFromParent();
+      active=gun;
+      kick=velocity=0;
+      if(!gun) return;
+      chest.add(gun.group);
+      if(!heavy) right.thigh.add(cradle);
+    }
+    const {position,quaternion}=gun.group;
+    const take=smoothstep(on,0,.24), lift=smoothstep(on,.24,1);
+    // Instant impulse, critically damped return. Also accept an already
+    // decaying kick from the caller without requiring a fire event.
+    const rate=heavy?26:52, decay=Math.exp(-rate*dt), travel=(velocity+rate*kick)*dt;
+    kick=(kick+travel)*decay;
+    velocity=(velocity-rate*travel)*decay;
+    if(aim.kick>kick) { kick=aim.kick; velocity=0; }
+    if(!on) kick=velocity=0;
+    gun.update(dt,{...aim,draw:on,kick});
+
+    // Turn the torso and visor together, measuring the cone before
+    // twisting so the supporting arm releases at the edge of its reach.
+    body.multiplyQuaternions(hips.quaternion,chest.quaternion);
+    dir.copy(aim.dir).applyQuaternion(inverse.copy(body).invert());
+    const angle=forward.angleTo(dir);
+    const assist=heavy?1:walking*(1-smoothstep(angle,Math.PI*.23,Math.PI*50/180));
+    turn.setFromUnitVectors(forward,dir);
+    chest.quaternion.multiply(inverse.identity().rotateTowards(turn,Math.min(angle*.86,.56)*lift));
+    head.quaternion.premultiply(inverse.identity().rotateTowards(turn,Math.min(angle*.12,.05)*lift));
+    chest.rotateZ(.035*kick*lift);
+    body.multiplyQuaternions(hips.quaternion,chest.quaternion);
+    inverse.copy(body).invert();
+    dir.copy(aim.dir).applyQuaternion(inverse);
+    side.crossVectors(aim.dir,Y);
+    if(side.lengthSq()<1e-8) side.copy(X);
+    side.normalize().applyQuaternion(inverse);
+    up.crossVectors(side,dir);
+    barrel.setFromRotationMatrix(basis.makeBasis(side,up,z.copy(dir).negate()));
+
+    // The pistol clears its thigh scabbard vertically. The launcher
+    // swings around the outside of the pack before meeting the shoulder.
+    if(heavy) {
+      position.set(.184,.375,.435);
+      quaternion.copy(rack);
+    } else {
+      const thigh=right.thigh;
+      inverse.copy(chest.quaternion).invert();
+      position.set(.17,-.12,.04).applyQuaternion(thigh.quaternion).add(thigh.position)
+        .sub(chest.position).applyQuaternion(inverse);
+      quaternion.multiplyQuaternions(inverse,thigh.quaternion).multiply(down);
+    }
+    if(!on) return;
+    if(lift) {
+      goal.copy(right.arm.position).addScaledVector(dir,heavy?.301:.686)
+        .addScaledVector(side,heavy?-.039:-.167*assist)
+        .addScaledVector(up,heavy?-.102:.038);
+      if(pov) {
+        // Match chaseView's visor lean when looking down. Put the gun
+        // below and to the right of that ray even at the bottom of a stride.
+        const lean=Math.max(0,-aim.dir.y);
+        delta.set(0,1.65-.1*lean,(-.13-.22*lean)/hips.parent.scale.z)
+          .sub(hips.position).applyQuaternion(inverse.copy(hips.quaternion).invert())
+          .sub(chest.position).applyQuaternion(inverse.copy(chest.quaternion).invert());
+        delta.addScaledVector(dir,heavy?.32:.57).addScaledVector(side,heavy?.155:.13)
+          .addScaledVector(up,heavy?-.222:-.213);
+        goal.lerp(delta,pov);
+      }
+      // Share the reach between shoulders when the support grip would
+      // otherwise run past the left glove, particularly on a cross-body shot.
+      support.copy(gun.grip).applyQuaternion(barrel);
+      delta.copy(goal).add(support).sub(left.arm.position);
+      if(delta.length()>.699) goal.addScaledVector(delta,assist*(.699/delta.length()-1));
+      delta.subVectors(goal,right.arm.position).clampLength(.236,.696);
+      goal.copy(right.arm.position).add(delta)
+        .addScaledVector(dir,-kick*(heavy?.069:.037)).addScaledVector(up,kick*(heavy?.026:.021));
+      position.lerp(goal,lift);
+      const arc=4*lift*(1-lift);
+      position.x+=arc*(heavy?.31:.115);
+      position.y+=arc*(heavy?.105:.09);
+      position.z-=arc*(heavy?.06:.085);
+      quaternion.slerp(barrel,heavy?lift:smoothstep(on,.4,1));
+    }
+    reach(right,position,take);
+    support.copy(gun.grip).applyQuaternion(quaternion).add(position);
+    reach(left,support,assist*smoothstep(on,.49,.93));
+  }
+  return {pose,get active(){return active;}};
 }
