@@ -1,4 +1,5 @@
 import { icon } from './holo.js';
+import { phone } from './device.js';
 const pct=x=>Math.round(100*Math.max(0,Math.min(1,x)));
 const arc='M 22 107 A 57 57 0 1 1 118 107';
 function gauge(value,label,level) {
@@ -43,7 +44,9 @@ function panel(w,env,r) {
 }
 
 export function surfaceHUD(e,w,env) {
-  const content='<article>'+panel(w,env,false)+'</article>'+
+  const fuel=w.pack?.charge ?? 1, level=w.rover ? w.vent ? 1-w.vent/2.4 : w.pressure || 0 : fuel;
+  const content=phone ? `<article><div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${w.rover?'Jump':'Jetpack'}<div><i style="width:${pct(level)}%"></i></div></div>
+    ${w.diving?`Depth ${Math.round(w.depth||0)} m`:`<footer class="ways">${env.guide.map(way).join('')}</footer>`}</article>` : '<article>'+panel(w,env,false)+'</article>'+
     (w.rover?'<article class="board">'+panel(w,env,true)+'</article>':'');
   if(e.dataset.view!==content) {
     e.dataset.view=content;

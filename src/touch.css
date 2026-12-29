@@ -1,0 +1,70 @@
+/* Phones and tablets: big targets, few numbers. */
+html.touch,html.touch body{touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+html:not(.touch) .fingers{display:none}
+html.touch{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--t:max(12px,env(safe-area-inset-top));--b:max(14px,env(safe-area-inset-bottom))}
+#touch{position:fixed;inset:0;z-index:7;pointer-events:none}#touch[hidden]{display:none}
+#touch button{pointer-events:auto;margin:0;padding:0;display:grid;place-items:center;color:#f4ecdd;background:#0a0b14a6;border:1px solid #ffffff3d;border-radius:50%;touch-action:none;transition:transform .12s,background .12s;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#touch button:active,#touch button.on{background:#ffc27a;color:#120b04;transform:scale(.94)}
+#touch .ico{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#touch .top{position:absolute;right:var(--r);top:var(--t);display:flex;gap:10px}#touch .top button{width:46px;height:46px}
+#touch .tray{position:absolute;right:var(--r);top:calc(var(--t) + 58px);width:min(330px,calc(100vw - 28px));display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px;background:#080a13e8;border:1px solid #ffffff26;border-radius:18px;pointer-events:auto;z-index:2}#touch .tray[hidden]{display:none}
+#touch .tray button{border:0;border-radius:12px;background:none;padding:9px 2px 7px;gap:5px;backdrop-filter:none}#touch .tray b{font-weight:500;font-size:11px;line-height:1.15}
+#touch .main{position:absolute;right:var(--r);bottom:var(--b);display:flex;flex-direction:row-reverse;gap:10px;align-items:center}
+#touch .main button{display:flex;gap:9px;align-items:center;height:58px;padding:0 22px 0 17px;border-radius:29px}#touch .main b{font-weight:600;font-size:15px;white-space:nowrap}
+#touch .main .first{background:#ffc27a;color:#160d04;border-color:#ffc27a;box-shadow:0 4px 26px #ffb05a55}#touch .main .second{height:50px;padding:0 17px 0 13px}#touch .main .second b{font-size:13px}
+#touch .holds{position:absolute;right:var(--r);bottom:calc(var(--b) + 72px);display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);direction:rtl;gap:11px}#touch .holds button{width:60px;height:60px}#touch .holds .ico{width:29px;height:29px}
+#touch .pad{position:absolute;left:0;top:0;opacity:0;transition:opacity .15s}#touch .pad.on{opacity:1}
+#touch .pad::before{content:"";position:absolute;left:-58px;top:-58px;width:116px;height:116px;border:1.5px solid #ffffff59;border-radius:50%;background:#0a0b1440}
+#touch .pad i{position:absolute;left:-27px;top:-27px;width:54px;height:54px;border-radius:50%;background:#fff5e1cc;box-shadow:0 2px 14px #0008}#touch .pad.run::before{border-color:#ffc27a;box-shadow:0 0 18px #ffc27a80}
+body.nohud #touch{opacity:.25}
+/* the flight view keeps: where you are, what is chosen, how fast */
+.touch :is(#keys,#radar,#drive,#energy,#sheet,#near,#clocks,#spectrum,#speccap,#turn,#aim,#tdir,#task,#land,#fromstart,#sol-head,#mapfoot,#maplights,#suit .climate,#phelp,#htut,#help dl){display:none!important}
+.touch #place{left:var(--l);top:var(--t);max-width:32vw}.touch #place h2{font-size:22px}.touch #place p{font-size:11px;margin-top:2px;line-height:1.35}
+.touch #speed{left:50%;bottom:var(--b);transform:translateX(-50%);text-align:center}.touch #speed b{font-size:26px}.touch :is(#speed span,#speed em,#rel){font-size:10.5px;margin:0;line-height:1.35}.touch #rel{display:none}
+.touch #alt{left:var(--l);right:auto;top:calc(var(--t) + 62px);transform:none;text-align:left}.touch #alt b{font-size:20px}.touch #alt p{font-size:10.5px;line-height:1.5;margin-top:2px;max-width:30vw}
+.touch #selbar{top:var(--t);padding:5px 13px;gap:8px;max-width:46vw;border-radius:14px;pointer-events:none;overflow:hidden}.touch #selbar b{font-size:16px}.touch #selbar span{font-size:11px;margin:0;overflow:hidden;text-overflow:ellipsis}.touch #selbar button{display:none}
+.touch #reticle{width:76px;height:76px;margin:-38px}
+.touch #toast{bottom:auto;top:calc(var(--t) + 62px);left:22vw;right:22vw;font-size:13px;line-height:1.4}
+.touch #banner{top:26%}.touch #banner h1{font-size:clamp(28px,7vw,52px)}
+.touch #grav{bottom:calc(var(--b) + 76px);width:min(330px,60vw);padding:10px 14px}.touch #grav b{font-size:18px}.touch #grav p{font-size:11px;margin:4px 0 8px}.touch #grav kbd{display:none}
+.touch #hole{top:var(--t);width:min(300px,44vw);padding:8px 12px;font-size:10.5px}.touch #hole b{font-size:17px;margin-bottom:3px}.touch #hole dl{font-size:10px;line-height:1.4}
+.touch #solar{right:var(--r);bottom:calc(var(--b) + 6px);z-index:9}.touch #sol-grid{width:min(280px,60vw)}
+.touch #deck-name{left:var(--l);top:var(--t)}
+.touch #suit{left:var(--l);right:auto;top:calc(var(--t) + 40px);transform:none;gap:6px;flex-direction:column}.touch #suit article{width:148px;padding:8px 10px;font-size:11px;background:#07121ab0}.touch #suit .meter{font-size:9px}.touch #suit .meter>div{height:6px;margin:4px 0 7px}.touch #suit .ways{padding:0;border:0;gap:5px 10px}.touch #suit .way .ico{width:16px;height:16px}
+.touch #fall{top:var(--t);right:auto;left:50%;transform:translateX(-50%) scale(.8);transform-origin:top}
+.touch #suitbar{bottom:calc(var(--b) + 6px)}
+.touch #transit{width:min(88vh,92vw,560px);top:47%}.touch #transit svg{max-height:78vh;max-height:78dvh}.touch #transit p{font-size:21px;margin:0}
+.touch #transit .stop{r:2.7}
+/* the map */
+.touch #maphead{left:var(--l);top:var(--t)}.touch #maphead h2{font-size:26px}.touch #maphead p{font-size:11px;margin-top:3px;max-width:42vw}
+.touch #mapbtn{right:calc(var(--r) + 58px);top:var(--t);display:flex;gap:6px}.touch #mapbtn button{margin:0;padding:0 13px;height:46px;border-radius:23px;font-size:12px}
+.touch #mapinfo{left:var(--l);bottom:var(--b);width:min(340px,46vw);max-height:70vh;padding:12px 14px;border-radius:14px}.touch #mapinfo b{font-size:21px}.touch #mapinfo :is(p,dl){font-size:11px}.touch #mapinfo button{padding:11px 13px}.touch #mapinfo .it{padding:9px 6px}.touch #mapinfo dl{display:none}.touch #mapinfo .list{overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.touch #atlas{top:calc(var(--t) + 56px);right:var(--r);max-height:calc(100% - 90px);touch-action:pan-y}
+/* menus scroll and have finger-sized rows */
+.touch :is(#pause,#tut,#help,#admin,#start-from,#wardrobe .outfit-panel,#more-menu){touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.touch #pause{z-index:20;overflow:auto;padding:var(--t) var(--r) var(--b) var(--l);place-items:start center;background:#040308d9}
+.touch #pause>div{width:min(620px,100%);margin:auto}.touch #pause h1{font-size:32px;margin:4px 0 12px}
+.touch #pause>div,.touch #graphics,.touch #cabins{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}.touch #cabins[hidden]{display:none}
+.touch #pause>div>:is(h1,#graphics,#cabins,#ship-actions,#spread-setting,#host-set){grid-column:1/-1;margin-left:0;margin-right:0;margin-top:0;width:100%}
+.touch #pause button,.touch #host-pick summary{margin:0;width:100%;min-height:48px;padding:10px 12px;border-radius:10px}.touch #host-pick summary{display:grid;place-items:center}
+.touch #host-set{display:grid;gap:9px}.touch #host-pick{margin:0;display:block}.touch #host-pick>div{position:static;transform:none;margin-top:8px}.touch #host-pick label{min-height:36px;align-items:center}
+.touch #admin{inset:var(--t) var(--r) var(--b) var(--l);transform:none;max-height:none;min-width:0;z-index:30;padding:14px 16px;border-radius:16px;background:#080a13f5;margin:auto;max-width:720px}.touch #admin h3 small{display:none}
+.touch #admin p{gap:8px;margin:9px 0}.touch #admin span{flex:1 0 100%}.touch #admin .wx span,.touch #admin p:has(input) span{flex:none}.touch #admin button{min-height:42px;padding:6px 13px;border-radius:9px;flex:1 1 auto}.touch #admin .wx button{flex:none;min-width:44px;display:grid;place-items:center}.touch #admin input[type=range]{height:36px}
+#admin h3{display:flex;align-items:center}#admin h3 button{margin:0 0 0 auto;flex:none!important;width:44px;height:36px;min-height:0!important;display:grid;place-items:center;padding:0!important}#admin h3 .ico{width:18px;height:18px}
+.touch #tut{z-index:25;padding:var(--t) var(--r) var(--b) var(--l)}.touch #tut .box{padding:14px 18px;border-radius:16px}.touch #tut h2{font-size:26px}.touch #tut .txt{min-height:0;font-size:14px;line-height:1.55;margin:6px 0 12px}.touch #tut .pic{height:min(26vh,150px);margin-bottom:8px}.touch #tut .nav button{min-height:46px;padding:8px 20px;border-radius:10px}.touch #tnum,.touch #tch{display:none}
+@media(orientation:landscape){.touch #tut .box{display:grid;grid-template-columns:minmax(130px,34%) 1fr;column-gap:20px;align-items:center}.touch #tut .pic{grid-area:1/1/3/2;height:min(50vh,210px);margin:0}.touch #tut h2{grid-area:1/2;align-self:end}.touch #tut .txt{grid-area:2/2;align-self:start}.touch #tut .nav{grid-area:3/1/4/3}}
+@media(orientation:portrait){
+  .touch #place{max-width:46vw}.touch #selbar{top:calc(var(--t) + 58px);max-width:92vw}.touch #alt{top:calc(var(--t) + 100px)}.touch #alt p{max-width:46vw}
+  .touch #toast{left:16px;right:16px;top:30%}.touch #hole{top:calc(var(--t) + 56px);width:86vw}.touch #speed{left:var(--l);transform:none;text-align:left}
+  .touch #mapbtn{left:var(--l);right:var(--r);top:calc(var(--t) + 78px);flex-wrap:wrap}.touch #mapinfo{width:auto;right:var(--r);max-height:46vh;bottom:calc(var(--b) + 70px)}
+  .touch #suit{top:calc(var(--t) + 54px)}
+}
+/* title */
+.touch #title .caption{font-size:12px}.touch #title .reel nav>button{display:none}
+@media(max-height:480px){.touch #title h1{font-size:44px;line-height:.98}.touch #title .tt{bottom:12vh}.touch #start-from{padding:14px var(--r) 14px var(--l)}.touch #start-from header{margin-bottom:12px;gap:12px;flex-wrap:wrap}.touch #start-from h2{font-size:26px}
+  .touch #wardrobe .outfit-panel h1{font-size:26px;margin:0}.touch #wardrobe .outfit-label{display:none}.touch #wardrobe .outfit-panel{overflow:auto}.touch #wardrobe .choices img{height:15vh}}
+
+@media(max-height:480px){.touch #title .caption{display:none}}
+#touch .tray:not([hidden])~.holds{visibility:hidden}
+/* the hidden map must not catch taps meant for what is above it */
+body:not(.mapping) #map,body:not(.mapping) #map *{pointer-events:none!important}

@@ -61,5 +61,8 @@ export class TransitHolo {
   move(dx, dy) { this.x = MathUtils.clamp(this.x + dx * .3, -118, 118); this.y = MathUtils.clamp(this.y + dy * .3, -148, 56); this.cur.setAttribute('transform', `translate(${this.x} ${this.y})`); let best = null, d = 1e9; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - this.x, y - this.y); if (q < d) { d = q; best = id; } } this.choose(best); }
   step(k) { const L = STOPS.filter(id => id !== this.from); this.choose(L[(L.indexOf(this.sel) + k + L.length) % L.length], true); }
   choose(id, jump) { if (!id) return; if (jump) { [this.x, this.y] = this.at[id]; this.cur.setAttribute('transform', `translate(${this.x} ${this.y})`); } if (id === this.sel) return; this.sel = id; this.pickC.setAttribute('cx', this.at[id][0]); this.pickC.setAttribute('cy', this.at[id][1]); this.way.setAttribute('d', line(route(this.from, id).pts)); this.name.textContent = ROOM[id].name; }
+  // A finger on the hologram: the stop nearest to it. True when it is the one
+  // already chosen, which means go.
+  tapAt(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); let best = null, d = 26; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - p.x, y - p.y); if (q < d) { d = q; best = id; } } if (!best) return false; const same = best === this.sel; this.choose(best, true); return same; }
   take() { const id = this.sel; this.last = this.from; this.close(); return id; }
 }

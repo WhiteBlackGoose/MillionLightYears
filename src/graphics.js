@@ -3,6 +3,7 @@
 // keeps it inside the display's refresh budget, so a 60 or 90 Hz panel is
 // actually held at 60 or 90; without timer queries it falls back to frame
 // intervals.
+import { phone } from './device.js';
 const levels = [
   {scale:1, samples:2, economy:false},
   {scale:1, samples:0, economy:false},
@@ -41,7 +42,7 @@ export class Quality {
   }
   select(mode) {
     this.mode=['Auto','Performance','Quality'].includes(mode) ? mode : 'Auto';
-    this.level=this.mode==='Quality'?0:this.mode==='Performance'?6:3;
+    this.level=this.mode==='Quality'?0:this.mode==='Performance'?6:phone?5:3;
     this.elapsed=this.frames=this.good=this.gpu=this.gpuN=0;
   }
   // Display refresh period: the shortest common frame interval seen lately.
