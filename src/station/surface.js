@@ -15,12 +15,19 @@ export function hullFrom(mat) { hulls.add(mat); return mat; }
 export function hullAboard(v) { if (v === within) return; within = v; for (const m of hulls) { if (v) m.defines.ABOARD = 1; else delete m.defines.ABOARD; m.needsUpdate = true; } }
 export const LAYER = 9; // what shows in the reflections
 
-export const METAL = 11, WOOD = 12, POWDER = 13, RUBBER = 14, PAINT = 15, CLOTH = 16, GLASSY = 17;
+// METAL bare and brushed; WOOD; POWDER coat; RUBBER hard, black; PAINT glossy;
+// CLOTH; GLASSY polished, dark; PLASTIC moulded: buttons, housings, handles;
+// SOFT silicone: gloves, grips, soft keys, seals; LEATHER; CERAMIC glazed;
+// SATIN anodised or painted metal: frames, racks, most machinery.
+export const METAL = 11, WOOD = 12, POWDER = 13, RUBBER = 14, PAINT = 15, CLOTH = 16, GLASSY = 17, PLASTIC = 18, SOFT = 19, LEATHER = 20, CERAMIC = 21, SATIN = 22;
 
-// A colour says what it is, unless the builder says otherwise (bin.mat).
-const known = new Map([[0x9caab5, METAL], [0x8094a6, METAL], [0x9aa4b0, METAL], [0x8d949e, METAL], [0xe7a454, METAL], [0xb87343, METAL], [0xd9a24a, METAL], [0x9d5736, WOOD], [0xe4ac70, WOOD], [0x4a515d, METAL], [0xc7c5bd, CLOTH]].map(([c, m]) => { const q = new THREE.Color(c); return [key(q.r, q.g, q.b), m]; }));
-function key(r, g, b) { return Math.round(r * 255) << 16 | Math.round(g * 255) << 8 | Math.round(b * 255); }
-export function materialOf(r, g, b) { const m = known.get(key(r, g, b)); if (m) return m; const hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0; return hi < .06 ? RUBBER : sat > .55 ? PAINT : POWDER; }
+// A colour says what it is. of(SOFT, 0x3366aa): that colour, to the eye, but
+// known as silicone; use it wherever a colour is asked for.
+const known = new Map([[0x9caab5, METAL], [0x8094a6, SATIN], [0x9aa4b0, METAL], [0x8d949e, SATIN], [0xe7a454, METAL], [0xb87343, METAL], [0xd9a24a, METAL], [0x9d5736, WOOD], [0xe4ac70, WOOD], [0x4a515d, SATIN], [0xc7c5bd, CLOTH]]), made4 = new Map();
+export function of(mat, colour) { const id = mat + ':' + colour; let c = made4.get(id); if (c !== undefined) return c;
+  for (let d = 1; ; d++) for (const [R, G, B] of [[0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1]]) { const f = (sh, on) => { const v = colour >> sh & 255; return (v + d * on <= 255 ? v + d * on : v - d * on) << sh; }; c = f(16, R) | f(8, G) | f(0, B); if (!known.has(c)) { known.set(c, mat); made4.set(id, c); return c; } } }
+const srgb = x => Math.round(255 * (x < .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055)); let lr = -1, lg = -1, lb = -1, lm = 0;
+export function materialOf(r, g, b) { if (r === lr && g === lg && b === lb) return lm; lr = r; lg = g; lb = b; const m = known.get(srgb(r) << 16 | srgb(g) << 8 | srgb(b)); if (m) return lm = m; const hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0; return lm = hi < .06 ? RUBBER : sat > .55 ? PAINT : POWDER; }
 
 // Red: fine grain. Green: scratches. Blue: smudges. Alpha: long streaks along x.
 // The second texture holds slopes: of the grain (rg) and of a weave (ba).
@@ -77,17 +84,39 @@ export class Mirror {
 export const hullHead = /* glsl */`
 uniform sampler2D uGrain;float gH=0.;
 vec3 lift(vec3 at,vec3 N,float h){vec3 a=dFdx(at),b=dFdy(at),r=cross(b,N),s=cross(N,a);float d=dot(a,r)*faceDirection;vec3 g=sign(d)*(dFdx(h)*r+dFdy(h)*s);return normalize(abs(d)*N-g);}`;
+// Plates with real depth: the eye's ray is followed into the gaps (metres
+// below the highest point: gaps, hatches let in, plates not quite level,
+// screw heads), then a second one toward the sun, for the shadows in them.
+export const hullRelief = /* glsl */`
+vec3 gT=vec3(0.);float gR=0.;
+float lotR(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00584))));}
+float deep(vec2 st){
+ vec2 T=vec2(1.55,2.4),p=st/T;p.x+=mod(floor(p.y),2.)*.5;vec2 id=floor(p),f=fract(p)-.5,e=(.5-abs(f))*T;float d=min(e.x,e.y),r=lotR(id);
+ float h=.005+.013*lotR(id+7.3)+.030*(1.-smoothstep(.008,.013,d))+.006*(1.-smoothstep(.013,.034,d));
+ if(r>.42){vec2 q=abs(f*T);float w=max(q.x-T.x*.31,q.y-T.y*.275);h+=.009*(1.-smoothstep(.004,.009,abs(w)))+.016*step(.6,lotR(id+3.1))*smoothstep(.004,-.006,w);}
+ if(d<.09){float o=mod(e.x<e.y?st.y:st.x,.19)-.095,s=length(vec2(o,d-.055));h-=.005*(1.-smoothstep(.007,.013,s));}
+ vec2 c=e-vec2(.084,.082);h-=.005*(1.-smoothstep(.018,.026,length(c)));
+ return h;}
+vec2 relief(vec2 st,vec2 x,vec2 y,vec3 a,vec3 b,vec3 eye,vec3 sun,float k,out float lit){
+ float det=x.x*y.y-y.x*x.y;lit=1.;if(abs(det)<1e-14)return st;
+ vec3 S=(a*y.y-b*x.y)/det,B=(b*x.x-a*y.x)/det,N=normalize(cross(S,B));if(dot(N,eye)<0.)N=-N;S/=dot(S,S);B/=dot(B,B);
+ float up=max(dot(eye,N),.18);vec2 go=-vec2(dot(eye,S),dot(eye,B))/up*k;float z=0.,D=.064,was=0.,h=0.;vec2 q=st;
+ for(int i=0;i<14;i++){h=deep(q);if(z>=h)break;was=h-z;z+=D/14.;q=st+go*z;}
+ if(z>0.&&z>=h){float o=z-h;z-=D/14.*o/max(o+was,1e-5);q=st+go*z;}
+ const float s=.003;float h0=deep(q);gT=((deep(q+vec2(s,0.))-deep(q-vec2(s,0.)))*S+(deep(q+vec2(0.,s))-deep(q-vec2(0.,s)))*B)/(2.*s)*k;
+ float su=dot(sun,N);if(su>.03){vec2 to=vec2(dot(sun,S),dot(sun,B))/max(su,.12);float dark=0.;for(int i=1;i<7;i++){float r=h0*float(i)/7.;dark=max(dark,h0-r-deep(q+to*r));}lit=1.-k*smoothstep(.0008,.004,dark);}
+ return q;}`;
 export const hullBody = /* glsl */`{
- float px=max(length(dFdx(st)),length(dFdy(st))),near=1.-smoothstep(.004,.014,px),mid=1.-smoothstep(.02,.055,px),ld=log2(px*512.+1e-6);
+ float px=max(length(dFdx(st0)),length(dFdy(st0))),near=1.-smoothstep(.004,.014,px),mid=1.-smoothstep(.02,.055,px),ld=log2(px*512.+1e-6);
  if(kind<3.){
   float dirt=px<.6?textureLod(uGrain,st*.071+.3,ld-3.8).b:.5,dust=smoothstep(.45,.8,dirt*.85+.08);diffuseColor.rgb*=1.-.26*dust*(.35+.65*mid);rough+=.16*dust;
   vec4 a=vec4(.5,0.,.5,.5);if(near>0.){a=textureLod(uGrain,st*.83,ld-.3);float cut=a.g*near;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.3+.02,cut*.5);rough+=.15*cut+.22*(a.b-.5);gH=(a.r-.5)*.00025*near;}
   if(kind==1.&&mid>0.){
    vec2 T=vec2(1.55,2.4),p=st/T;p.x+=mod(floor(p.y),2.)*.5;vec2 id=floor(p),f=fract(p),e=(.5-abs(f-.5))*T;float r=lot(id),d=min(e.x,e.y);
-   gH+=.006*smoothstep(.008,.03,d)*mid;
-   if(r>.42){vec2 h=T*.5,q=abs((f-.5)*T);float w=max(q.x-h.x*.62,q.y-h.y*.55);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.004,.009+px,abs(w)))*mid;gH+=.004*smoothstep(.006,-.006,w)*mid;}
+   float flatK=1.-gR;gH+=.006*smoothstep(.008,.03,d)*mid*flatK;
+   if(r>.42){vec2 h=T*.5,q=abs((f-.5)*T);float w=max(q.x-h.x*.62,q.y-h.y*.55);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.004,.009+px,abs(w)))*mid;gH+=.004*smoothstep(.006,-.006,w)*mid*flatK;}
    diffuseColor.rgb*=1.-.3*exp(-d*14.)*(.4+a.b)*mid;
-   if(near>0.&&d<.08){float o=mod(e.x<e.y?st.y:st.x,.19)-.095,s=length(vec2(o,d-.055));diffuseColor.rgb*=1.-.4*(1.-smoothstep(.009,.013+px,s))*near;gH+=.002*(1.-smoothstep(.006,.012,s))*near;
+   if(near>0.&&d<.08){float o=mod(e.x<e.y?st.y:st.x,.19)-.095,s=length(vec2(o,d-.055));diffuseColor.rgb*=1.-.4*(1.-smoothstep(.009,.013+px,s))*near;gH+=.002*(1.-smoothstep(.006,.012,s))*near*flatK;
     float chip=(1.-smoothstep(0.,.03*a.b,d-.012))*smoothstep(.5,.62,a.r)*near;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.4,.42),chip*.7);shine=mix(shine,.9,chip);}
    diffuseColor.rgb*=1.-.22*smoothstep(.55,.85,textureLod(uGrain,vec2(st.x*.9,st.y*.03),ld-.2).b)*(1.-f.y)*mid;
   }
@@ -96,6 +125,19 @@ export const hullBody = /* glsl */`{
 
 export const shader = /* glsl */`
 uniform sampler2D uGrain,uSlope;uniform samplerCube uEnv;uniform float uEnvK;uniform vec3 uEnvP;varying vec3 vE;
+#ifdef MOVING
+uniform mat4 uAt;
+#define SEEN(r) (mat3(uAt)*(r)*3.2+(uAt*vec4(vP,1.)).xyz-uEnvP)
+#else
+#define SEEN(r) ((r)*3.2+vP-uEnvP)
+#endif
+// A lamp is a lit lens in a rim: brightest inside, paler where it is hottest,
+// with the ribs of a diffuser up close and the room's light on the glass.
+vec3 lens(vec3 al,float e,vec3 N,vec3 E){
+ vec3 q=abs(vE);float d=min(q.x,min(q.y,q.z)),px=max(length(dFdx(vP)),length(dFdy(vP))),in1=smoothstep(0.,max(.007,px),d),core=smoothstep(.002,.035,d),nv=max(dot(N,E),0.);
+ float rib=px<.003?sin((abs(N.y)>.7?vP.x+vP.z:vP.y)*900.)*.5+.5:.5;
+ vec3 c=al*(.35+e)*mix(.28,1.,in1)*(.62+.5*core)*(.93+.14*rib)*(.7+.3*nv);
+ return mix(c,vec3(dot(c,vec3(.34)))*1.25,.30*core*min(e,1.))+vL*.10*pow(1.-nv,4.);}
 // al: colour. Gives the light that leaves the surface toward E.
 // Each part only where it can be seen: hidden surfaces are shaded too here (the
 // logarithmic depth is known only afterwards), so what is far must be cheap.
@@ -112,7 +154,12 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  else if(kind<14.5){rough=.55+.2*smud;bump=.26;al+=.006;}
  else if(kind<15.5){rough=.20+.22*smud;wear=1.;bump=.045;}
  else if(kind<16.5){rough=.95;bump=.55;al*=.97;}
- else rough=.06;
+ else if(kind<17.5)rough=.06;
+ else if(kind<18.5){rough=.36+.16*smud;bump=.035;}
+ else if(kind<19.5){rough=.74+.1*smud;bump=.03;}
+ else if(kind<20.5){rough=.46+.2*smud;bump=.42;al*=.9+.2*smud;}
+ else if(kind<21.5)rough=.10+.08*smud;
+ else{rough=.40+.18*smud;metal=.35;wear=.7;bump=.05;}
  al*=1.-.16*smoothstep(.52,.8,smud)*(1.-metal*.5);
  // hard edges: d to the nearest, rounded and worn; dirt in the inner corners
  vec3 e=abs(vE);float d=e.x,sg=vE.x;vec2 g2=vec2(ex.x,ey.x);if(e.y<d){d=e.y;sg=vE.y;g2=vec2(ex.y,ey.y);}if(e.z<d){d=e.z;sg=vE.z;g2=vec2(ex.z,ey.z);}
@@ -130,8 +177,8 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  vec3 H=normalize(L+E);float a2=rough*rough;a2=a2*a2+1e-4;float nh=max(dot(N,H),0.),D=nh*nh*(a2-1.)+1.;
  c+=vL*k*F*min(a2/(D*D)*.22,9.)*max(dot(N,L),0.)*gl*1.6;
  // the room mirrored; dull things only take its light
- vec3 env=vL*.42;if(uEnvK>.5&&(metal>.5||rough<.4||fr>.8))env=textureLod(uEnv,reflect(-E,N)*3.2+(vP-uEnvP),rough*5.6).rgb;
+ vec3 env=vL*.42;if(uEnvK>.5&&(metal>.5||rough<.4||fr>.8))env=textureLod(uEnv,SEEN(reflect(-E,N)),rough*5.6).rgb;
  c+=(env+vL*.3*metal)*F*clamp(dot(vL,vec3(.4))*2.2,.2,1.)*(1.+metal*.5)*(kind<3.5&&kind>.5?.8:1.);
- if(cloth)c+=al*vL*f2*fr*.35;
+ if(cloth||kind>18.5&&kind<19.5)c+=al*vL*f2*fr*.35;
  return c;}
 `;

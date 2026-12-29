@@ -1503,7 +1503,8 @@ function camera(dt, move) {
     { const pull = Math.max(0, -gI.y); I.weight = pull > (I.weight ? .35 : .9); gI.set(0, I.weight ? -Math.min(pull, 14) : 0, 0); }
     if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
     const mv = ok && !I.ride && !transit.isOpen && I.gun == null, look0 = I.gun == null && !transit.isOpen;
-    const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0) : 0, run: keys.ShiftLeft, dyaw: look0 ? -I.mx * .0022 : 0, dpitch: look0 ? -I.my * .0022 : 0 };
+    const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD && !I.eva || keys.ArrowRight ? 1 : 0) - (keys.KeyA && !I.eva || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ || keys.KeyA && I.eva ? 1 : 0) - (keys.KeyR || keys.KeyD && I.eva ? 1 : 0) : 0, // outside A and D roll, as they do the ship
+      run: keys.ShiftLeft, dyaw: look0 ? -I.mx * .0022 : 0, dpitch: look0 ? -I.my * .0022 : 0 };
     if (look0) I.mx = I.my = 0; // used up: the view stops when the mouse does
     if (mv && fingers) { inp.f ||= fingers.stick.y; inp.r ||= fingers.stick.x; }
     I.pov = walk.pov;
@@ -1628,7 +1629,7 @@ function cabinPrompt(I){
   }
   if(I.ride)return ['→',ROOM[I.ride.to].name];
   if(I.gun!=null)return ['Space','Fire · E leaves the gun'];
-  if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · WASD push · Space X up down · Q R roll':'Reel in'];
+  if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · W S push · A D roll · Space X up down · ← → sideways':'Reel in'];
   if(transit.isOpen)return ['E','Go · mouse or wheel picks'];
   const stop=atStop();
   if(I.spot && (!stop || atDesk(I))){

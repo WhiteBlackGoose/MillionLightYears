@@ -4,7 +4,7 @@ import * as T from 'three';
 import { polar } from '../plan.js';
 import { clock } from '../../glsl.js';
 import { NEARZ } from '../../core.js';
-import { join, hullFrom, grain, hullHead, hullBody } from '../surface.js';
+import { join, hullFrom, grain, hullHead, hullRelief, hullBody } from '../surface.js';
 
 export const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 export const tau = Math.PI*2, deg = tau/360, both = [-1,1];
@@ -37,10 +37,22 @@ export function paint(thrust, clear) {
 
 #ifdef RICH
 ${hullHead.replace('faceDirection', '1.')}
+${hullRelief}
 #endif
     `+shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-      vec2 st=vSurface.xy;
-      float kind=floor(vSurface.z+.5),shine=.33,rough=.44,glow=.033;
+      vec2 st=vSurface.xy,st0=st;
+      float kind=floor(vSurface.z+.5),shine=.33,rough=.44,glow=.033,sunIn=1.;
+#ifdef RICH
+      vec2 sx=dFdx(st),sy=dFdy(st);vec3 ax=-dFdx(vViewPosition),ay=-dFdy(vViewPosition);
+      if(kind==1.){float q=max(length(sx),length(sy));gR=1.-smoothstep(.007,.013,q);
+        if(gR>0.)st=relief(st,sx,sy,ax,ay,normalize(vViewPosition),
+#if NUM_DIR_LIGHTS > 0
+          directionalLights[0].direction
+#else
+          vec3(0.)
+#endif
+          ,gR,sunIn);}
+#endif
       if(kind==1.){
         vec2 p=st/vec2(1.55,2.4);
         float px=max(fwidth(p.x),fwidth(p.y));
@@ -80,9 +92,10 @@ ${hullHead.replace('faceDirection', '1.')}
 ${hullBody}
 #endif
     `).replace('#include <logdepthbuf_fragment>', '#ifndef ABOARD\n#include <logdepthbuf_fragment>\n#endif')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\n#endif')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\nnormal=normalize(normal+gT);\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');
   };
   if (clear) { mat.transparent = true; mat.customProgramCacheKey = () => 'pane'; }

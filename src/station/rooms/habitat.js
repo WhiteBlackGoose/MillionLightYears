@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { HUBS, LOCK } from '../plan.js';
 import { Bin } from '../kit.js';
+import { moving, movingMesh, Moving } from '../moving.js';
 import { GLASSY } from '../surface.js';
 import { suits, helmets } from '../../outfits.js';
 
@@ -20,7 +21,7 @@ function random(seed) { return () => (seed = Math.imul(seed,1664525) + 101390422
 
 // Cache unit primitives and stream transformed vertices directly into the kit.
 // This also lets a whole moving assembly use one vertex-coloured draw.
-const geo = new Map(), colour = new T.Color(), mat = new T.MeshStandardMaterial({vertexColors:true, roughness:.58});
+const geo = new Map(), colour = new T.Color(), mat = moving;
 function unit(id, make) {
   if (!geo.has(id)) { const g = make(); geo.set(id, (g.index ? g.toNonIndexed() : g).attributes); }
   return geo.get(id);
@@ -136,6 +137,7 @@ function block(k,m,x,y,z,w,h,d,c,soft=false){
 }
 function live(draw,material=mat) {
   const bin=new Bin();draw({bin},I);
+  if(material===mat){const mesh=movingMesh(bin);mesh.userData.what=draw.what;return mesh;}
   const g=new T.BufferGeometry();
   for(const [name,arr] of [['position',bin.p],['normal',bin.n],['color',bin.c]]) g.setAttribute(name,new T.Float32BufferAttribute(arr,3));
   const mesh=new T.Mesh(g,material);mesh.userData.what=draw.what;return mesh;
@@ -1608,7 +1610,7 @@ habitat.workshop=k=>{
     cyl(b,f,0,.102,0,.06,.144,brass,0,9,1.71);
     box(b,f,0,.351,.23,.331,.077,.039,aqua);
   }),at(a,0,.776,.087));
-  const proto=live(bot),printed=k.live(new T.Mesh(proto.geometry.clone(),mat),at(a,0,.406,.084));
+  const proto=live(bot),printed=k.live(new Moving(proto.geometry.clone()),at(a,0,.406,.084));
   const attr=printed.geometry.attributes.position,original=proto.geometry.attributes.position;
   let time=0;
   k.spot('print',at(a,0,.091,.484),1.53,'Print pocket robot',ctx=>{
@@ -2039,7 +2041,7 @@ habitat.atrium=k=>{
       orb(b,m,0,-.196,0,.069,.069,.069,honey,0,6);
       bird(b,at(m,0,-h,0,0,.29*cos(i),.2*sin(i)),[warm,gold,sky,orange][i%4]);
     }
-  },new T.MeshBasicMaterial({vertexColors:true})),k.pol(0,0,6.438));
+  }),k.pol(0,0,6.438));
   k.tick(dt=>{spin+=(target-spin)*(1-Math.exp(-dt*1.1));flock.rotateY(spin*dt);});
   for(let j=0;j<4;j++){
     const angle=j*90+45,c=[0x963c37,teal,0x526fa3,0x768c37][j];

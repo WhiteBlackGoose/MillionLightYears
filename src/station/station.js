@@ -14,15 +14,26 @@ import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
 import { hullAboard, shader as surface, grain, edges, materialOf, Mirror, join, LAYER } from './surface.js';
+import { setupMoving } from './moving.js';
 import { furnish } from './rooms/index.js';
 const M4 = THREE.Matrix4, D = Math.PI / 180;
 
-const vertex = /* glsl */`attribute vec3 col,lit,dir;attribute vec4 kind;
+const vertex = /* glsl */`attribute vec3 col;attribute vec4 kind;
+#ifdef MOVING
+uniform vec3 uA,uB,uL;
+#else
+attribute vec3 lit,dir;
+#endif
 #ifdef RICH
 attribute vec3 edge;varying vec3 vE;
 #endif
 varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;
-void main(){vP=position;vN=normal;vC=col*col;vL=lit;vD=dir;vK=kind;
+void main(){vP=position;vN=normal;vC=col*col;vK=kind;
+#ifdef MOVING
+vL=uA+uB*mix(.45,max(dot(normal,normalize(uL+1e-5)),0.),length(uL));vD=uL;
+#else
+vL=lit;vD=dir;
+#endif
 #ifdef RICH
 vE=edge;
 #endif
@@ -48,7 +59,12 @@ void main(){vec3 N=normalize(vN),E=normalize(uEye-vP);vec3 al=vC;float gl=.42;
  float fr=pow(1.-max(dot(N,E),0.),4.);c+=vL*fr*.09;
 #endif
  c+=al*uSunC*max(dot(N,uSunD),0.)*.05;
+
+#ifdef RICH
+ if(vK.x>0.)c=mix(c,lens(vC,vK.x,N,E),clamp(vK.x*3.,0.,1.));
+#else
  if(vK.x>0.)c=mix(c,vC*(.35+vK.x),clamp(vK.x*3.,0.,1.));
+#endif
  c+=vec3(.6,.05,.02)*uAlarm*(.5+.5*sin(uTime*5.))*.15;gl_FragColor=vec4(c,1.);}`;
 
 export class Station {
@@ -67,7 +83,7 @@ export class Station {
   *steps() {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }); if (this.rich) join(this.material);
     // The same for when one is aboard: with the depth known before shading (core.js).
-    this.aboardM = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex.replace(/}\s*$/, NEARZ + '}'), fragmentShader: fragment }); this.aboardM.userData.ld = 1; if (this.rich) join(this.aboardM); this.near = false;
+    this.aboardM = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex.replace(/}\s*$/, NEARZ + '}'), fragmentShader: fragment }); this.aboardM.userData.ld = 1; if (this.rich) join(this.aboardM); this.near = false; setupMoving(this, vertex, fragment);
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
     yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
     yield* this.bake(); this.hatches(); this.transit(); this.seat(); this.lock.build(this.kits.dock); tagLD(this.group);
@@ -120,6 +136,7 @@ export class Station {
   *bake() {
     const all = Object.values(this.kits), P = V(), N = V(), d = V(), sum = V(); let tris = 0;
     const lamps = all.flatMap(k => k.lights.map(l => ({ ...l, kit: k })));
+    this.lamps = lamps.map(({ p, c, k, r }) => ({ p, c, k, r }));
     for (const k of all) { const b = k.bin, n = b.p.length / 3; if (!n) continue; tris += n / 3; const lit = new Float32Array(n * 3), dir = new Float32Array(n * 3);
       const box = new THREE.Box3(); for (let i = 0; i < b.p.length; i += 3) box.expandByPoint(P.set(b.p[i], b.p[i + 1], b.p[i + 2]));
       const near = lamps.filter(l => box.distanceToPoint(l.p) < l.r * 1.7), caches = new Map();
