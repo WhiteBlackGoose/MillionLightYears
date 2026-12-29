@@ -433,6 +433,7 @@ export function makeAstronaut() {
   const local=V(), jets=V(), zero=V();
   let time=0,phase=0,flight=0,forward=0,side=0,turn=0;
   let airtime=0,descent=0,impact=0,landing=1;
+  let float=0; const idle={speed:0,stroke:0};
 
   // Round off a minimum over a small interval on either side of the limit.
   function softMin(value,limit,margin) {
@@ -587,11 +588,33 @@ export function makeAstronaut() {
       elbow.rotation.set(lerp(.31+stride*(.18+.57*run)+.23*swingArm+.23*crouch,.63+.15*lift,flight),0,-s*.095);
     }
     if(swim.weight)swim.pose(hips,chest,head,limbs);
+    // Free fall in the cabin: the relaxed posture a body takes by itself,
+    // arms up in front, knees a little bent. A push sweeps both arms back;
+    // at speed one hand leads and the legs trail.
+    float+=((view.free && !riding?1:0)-float)*(1-Math.exp(-dt*4));
+    if(float>.002) {
+      const f=view.free || idle, w=float, fast=smoothstep(f.speed,1.2,6), push=Math.sin(Math.PI*clamp(f.stroke,0,1));
+      const sway=Math.sin(time*.7), sway2=Math.sin(time*.53+1);
+      hips.position.x*=1-w; hips.position.y=lerp(hips.position.y,.93,w); hips.rotation.y=lerp(hips.rotation.y,.05*sway,w);
+      chest.rotation.x=lerp(chest.rotation.x,-.1+.07*sway2+.12*fast,w); chest.rotation.y=lerp(chest.rotation.y,.06*sway2,w); chest.rotation.z*=1-w;
+      head.rotation.x=lerp(head.rotation.x,.06+.72*fast,w); head.rotation.y=lerp(head.rotation.y,.07*sway,w); head.rotation.z*=1-w;
+      for(const {s,arm,elbow,thigh,knee,foot} of limbs) {
+        const lead=s>0?fast:0, k=.06*Math.sin(time*.8+s*1.3);
+        arm.rotation.x=lerp(arm.rotation.x,lerp(lerp(.82+k,2.55,lead),-.35,push*(1-lead*.6))-.75*fast*(s>0?0:1),w);
+        arm.rotation.z=lerp(arm.rotation.z,s*lerp(.42+k,.2,fast)+s*.45*push,w);
+        elbow.rotation.x=lerp(elbow.rotation.x,lerp(.95-k,.3,Math.max(lead,push)),w);
+        thigh.rotation.reorder('XYZ'); foot.rotation.reorder('XYZ');
+        thigh.rotation.set(lerp(thigh.rotation.x,.42*(1-fast)+(.05+.05*fast)*Math.sin(time*(1+1.5*fast)+s*1.57)+.1*s*(1-fast),w),thigh.rotation.y*(1-w),lerp(thigh.rotation.z,s*.1,w));
+        knee.rotation.x=lerp(knee.rotation.x,-lerp(.72+.1*s,.22,fast)-.5*push*(1-fast),w);
+        foot.rotation.set(lerp(foot.rotation.x,-.32,w),foot.rotation.y*(1-w),foot.rotation.z*(1-w));
+      }
+    }
     // First person: no helmet in front of the eye; the arms keep the same
     // pose as in the chase view (down at rest, swinging on the stride).
     head.visible=view.pov<.5;
   }
-  const view={pov:0};
+  // free: {speed, stroke, near} while floating in the cabin, else null.
+  const view={pov:0,free:null};
   animate(0,0,false,false);
   // The rider's eye, in the suit's own space.
   function eye(out){

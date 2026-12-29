@@ -55,14 +55,16 @@ export function anchorShip(body,ship,clearance,localSite,orientation){
     if(i%2)support(a,2.29,3.56);
   }
   ship.landing={body:body.name,lift,ship:centre.addScaledVector(surface,clearance+lift).toArray(),
-    orientation:localQ.toArray()};
+    orientation:localQ.toArray(),clearance};
   ship.ref=body;
   ship.w=0;
   ship.drift.set(0,0,0);
   placeAnchoredShip(body,ship);
 }
 
-export function validLanding(data,body){
+// A pose saved for a ship of another height does not fit any more.
+export function validLanding(data,body,clearance){
+  if(clearance!==undefined && data?.clearance!==clearance)return false;
   return !!body && data?.body===body.name && data.ship?.length===3 &&
     data.ship.every(Number.isFinite) && data.ship.some(n=>n!==0) &&
     data.orientation?.length===4 && data.orientation.every(Number.isFinite);

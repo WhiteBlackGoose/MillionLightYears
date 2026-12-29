@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { VOLS, WINDOWS, volDist, winDist, SKIN } from './plan.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, EPS = .012;
+const LAP = .07; // floors reach a little into the walls, whose coarse cells are chords
 
 // Corners of the eight-sided section, from the floor round the right side.
 export const section = (w, h, c) => [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]];
@@ -13,11 +14,11 @@ function faces(v, o) {
   if (v.kind === 'drum') {
     const r = v.r + o, a = TAU * r, y0 = v.y0 - o, y1 = v.y1 + o;
     face(a, y1 - y0, (s, t, p, n) => { const b = s * TAU; n.set(Math.sin(b), 0, Math.cos(b)); p.set(v.x + n.x * r, y0 + (y1 - y0) * t, v.z + n.z * r); }, 1);
-    for (const [y, k] of [[y0, -1], [y1, 1]]) face(TAU * r * .7, r, (s, t, p, n) => { const b = s * TAU; n.set(0, k, 0); p.set(v.x + Math.sin(b) * r * t, y, v.z + Math.cos(b) * r * t); }, k < 0 ? 2 : 3);
+    for (const [y, k] of [[y0, -1], [y1, 1]]) face(a, r, (s, t, p, n) => { const b = s * TAU, q = (r + LAP) * t; n.set(0, k, 0); p.set(v.x + Math.sin(b) * q, y, v.z + Math.cos(b) * q); }, k < 0 ? 2 : 3);
   } else if (v.kind === 'ball') {
     const r = v.r + o, low = Math.max(-1, (v.floor - o - v.p.y) / r), b0 = Math.asin(low);
     face(TAU * r * .8, r * (Math.PI / 2 - b0), (s, t, p, n) => { const a = s * TAU, b = b0 + (Math.PI / 2 - b0) * t; n.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)); p.copy(n).multiplyScalar(r).add(v.p); }, 1);
-    if (low > -1) { const q = r * Math.cos(b0); face(TAU * q * .7, q, (s, t, p, n) => { const a = s * TAU; n.set(0, -1, 0); p.set(v.p.x + Math.sin(a) * q * t, v.floor - o, v.p.z + Math.cos(a) * q * t); }, 2); }
+    if (low > -1) { const q = r * Math.cos(b0); face(TAU * r * .8, q, (s, t, p, n) => { const a = s * TAU, z = (q + LAP) * t; n.set(0, -1, 0); p.set(v.p.x + Math.sin(a) * z, v.floor - o, v.p.z + Math.cos(a) * z); }, 2); }
   } else {
     const S = section(v.w + o, v.h + o, v.c + o * .59), ringy = v.kind === 'ring', len = ringy ? TAU * v.R : v.L;
     for (let e = 0; e < 8; e++) { const [u0, w0] = S[e], [u1, w1] = S[(e + 1) % 8], l = Math.hypot(u1 - u0, w1 - w0), nu = (w1 - w0) / l, nw = -(u1 - u0) / l, kind = e === 0 ? 2 : e === 4 ? 3 : 1;
@@ -46,7 +47,8 @@ export function skin(v, o, inward, emit, { windows = true, grow = 0 } = {}) {
     const row = Array.from({ length: f.nu + 1 }, (_, a) => Array.from({ length: f.nv + 1 }, (_, b) => at(a / f.nu, b / f.nv)));
     for (let a = 0; a < f.nu; a++) for (let b = 0; b < f.nv; b++) { const Q = [row[a][b], row[a + 1][b], row[a + 1][b + 1], row[a][b + 1]], lo = Math.min(...Q.map(x => x.k)), hi = Math.max(...Q.map(x => x.k));
       if (lo > .8 || hi < -1.9) { if (lo > 0) { tri(Q[0], Q[1], Q[2], f.kind); tri(Q[0], Q[2], Q[3], f.kind); } continue; }
-      const N = 5, g = Array.from({ length: N + 1 }, (_, c) => Array.from({ length: N + 1 }, (_, d) => at((a + c / N) / f.nu, (b + d / N) / f.nv))); let whole = true; for (const r of g) for (const x of r) if (x.k <= 0) whole = false;
+      const N = 5, g = Array.from({ length: N + 1 }, (_, c) => Array.from({ length: N + 1 }, (_, d) => { const x = c / N, y = d / N, p = V(), n = V(); Q.forEach((q, j) => { const m = (j === 1 || j === 2 ? x : 1 - x) * (j > 1 ? y : 1 - y); p.addScaledVector(q.p, m); n.addScaledVector(q.n, m); }); return { p, n: n.normalize(), u: (a + x) / f.nu * f.lu, v: (b + y) / f.nv * f.lv, k: keep(p, n) }; })); // on the coarse cell's own chords, so that no seam opens beside it
+      let whole = true; for (const r of g) for (const x of r) if (x.k <= 0) whole = false;
       if (whole) { tri(Q[0], Q[1], Q[2], f.kind); tri(Q[0], Q[2], Q[3], f.kind); continue; }
       for (let c = 0; c < N; c++) for (let d = 0; d < N; d++) { tri(g[c][d], g[c + 1][d], g[c + 1][d + 1], f.kind); tri(g[c][d], g[c + 1][d + 1], g[c][d + 1], f.kind); } } }
 }

@@ -131,3 +131,9 @@ export function route(from, to) {
 }
 export const nearestStop = p => { let best = null, d = 1e9; for (const id of [...STOPS, 'lobbyA0', 'lobbyA1', 'lobbyA2', 'lobbyA3', 'lobbyB0', 'lobbyB1', 'lobbyB2', 'lobbyB3']) { const q = NODES[id].p.distanceTo(p); if (q < d) { d = q; best = id; } } return { id: best, d }; };
 export const CAPS = V(0, 142, -.9); // the pilot's capsule
+
+// Which rooms open into which: walk every edge of the network and note where
+// one space gives way to the next.
+export const DOORS = (() => { const D = Object.fromEntries(ROOMS.map(r => [r.id, new Set()])), p = new Vector3(); for (const e of EDGES) { const to = NODES[e[0]].to.find(t => t.b === e[1]), A = [NODES[e[0]].p, ...to.via, NODES[e[1]].p]; let last = null; for (let j = 1; j < A.length; j++) for (let i = 0; i <= 60; i++) { const r = roomAt(p.lerpVectors(A[j - 1], A[j], i / 60))?.id; if (r && last && r !== last) { D[r].add(last); D[last].add(r); } if (r) last = r; } } return D; })();
+// Rooms that may be in sight from one: two doors on, and along the spine.
+export const inSight = id => { const S = new Set([id]); let edge = [id]; for (let i = 0; i < 2; i++) { const next = []; for (const a of edge) for (const b of DOORS[a] || []) if (!S.has(b)) { S.add(b); next.push(b); } edge = next; } return S; };

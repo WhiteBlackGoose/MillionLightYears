@@ -53,3 +53,10 @@ test('feet stand on the floor under gravity and never sink in',()=>{
   for(let i=0;i<240;i++)stepBody(I,V(0,-9.8,0),i>120?{...still,f:1}:still,1/60,0);
   assert.ok(Math.abs(I.p.y-1.045-10)<.03,'height '+I.p.y); assert.ok(I.ground);
 });
+
+test('every room has a way out and shows its neighbours',async()=>{
+  const {DOORS,ROOMS,inSight}=await import('../src/station/plan.js');
+  for(const r of ROOMS)assert.ok(DOORS[r.id].size>0,r.id+' has no door');
+  assert.ok(inSight('lounge').has('galley') || inSight('lounge').has('gym'));
+  for(const r of ROOMS)assert.ok(inSight(r.id).size>2,r.id);
+});

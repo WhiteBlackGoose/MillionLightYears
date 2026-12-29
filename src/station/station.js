@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { V, clock } from '../glsl.js';
 import { nanoGlass } from '../glass-tube.js';
 import { tagLD } from '../ship.js';
-import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt } from './plan.js';
+import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight } from './plan.js';
 import { Solids, clearance } from './body.js';
 import { Loose } from './loose.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
@@ -37,25 +37,26 @@ export class Station {
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 } };
     this.solids = new Solids(); this.spots = []; this.loose = new Loose(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
-  // All at once, about a second: call it behind a fade or while idle.
-  build() {
-    if (this.built) return; this.built = true; const t0 = performance.now();
+  // In small steps, so that the game can do it between frames: prepare(ms)
+  // works for about that long, build() finishes whatever is left at once.
+  prepare(ms) { if (this.built) return; const t0 = performance.now(), W = this.work ||= this.steps(); do { if (W.next().done) { this.built = true; this.work = null; break; } } while (performance.now() - t0 < ms); this.ms = (this.ms || 0) + performance.now() - t0; }
+  build() { this.prepare(1e9); }
+  *steps() {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment });
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
-    this.shell(); this.bulkheads(); this.lamps(); furnish(this.kits, this);
-    this.bake(); this.hatches(); this.transit(); this.seat();
-    tagLD(this.group); this.ms = performance.now() - t0;
+    yield* this.shell(); this.bulkheads(); this.lamps(); yield; yield* furnish(this.kits, this);
+    yield* this.bake(); this.hatches(); this.transit(); this.seat(); tagLD(this.group);
   }
   kitAt(p) { return this.kits[roomAt(p).id]; }
   // ---- walls, windows and the rims where tunnels meet rooms
-  shell() {
+  *shell() {
     const col = new THREE.Color(), c = V(), WALL = 0xd2d5d9, FLOOR = 0x757b86, CEIL = 0xdfe2e4;
     const tint = { core: 0x8f98ab, dock: 0xb4b2aa, power: 0xc9b896, defence: 0xb0a39d, command: 0x7f8ca3, cockpit: 0x79879d, observatory: 0x59647c, data: 0x67758c, spine: 0xc9cdd3 };
-    for (const v of VOLS) skin(v, 0, true, (a, b, d, kind) => {
+    for (const v of VOLS) { skin(v, 0, true, (a, b, d, kind) => {
       c.copy(a.p).add(b.p).add(d.p).multiplyScalar(1 / 3); const kit = v.kind === 'ring' ? this.kitAt(c) : this.kits[v.id], t = tint[kit.id];
       col.set(kind === 2 ? FLOOR : kind === 3 ? (t ?? CEIL) : (t ?? WALL)); if (kind === 2 && t) col.lerp(new THREE.Color(t), .3);
       for (const q of [a, b, d]) kit.bin.corner(q.p, q.n.clone().negate(), col, 0, kind, q.u, q.v);
-    });
+    }); yield; }
     this.panes = [];
     for (const w of WINDOWS) { const kit = this.kitAt(w.p.clone().addScaledVector(w.n, -.4)); kit.bin.put(windowFrame(w, -.22, SKIN + .12), new M4(), PAL.dark); this.panes.push(windowPane(w)); }
     // Collars where a tunnel leaves the room it is joined to.
@@ -87,7 +88,7 @@ export class Station {
   }
   // Light at every vertex: the lamps of the room and its neighbours, and how
   // open the place is (corners and undersides stay darker).
-  bake() {
+  *bake() {
     const all = Object.values(this.kits), P = V(), N = V(), d = V(), sum = V(); let tris = 0;
     const lamps = all.flatMap(k => k.lights.map(l => ({ ...l, kit: k })));
     for (const k of all) { const b = k.bin, n = b.p.length / 3; if (!n) continue; tris += n / 3; const lit = new Float32Array(n * 3), dir = new Float32Array(n * 3);
@@ -101,7 +102,7 @@ export class Station {
         let open = 1e9; const x = P.x + N.x * .7, y = P.y + N.y * .7, z = P.z + N.z * .7; for (const v of vols) open = Math.min(open, volDist(v, x, y, z)); let ao = THREE.MathUtils.clamp(-open / .7, 0, 1); let s = 1; for (const o of this.solids.near(x, y, z)) s = Math.min(s, Math.max(0, o.dist(x, y, z) / .6)); ao = (.42 + .58 * ao) * (.5 + .5 * s);
         lit[j] = r * ao; lit[j + 1] = g * ao; lit[j + 2] = bl * ao; const S = Math.min(1, sum.length()); sum.normalize().multiplyScalar(S * ao); dir[j] = sum.x; dir[j + 1] = sum.y; dir[j + 2] = sum.z; }
       const G = new THREE.BufferGeometry(), set = (name, a, s) => G.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); set('position', b.p, 3); set('normal', b.n, 3); set('col', b.c, 3); set('kind', b.k, 4); set('lit', lit, 3); set('dir', dir, 3);
-      const m = new THREE.Mesh(G, this.material); m.name = k.id; k.group.add(m); G.computeBoundingSphere(); k.ball = G.boundingSphere.clone(); k.mesh = m; k.bin = null; this.group.add(k.group); }
+      const m = new THREE.Mesh(G, this.material); m.name = k.id; k.group.add(m); G.computeBoundingSphere(); k.ball = G.boundingSphere.clone(); k.mesh = m; k.bin = null; tagLD(k.group); this.group.add(k.group); yield; }
     this.tris = tris;
     const pane = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vO,vN;void main(){vO=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vO,vN;uniform vec3 uEye;void main(){float f=1.-abs(dot(normalize(vN),normalize(uEye-vO)));gl_FragColor=vec4(.55,.75,.95,.025+.4*f*f*f);}' });
     const pos = [], nor = []; for (const g of this.panes) { const q = g.toNonIndexed(); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); this.glass = new THREE.Mesh(G, pane); this.glass.renderOrder = 3; this.group.add(this.glass); this.panes = null;
@@ -110,9 +111,9 @@ export class Station {
   // ---- the irises between the levels
   hatches() {
     const slab = this.metal('#59616e', .5), edge = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb060').multiplyScalar(1.3) }), blade = this.metal('#8a95a3', .3); this.blades = []; this.irisRim = edge;
-    for (const h of HATCHES) { const S = new THREE.Shape(); S.absarc(0, 0, h.R, 0, Math.PI * 2); const o = new THREE.Path(); o.absarc(h.p.x - h.c.x, -(h.p.z - h.c.z), h.r, 0, Math.PI * 2, true); S.holes.push(o);
+    for (const h of HATCHES) { const S = new THREE.Shape(); S.absarc(0, 0, h.R - .06, 0, Math.PI * 2); const o = new THREE.Path(); o.absarc(h.p.x - h.c.x, -(h.p.z - h.c.z), h.r, 0, Math.PI * 2, true); S.holes.push(o);
       if (h.R > 3) { const l = new THREE.Path(); l.absarc(LIFT_AXIS.x, -LIFT_AXIS.z, LIFT_AXIS.r, 0, Math.PI * 2, true); S.holes.push(l); }
-      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(S, { depth: .3, bevelEnabled: false, curveSegments: 48 }).rotateX(-Math.PI / 2), slab); g.position.set(h.c.x, h.p.y - .15, h.c.z); this.group.add(g);
+      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(S, { depth: .3, bevelEnabled: false, curveSegments: 48 }).rotateX(-Math.PI / 2), slab); g.position.set(h.c.x, h.p.y - .13, h.c.z); this.group.add(g);
       for (const y of [.155, -.155]) { const t = new THREE.Mesh(new THREE.TorusGeometry(h.r + .06, .035, 6, 56).rotateX(Math.PI / 2), edge); t.position.set(h.p.x, h.p.y + y, h.p.z); this.group.add(t); }
       const N = 8, W = new THREE.Shape(); W.moveTo(0, 0); for (let i = 0; i <= 6; i++) { const a = (i / 6 - .5) * Math.PI * 2 / N; W.lineTo(Math.sin(a) * h.r * 1.02, Math.cos(a) * h.r * 1.02); } W.closePath(); const wg = new THREE.ExtrudeGeometry(W, { depth: .1, bevelEnabled: true, bevelSize: .008, bevelThickness: .02, bevelSegments: 1 }).rotateX(-Math.PI / 2).translate(0, -.05, 0);
       for (let i = 0; i < N; i++) { const b = new THREE.Mesh(wg, blade), a = i / N * Math.PI * 2; b.rotation.y = a; b.userData = { p: h.p, a, r: h.r }; this.group.add(b); this.blades.push(b); } }
@@ -126,7 +127,7 @@ export class Station {
     const car = this.car = new THREE.Group(), steel = this.metal('#8d9aab', .3), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#8fe0ff').multiplyScalar(1.4) }); this.group.add(car);
     for (const y of [-1.08, 1.12]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.96, .96, .08, 40), steel); d.position.y = y; car.add(d); const r = new THREE.Mesh(new THREE.TorusGeometry(.95, .028, 8, 48).rotateX(Math.PI / 2), glow); r.position.y = y + (y < 0 ? .05 : -.05); car.add(r); }
     for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + .5, p = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, 2.2, 8), steel); p.position.set(Math.sin(a) * .94, 0, Math.cos(a) * .94); car.add(p); }
-    const cg = this.carGlass = nanoGlass(24, 4, true); cg.uniforms.uLen.value = 2.2; const c = new THREE.Mesh(new THREE.CylinderGeometry(.95, .95, 2.2, 40, 1, true), cg); c.renderOrder = 2; car.add(c); car.visible = false;
+    const cg = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN,vV;varying float vY;void main(){vY=position.y;vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vN,vV;varying float vY;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(.6,.88,1.,.03+.55*f*f*f+.25*smoothstep(.75,1.1,abs(vY)));}' }); const c = new THREE.Mesh(new THREE.CylinderGeometry(.95, .95, 2.2, 40, 1, true), cg); c.renderOrder = 2; car.add(c); car.visible = false;
     const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(.86, .03, 6, 48).rotateX(Math.PI / 2), glow, STOPS.length); STOPS.forEach((id, i) => rings.setMatrixAt(i, new M4().setPosition(NODES[id].p.x, NODES[id].p.y - 1.03, NODES[id].p.z))); rings.computeBoundingSphere(); this.group.add(rings);
     const inner = new THREE.InstancedMesh(new THREE.RingGeometry(.62, .7, 6).rotateX(-Math.PI / 2), glow, STOPS.length); STOPS.forEach((id, i) => inner.setMatrixAt(i, new M4().setPosition(NODES[id].p.x, NODES[id].p.y - 1.025, NODES[id].p.z))); inner.computeBoundingSphere(); this.group.add(inner);
   }
@@ -143,7 +144,8 @@ export class Station {
   // eye: the camera, ship metres. ctx: what the rooms' things may use.
   update(dt, ctx) {
     const t = clock.value, eye = this.u.uEye.value; this.ctx = ctx;
-    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = d < 75; k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
+    const here = roomAt(eye)?.id; if (here !== this.here) { this.here = here; this.sight = inSight(here); }
+    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
     this.setIris(ctx.heavy ? 0 : 1); this.loose.step(dt, ctx, t);
     this.pod.quaternion.copy(ctx.q); const e = new THREE.Euler().setFromQuaternion(ctx.q, 'YXZ'); this.gimA.rotation.set(0, e.y, 0); this.gimB.rotation.set(e.x, 0, 0);
   }

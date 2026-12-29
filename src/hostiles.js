@@ -510,7 +510,7 @@ export function hostiles(scene, audio, laser) {
     if (c.shipGun && gunCool <= 0) {
       gunCool = 1 / SHIP_GUN.rate; gunSide = -gunSide;
       const side = t2.set(1, 0, 0).applyQuaternion(c.shipQ), fwd = t3.set(0, 0, -1).applyQuaternion(c.shipQ);
-      const from = c.shipPos.clone().addScaledVector(side, gunSide * c.shipR * .35).addScaledVector(fwd, c.shipR * .6);
+      const from = c.gunFrom?.() || c.shipPos.clone().addScaledVector(side, gunSide * c.shipR * .35).addScaledVector(fwd, c.shipR * .6);
       const low = gBody && c.nb === gBody && c.alt < 3000;
       const dir = assist(from, c.aimDir, SHIP_GUN, low ? t1.copy(gv).applyQuaternion(gBody.spinQ).clone() : vp, .05);
       if (low) { const b = gBody, q = b.terrain.qi; shoot('g', b, 1, from.clone().sub(b.pos).applyQuaternion(q), dir.clone().applyQuaternion(q), gv, SHIP_GUN, 1); }
@@ -533,7 +533,8 @@ export function hostiles(scene, audio, laser) {
   function update(c) {
     const dt = c.dt; now += dt; camPos = c.camPos; last = c;
     if (warmFrames > 0 && --warmFrames === 0) for (const [k, m] of warmers) { scene.remove(m.root); m.root.traverse(o => o.frustumCulled = true); (pool[k] ||= []).push(m); }
-    if (!HOST.on) { if (bots.length || bolts.length || groups.length) clearAll(); draw(c); return; }
+    // Without bots there is still a gunner in a turret, who may shoot at rocks.
+    if (!HOST.on) { if (bots.length || groups.length) clearAll(); if (!c.gunFrom && !bolts.length) { draw(c); return; } }
     // Craft in space: the player's frame, his place and speed in it.
     if (!refSet || c.ref !== ref) { if (refSet) rebase(c.ref); else ref = c.ref; refSet = true; }
     lp.copy(c.shipPos).sub(O());
@@ -557,11 +558,11 @@ export function hostiles(scene, audio, laser) {
       const up = t0.copy(gp).normalize();
       if (walking) c.gTarget = { b: gBody, p: gp.clone().addScaledVector(up, c.rover ? -.6 : -.8), p0: gpPrev.clone().addScaledVector(up, c.rover ? -.6 : -.8), v: gv.clone(), r: c.rover ? 2.2 : .9, kind: c.rover ? 'rover' : 'suit' };
       else if ((c.state === 'fly' || c.state === 'descend') && c.alt < 2500) c.gTarget = { b: gBody, p: gp.clone(), p0: gpPrev.clone(), v: gv.clone(), r: c.shipR, kind: 'ship' };
-      if ((scanT -= dt) < 0) { scanT = .5; scanTurrets(gBody, c); }
-      if (walking && HOST.hover && !c.cave && (hoverT -= dt) < 0) { hoverT = rnd(60, 120) * L().every; if (bots.filter(m => m.kind === 'hover').length < 2) spawnHover(gBody, 1 + (Math.random() * (HOST.level === 'easy' ? 1.5 : 3) | 0)); }
+      if (HOST.on && (scanT -= dt) < 0) { scanT = .5; scanTurrets(gBody, c); }
+      if (walking && HOST.on && HOST.hover && !c.cave && (hoverT -= dt) < 0) { hoverT = rnd(60, 120) * L().every; if (bots.filter(m => m.kind === 'hover').length < 2) spawnHover(gBody, 1 + (Math.random() * (HOST.level === 'easy' ? 1.5 : 3) | 0)); }
     }
     // Encounters in space.
-    const spaceOk = c.state === 'fly' && c.W < 1.5 && vp.length() < 40e3 && !c.inside && !(gBody && c.alt < 4000);
+    const spaceOk = HOST.on && c.state === 'fly' && c.W < 1.5 && vp.length() < 40e3 && !c.inside && !(gBody && c.alt < 4000);
     if (spaceOk && (HOST.traders || HOST.patrols || HOST.raiders || HOST.hunters) && (spawnT -= dt) < 0) {
       spawnT = rnd(60, 130) * L().every;
       const n = bots.filter(m => m.dom === 's').length + groups.filter(g => g.far).reduce((a, g) => a + g.kinds.length, 0);
