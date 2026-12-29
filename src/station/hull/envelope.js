@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { VOLS, WINDOWS, SKIN } from '../plan.js';
-import { skin, basis, windowPane } from '../walls.js';
+import { skin, basis, windowPane, wallDepth } from '../walls.js';
 import { V, Yard, W, P, S, D, K, METAL, TILE, GLASS, tau } from './yard.js';
 
 // The skin tessellator refines a cell fivefold next to an aperture. Snap
@@ -48,6 +48,8 @@ export function envelope(parent,material,glass) {
         const a=(j+m/3)*tau/4;
         points.push(V((j===0||j===3?1:-1)*(w.w-w.round)+Math.cos(a)*(w.round+dr),
           (j<2?1:-1)*(w.h-w.round)+Math.sin(a)*(w.round+dr),z));
+        // The rim goes down to the hull where that curves away.
+        if(z<.1&&dr>.2){ const p=points[points.length-1]; p.z=Math.min(z,wallDepth(w,p.x,p.y,SKIN)-.1); }
       }
       return points;
     };

@@ -55,8 +55,25 @@ export function skin(v, o, inward, emit, { windows = true, grow = 0 } = {}) {
 
 const rounded = (w, h, r, S = new THREE.Shape()) => { r = Math.min(r, w, h); S.moveTo(-w + r, -h); S.lineTo(w - r, -h); S.absarc(w - r, -h + r, r, -Math.PI / 2, 0); S.lineTo(w, h - r); S.absarc(w - r, h - r, r, 0, Math.PI / 2); S.lineTo(-w + r, h); S.absarc(-w + r, h - r, r, Math.PI / 2, Math.PI); S.lineTo(-w, -h + r); S.absarc(-w + r, -h + r, r, Math.PI, Math.PI * 1.5); return S; };
 export const basis = w => new THREE.Matrix4().makeBasis(w.side, w.up, w.n).setPosition(w.p);
+// How deep the wall lies at (x, y) in a window's plane, along its normal:
+// round rooms curve away behind a flat frame. o: 0 inside, SKIN the hull.
+export function wallDepth(w, x, y, o = 0) {
+  const v = w.own ??= VOLS.reduce((a, b) => Math.abs(volDist(b, w.p.x, w.p.y, w.p.z)) < Math.abs(volDist(a, w.p.x, w.p.y, w.p.z)) ? b : a), q = V();
+  const d = t => { q.copy(w.p).addScaledVector(w.side, x).addScaledVector(w.up, y).addScaledVector(w.n, t); return volDist(v, q.x, q.y, q.z, o); };
+  if (d(o) <= .001) return o; let b = o; while (b > -2.4 && d(b) > 0) b -= .1; let a = b + .1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (d(m) > 0) a = m; else b = m; } return b;
+}
+const SEAT = .1; // the coarse wall is a little further in than the round it stands for
 // A frame through the wall, from within to outside, and the pane.
-export function windowFrame(w, from, to, rim = .13) { const S = rounded(w.w + rim, w.h + rim, w.round + rim); S.holes.push(rounded(w.w - .03, w.h - .03, w.round, new THREE.Path()));
-  return new THREE.ExtrudeGeometry(S, { depth: to - from, bevelEnabled: true, bevelThickness: .025, bevelSize: .025, bevelSegments: 1, curveSegments: 5 }).translate(0, 0, from).applyMatrix4(basis(w)); }
+export function windowFrame(w, from, to, rim = .13) {
+  // The outline as a loop of points with their outward directions, close enough
+  // together that the frame's edge follows a curved wall smoothly.
+  const O = [], r = w.round, cx = w.w - r, cy = w.h - r, line = (ax, ay, bx, by, nx, ny) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / .22)); for (let i = 0; i < n; i++) O.push([ax + (bx - ax) * i / n, ay + (by - ay) * i / n, nx, ny]); };
+  const turn = (x, y, a) => { for (let i = 0; i < 6; i++) { const b = a + i / 6 * Math.PI / 2, c = Math.cos(b), s = Math.sin(b); O.push([x + c * r, y + s * r, c, s]); } };
+  turn(cx, cy, 0); line(cx, w.h, -cx, w.h, 0, 1); turn(-cx, cy, Math.PI / 2); line(-w.w, cy, -w.w, -cy, -1, 0); turn(-cx, -cy, Math.PI); line(-cx, -w.h, cx, -w.h, 0, -1); turn(cx, -cy, Math.PI * 1.5); line(w.w, -cy, w.w, cy, 1, 0);
+  const deep = O.map(([x, y, nx, ny]) => Math.min(from, wallDepth(w, x + nx * rim, y + ny * rim) - SEAT)), pos = [], B = .03;
+  // The section: outside, through the bore, over the inner face, back outside.
+  const ring = (dr, z) => O.map(([x, y, nx, ny], i) => [x + nx * dr, y + ny * dr, z(deep[i])]), P = [ring(rim, () => to), ring(-.03, () => to), ring(-.03, d => d + B), ring(-.03 + B, d => d), ring(rim - B, d => d), ring(rim, d => d + B), ring(rim, () => to)];
+  for (let k = 0; k + 1 < P.length; k++) for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length, a = P[k][i], b = P[k][j], c = P[k + 1][j], d = P[k + 1][i]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g.applyMatrix4(basis(w)); }
 export const windowPane = (w, z = .12) => new THREE.ShapeGeometry(rounded(w.w, w.h, w.round), 6).translate(0, 0, z).applyMatrix4(basis(w));
 export { SKIN };

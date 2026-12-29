@@ -23,8 +23,8 @@ export function dustField() {
   const n = 700, p = new Float32Array(n * 6), e = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { const a = [Math.random(), Math.random(), Math.random()]; p.set([...a, ...a], i * 6); e[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
-  const u = { uCam: { value: V() }, uVel: { value: V() } };
-  const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: 'attribute float e;uniform vec3 uCam,uVel;varying float a;void main(){float S=260.;vec3 p=mod(position*S-uCam,S)-S*.5;float l=length(p);a=smoothstep(S*.5,S*.2,l)*smoothstep(8.,30.,l);float v=length(uVel);p-=uVel*e*min(.05,30./max(v,1.));p+=vec3(0.,e*.12,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a*=1.-e*.8;}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(.65,.75,1.)*a*.4,1.);}' }));
+  const u = { uCam: { value: V() }, uVel: { value: V() }, uFrom: { value: 8 } };
+  const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: 'attribute float e;uniform vec3 uCam,uVel;uniform float uFrom;varying float a;void main(){float S=260.;vec3 p=mod(position*S-uCam,S)-S*.5;float l=length(p);a=smoothstep(S*.5,S*.2,l)*smoothstep(uFrom,uFrom+22.,l);float v=length(uVel);p-=uVel*e*min(.05,30./max(v,1.));p+=vec3(0.,e*.12,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a*=1.-e*.8;}', fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(.65,.75,1.)*a*.4,1.);}' }));
   m.frustumCulled = false; return { mesh: m, u };
 }
 // Bolts and bursts
