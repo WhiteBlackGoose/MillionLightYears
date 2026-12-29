@@ -59,11 +59,11 @@ export const ROOMS = [
   arc('lab', 'Laboratory', 'ringB', 12, 78, 0xdaf0ff), arc('observatory', 'Observatory', 'ringB', 102, 168, 0x90a8e8),
   arc('data', 'Data core', 'ringB', 192, 258, 0x90e0ff), arc('hydro', 'Hydroponics', 'ringB', 282, 348, 0xffc8f0),
   { id: 'starArray', name: 'Starboard array', tone: 0xffe0b0 }, { id: 'portArray', name: 'Port array', tone: 0xffe0b0 },
-  ...[0, 1, 2, 3].map(k => ({ id: 'turret' + k, name: 'Turret ' + (k + 1), tone: 0xffb090 })),
+  ...[0, 1, 2, 3].map(k => ({ id: 'turret' + k, name: (k % 2 ? 'Heavy' : 'Light') + ' drone bay, ' + (k < 2 ? 'starboard' : 'port'), tone: k % 2 ? 0xffb090 : 0x9adcff })),
   ...[0, 1, 2, 3].map(k => ({ id: 'lobbyA' + k, name: 'Habitat ring', ring: 'ringA', from: (k * 90 - 8) * D, to: (k * 90 + 8) * D, tone: 0xfff0e0 })),
   ...[0, 1, 2, 3].map(k => ({ id: 'lobbyB' + k, name: 'Science ring', ring: 'ringB', from: (k * 90 - 12) * D, to: (k * 90 + 12) * D, tone: 0xe0f0ff })),
 ];
-const TUNNEL_NAME = [[/^spoke/, 'Ring spoke'], [/^link/, 'Ring link'], [/^arm/, 'Array tunnel'], [/^gunway/, 'Gunway']];
+const TUNNEL_NAME = [[/^spoke/, 'Ring spoke'], [/^link/, 'Ring link'], [/^arm/, 'Array tunnel'], [/^gunway/, 'Drone gallery']];
 for (const v of VOLS) if (v.kind === 'tunnel') ROOMS.push({ id: v.id, name: TUNNEL_NAME.find(([r]) => r.test(v.id))[1], tone: 0xeef2ff, tunnel: true });
 export const ROOM = Object.fromEntries(ROOMS.map(r => [r.id, r]));
 const RINGS = { ringA: RING_A, ringB: RING_B }, turn = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);

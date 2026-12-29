@@ -1,6 +1,6 @@
 import { landing } from './hull/landing.js';
 import { propulsion } from './hull/drive.js';
-import { artillery } from './hull/guns.js';
+import { droneDecks } from './hull/decks.js';
 import { keel } from './hull/keel.js';
 import { habitats } from './hull/rings.js';
 import { collector } from './hull/solar.js';
@@ -53,7 +53,7 @@ export function buildShip() {
   const b=Yard.sized(240000), solar=collector(plan,b,mat);
   habitats(b);
   keel(b);
-  const guns=artillery(plan,b,mat);
+  const decks=droneDecks(plan,b);
   b.mesh(plan,mat,'Primary structure');
   const stern=Yard.sized(280000);
   const drive=propulsion(plan,stern,glow);
@@ -73,7 +73,7 @@ export function buildShip() {
     legs:gear.legs,legCount:gear.legCount,footAt:gear.footAt,
     // The inner wall of the airlock porch goes when the real airlock is there.
     setInside(v,outside=false) {ship.inside=v; panes.visible=!v||outside; setLift.back.visible=!v;},
-    turrets:guns.turrets,clearPanes,panelsInWay:solar.inWay,
+    bays:decks.decks,dock:decks.show,clearPanes,panelsInWay:solar.inWay,
     // How close the camera is decides about the plates' relief.
     watch(camera) {
       const p=eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(flood.uToShip.value), r=Math.hypot(p.x,p.z), far=hullIsClose()?44:38;
@@ -97,7 +97,7 @@ export function buildShip() {
       st.spin+=dt*(.12+st.pow*16);
       st.open=ease(st.open,power>.01?.05+.25*power:-.28,dt,5);
       thrust.value=ease(thrust.value,st.pow,dt,4);
-      solar.step(dt,a.sun); guns.step(dt); drive.step(dt,acc,rate);
+      solar.step(dt,a.sun); drive.step(dt,acc,rate);
       halo.material.uniforms.uI.value=st.pow*1.5;
       halo.visible=st.pow>.01;
       const effect=shield.material.uniforms.uI;

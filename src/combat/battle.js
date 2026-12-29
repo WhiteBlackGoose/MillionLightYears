@@ -4,7 +4,7 @@
 //   foes  host -> all, ten times a second: who is about, and where
 //   war   everybody -> all: shots, hits { e: [of the drones], d: [of the ship], z: [charges and missiles] }
 //   ouch  host -> one: you were hit
-const SHOW = 100, SEND = 50, WHOLE = 2500, KINDS = new Set(['suit', 'rover']);
+const SHOW = 100, SEND = 50, WHOLE = 2500, KINDS = new Set(['suit', 'rover', 'drone']);
 const num = (v, m = 1e9) => Number.isFinite(v) && Math.abs(v) <= m, v3 = (a, m) => Array.isArray(a) && a.length === 3 && a.every(v => num(v, m)), id = v => Number.isInteger(v) || typeof v === 'string' && v.length < 40;
 // What came over the net, or null.
 export function cleanEvent(e, host) {

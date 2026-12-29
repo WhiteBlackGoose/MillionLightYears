@@ -51,7 +51,7 @@ export class Multi {
   forget() { keep(sessionStorage, ROLE, null); }
   wire() {
     const { net, game } = this;
-    net.on('join', p => { if (this.live) game.toast(`${p.name} joined`); this.show(); }); net.on('peer', () => this.show()); net.on('tally', (m, id) => { const p = net.peers.get(id), n = cleanTally(m); if (!p || n === null) return; const first = p.downed === undefined; p.downed = n; if (first) this.send('tally', { n: this.game.downed() }); this.show(); });
+    net.on('join', p => { if (this.live) game.toast(`${p.name} joined`); this.show(); }); net.on('peer', () => this.show()); for (const [type, f] of [['bays', 'baysTold'], ['bay', 'baysTold'], ['rc', 'flew']]) net.on(type, (m, id) => { const p = net.peers.get(id); if (p && this.live && (type !== 'bays' || id === net.host)) this.game[f]?.(m, p); }); net.on('run', (m, id) => { const p = net.peers.get(id); if (p) this.game.ran?.(m, p); }); net.on('end', (m, id) => { if (this.live && id === net.host) this.game.ended?.(m); }); net.on('tally', (m, id) => { const p = net.peers.get(id), n = cleanTally(m); if (!p || n === null) return; const first = p.downed === undefined; p.downed = n; if (first) this.send('tally', { n: this.game.downed() }); this.show(); });
     net.on('leave', p => { if (this.live) game.toast(`${p.name} left`); this.crew.forget(p.id); this.show(); });
     net.on('down', () => { this.show(); if (this.live) game.toast('Connection lost · trying again'); });
     net.on('me', (m, id) => { const p = net.peers.get(id), s = cleanMe(m); if (!s) return; (p.track ||= new Track()).push(s, performance.now()); game.tick(); });

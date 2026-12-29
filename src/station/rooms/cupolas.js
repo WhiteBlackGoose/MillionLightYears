@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PI,H,TAU,D,signs,ink,caseBlue,steel,white,cream,brass,fire,red,cyan,blue,mint,amber,V,I,M,P,radial,sequence,B,C,O,T,ring,block,drum,beam,cable,merged,rotor,item,screen,keys,chair,consoleDesk,deck,rack,black,gun,alloy,linen,pad,disc,stud,inset,vent } from './instruments.js';
 import { CAPS, IRIS } from '../plan.js';
+import { buildDrone } from '../../drone-models.js';
 
 const enamel=0xe6e1d3, hide=0x794635, web=0xef852e, graphite=0x293342;
 
@@ -419,9 +420,10 @@ export function cockpit(k) {
   item(k,'probe',k.pol(-121,4.84,2.3));
 }
 
-export function turret(k) {
-  const i=+k.id.at(-1), col=[amber,0xff7151,0xaceaff,mint][i], a=45+i*90;
-  const f=k.pol(a,0,0,PI);
+// A drone bay: a pilot's chair with sticks and two screens, the drones that are
+// ready hanging in their cradles around it, and the press where the next one grows.
+export function bay(k) {
+  const i=+k.id.at(-1), kind=i%2?'large':'small', col=i%2?amber:cyan, a=45+i*90, f=k.pol(a,0,0,PI);
   drum(k,f,.074,1.22,.148,ink);
   drum(k,f,.17,1.067,.083,steel);
   ring(k,f,.159,1.136,.032,col,.83);
@@ -436,91 +438,47 @@ export function turret(k) {
     C(k,joy,0,.066,0,.111,.16,ink,0,10);
     C(k,joy,0,.202,0,.061,.276,caseBlue,0,8);
     O(k,joy,0,.356,0,.075,.069,.081,fire,.7);
-    // Flexible gaiter, finger stops, thumb rocker and trigger guard.
     for(let j=0;j<3;j++)C(k,joy,0,.063+j*.036,0,.119-.004*j,.021,gun,0,12);
-    for(const y of [.169,.284,.319])C(k,joy,0,y,0,.067,.017,ink,0,10);
     B(k,joy,0,.322,.058,.081,.084,.044,gun);
-    B(k,joy,0,.338,.082,.054,.03,.021,white);
     B(k,joy,0,.235,-.063,.043,.081,.045,fire);
-    for(const d of signs) {
-      B(k,g,d*.214,.94,.229,.101,.033,.172,ink);
-      for(let j=0;j<3;j++)B(k,g,d*.214,.962,.18+j*.049,.072,.024,.032,j===1?col:steel,j===1?.7:0);
-    }
     vent(k,g,0,.434,.261,.429,.255);
     B(k,g,0,.127,.258,.467,.086,.049,gun);
-    const q=k.pol(a+35*s,3.124,1.68,PI);
-    B(k,q,0,0,-.18,.57,2.38,.29,caseBlue);
-    B(k,q,0,.168,-.018,.379,1.54,.088,steel);
-    for(let j=0;j<7;j++)B(k,q,0,.738-j*.185,.053,.264,.092,.084,(j+i)%5?ink:col,(j+i)%5?0:.91);
-    k.rail(M(q,s*.21,-.96,.069,PI),M(q,s*.21,.48,.069,PI),fire);
-    cable(k,q,[[0,1.096,-.08],[0,1.4,.136],[0,1.76,.353],[0,2.061,.61],[0,2.458,.821]],.072,ink);
-    // Twin hydraulic actuators, trunnions and an emergency hand wheel.
-    const p=M(f,s*1.62,0,.48);
-    drum(k,p,.805,.288,1.61,caseBlue,0,16);
-    for(const y of [.29,1.35,1.53]) C(k,p,0,y,0,.31,.089,brass);
-    C(k,p,0,1.86,0,.164,.62,steel);
-    C(k,p,0,.086,0,.324,.129,gun);
-    C(k,p,0,1.636,0,.213,.086,ink);
-    for(const y of [1.71,2.025])C(k,p,0,y,0,.183,.041,brass);
-    for(const d of signs) {
-      const axle=M(p,0,2.112,d*.134,d<0?PI:0);
-      disc(k,axle,0,0,0,.192,.151,gun,16);
-      disc(k,axle,0,0,.075,.137,.041,alloy,16);
-      disc(k,axle,0,0,.102,.069,.053,brass,8);
-      for(let j=0;j<6;j++)stud(k,M(axle,0,0,0,0,0,j*PI/3),0,.105,.102,.014,ink);
-      C(k,p,d*.219,.808,.192,.032,1.052,steel,0,8);
-    }
-    socket(k,p,0,1.487,.296,brass);
-    beam(k,p,[0,2.12,0],[s*1.18,2.91,.73],.259,.32,caseBlue,0,true);
-    k.rail(M(p,-s*.36,.36,0,-s*H),M(p,-s*.36,1.34,0,-s*H),col);
-    cable(k,p,[[0,1.5,.23],[0,1,.59],[0,.39,.61],[s*.92,.28,.66]],.053,fire);
-    const side=k.pol(a+180+s*52,2.685,1.46,PI);
-    if((i%2===0)===(s>0))rack(k,side,1.28,2.12,col,5);
-    else {
-      block(k,side,0,0,0,1.28,1.72,.44,caseBlue);
-      for(let j=0;j<3;j++){
-        const d=M(side,0,(j-1)*.52,.23,0,0,H);
-        C(k,d,0,0,0,.186,.99,steel);
-        for(const t of signs){
-          C(k,d,0,t*.492,0,.153,.078,gun,0,10);
-          C(k,d,0,t*.548,0,.071,.061,brass,0,8);
-        }
-        B(k,d,0,0,.185,.092,.424,.028,gun);
-        B(k,d,0,.066,.201,.031,.236,.014,col,.58);
-        for(const y of [-.388,.388])C(k,d,0,y,0,.201,.09,col);
-      }
-    }
+    const q=k.pol(a+35*s,3.124,1.3,PI);
+    B(k,q,0,0,-.18,.57,2.0,.29,caseBlue);
+    B(k,q,0,.168,-.018,.379,1.3,.088,steel);
+    for(let j=0;j<6;j++)B(k,q,0,.64-j*.185,.053,.264,.092,.084,(j+i)%5?ink:col,(j+i)%5?0:.91);
   }
-  // Reflex sight on a sight bridge, open centre with etched holographic ticks.
-  const sight=M(f,0,1.73,-1.306);
-  k.cyl(f,.108,.108,1.282,ink,0,16,0,.641,-1.306,true);
-  k.post(M(f,0,.641,-1.306),.108,.641);
-  T(k,sight,.486,.069,caseBlue);
-  T(k,M(sight,0,0,.049),.486,.031,brass);
-  T(k,sight,.405,.009,col,.99);
-  sequence(24,j=>{
-    const g=M(sight,0,0,0,0,0,j*TAU/24);
-    B(k,g,0,.374,0,.011,j%6?.047:.128,.018,col,.93);
+  // The visor one looks into hangs on its arm in front of the chair.
+  const arm=M(f,0,1.62,-.92);
+  k.pipe([M(f,.62,.2,-1.1),M(f,.62,1.5,-1.12),M(f,.34,1.86,-1.06),M(f,0,1.8,-.98)],.045,steel);
+  k.soft(arm,.42,.2,.2,ink,.07); k.soft(M(arm,0,0,.09),.34,.13,.06,caseBlue,.03); B(k,M(arm,0,.02,-.11),0,0,0,.3,.05,.02,col,.95);
+  // Cradles: a drone hangs in each that is ready, its ring lit.
+  const n=kind==='small'?5:2, at=kind==='small'?[-96,-50,0,50,96]:[-66,66], places=[], lamps=[];
+  at.forEach((d,j)=>{
+    const g=k.pol(a+d,kind==='small'?2.25:1.95,kind==='small'?(d?3.05:3.5):3.0,PI), S=kind==='small'?1:.62;
+    C(k,g,0,.62,0,.05,1.1,steel); C(k,g,0,.13,0,.13,.08,gun); for(const s of signs) { B(k,g,s*.17,.06,0,.05,.16,.12,ink); B(k,g,s*.17,-.01,0,.09,.03,.14,brass); }
+    const mat=k.glow(0xffffff,1); const lamp=k.live(new THREE.Mesh(new THREE.TorusGeometry(.24,.018,8,36),mat),M(g,0,.2,0,0,H)); lamps.push(mat);
+    const model=buildDrone(kind).root; model.scale.setScalar(S); const h=new THREE.Group(); h.add(model); model.position.y=-.16*S; k.live(h,g); places.push(h);
   });
-  // Four collimator mounts stay outside the illuminated sight.
-  for(let i=0;i<4;i++){
-    const g=M(sight,0,0,0,0,0,i*H);
-    B(k,g,0,.499,0,.147,.106,.157,gun);
-    B(k,g,0,.498,.078,.115,.068,.025,ink);
-    for(const d of signs)stud(k,g,d*.038,.498,.096,.012);
-  }
-  for(const y of [.377,1.024,1.164,1.285])C(k,f,0,y,-1.306,.128,.053,gun);
-  B(k,f,0,.7,-1.202,.074,.556,.036,steel);
-  const cross=k.live(merged(k,b=>{
-    T(b,I,.079,.007,white,0,18);
-    for(let j=0;j<4;j++) B(b,M(I,0,0,0,0,0,j*H),0,.161,0,.01,.133,.012,white);
-  },k.glow(col,1.72)),sight);
-  k.tick((dt,t)=>cross.scale.setScalar(.91+.14*Math.sin(t*2)));
-  k.solid(sight,.5,.5,.069);
+  // The press: a glass column in which the next one takes shape.
+  const p=k.pol(a+180-54,2.55,0,PI); drum(k,p,.16,.62,.32,caseBlue); drum(k,p,2.32,.62,.3,caseBlue); ring(k,p,.34,.56,.03,col,.9); ring(k,p,2.15,.56,.03,col,.9);
+  for(let j=0;j<4;j++){const g=radial(p,j+.5,4,.56,0);C(k,g,0,1.24,0,.03,1.8,steel);}
+  k.solid(M(p,0,1.2,0),1.2,2.4,1.2);
+  const glass=k.live(new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,1.78,32,1,true),k.glow(col,.09)),M(p,0,1.24,0)); glass.renderOrder=2;
+  const half=buildDrone(kind).root, S1=kind==='small'?.86:.34; const holder=new THREE.Group(); holder.add(half); k.live(holder,M(p,0,1.2,0));
+  const scan=k.live(new THREE.Mesh(new THREE.TorusGeometry(.5,.014,8,48),k.glow(col,2.2)),M(p,0,.4,0,0,H)), base=scan.position.clone(), upv=new THREE.Vector3(0,1,0);
+  const bar=k.live(new THREE.Mesh(new THREE.TorusGeometry(.58,.03,8,64),k.glow(0xffffff,1.6)),M(p,0,2.32,0,0,H)); bar.geometry.setDrawRange(0,0); const all=bar.geometry.index.count;
+  let was=-1, flash=0;
+  k.tick((dt,t,ctx)=>{
+    const y=k.st.bays; if(!y)return; const have=y.n[i], done=y.progress(kind);
+    if(was>=0&&have>was)flash=5; was=have; flash=Math.max(0,flash-dt);
+    places.forEach((h,j)=>{h.visible=j<have; h.rotation.y+=0; lamps[j].color.set(j<have?0x6dffb0:0x37506a).multiplyScalar(j<have?1.6+(flash>0&&j===have-1?4*Math.abs(Math.sin(t*7)):0):.35);});
+    const grow=done>=1?0:done; holder.visible=grow>.02; holder.scale.setScalar(S1*(.25+.75*grow)); holder.rotation.y=t*.7; scan.visible=grow>0; scan.position.copy(base).addScaledVector(upv,(.5-.5*Math.cos(t*1.7))*1.5);
+    bar.geometry.setDrawRange(0,Math.floor(all/6*grow)*6);
+  });
   k.light(M(f,0,2.5,-.51),col,1.1,3.8);
-  k.spot(k.id,M(f,0,1.19,.281),1.85,'Take gunner seat',null);
+  k.spot(k.id,M(f,0,1.19,.281),1.85,'Fly a drone',null);
   item(k,'nut',M(f,1.186,.57,-.062),brass); item(k,'chip',M(f,-1.16,1.28,.73),col);
-  item(k,'lens',M(f,1.11,1.61,-.559),col);
 }
 
 export function arrayDeck(k) {

@@ -5,6 +5,7 @@ const KEY = 'afterlight-downed', KNOWN = new Set(KINDS.map(k => k[0])), whole = 
 export class Tally {
   constructor(store) { this.store = store; this.n = {}; this.best = 0; this.now = 0; try { const o = JSON.parse(store?.getItem(KEY)); for (const [k] of KINDS) if (whole(o?.n?.[k])) this.n[k] = o.n[k]; this.best = whole(o?.best); } catch { } }
   add(kind, row = 1) { if (!KNOWN.has(kind)) return 0; this.n[kind] = (this.n[kind] || 0) + 1; this.now++; this.best = Math.max(this.best, whole(row)); try { this.store?.setItem(KEY, JSON.stringify({ n: this.n, best: this.best })); } catch { } return this.n[kind]; }
+  clear() { this.n = {}; this.best = 0; try { this.store?.removeItem(KEY); } catch { } }
   get all() { return Object.values(this.n).reduce((a, b) => a + b, 0); }
 }
 // What a crewmate says of theirs.

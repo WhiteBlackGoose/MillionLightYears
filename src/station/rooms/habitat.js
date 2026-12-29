@@ -937,7 +937,7 @@ function medkit(b,m){
 habitat.medical=k=>{
   services(k,0x52d5cc,3);
   const a=k.at(0,-2.286,0), mint=0x5abfb2;
-  bed(k,a,teal);
+  bed(k,a,teal);k.bunk(a);
   for(const d of signs){
     block(k,a,0,.563,d*.709,3.669,.396,.234,ink,true);
     box(k,a,0,.774,d*.709,3.47,.049,.112,sky,.96);
@@ -969,7 +969,7 @@ habitat.medical=k=>{
   k.light(at(a,0,2.298,1.322),sky,1,4.4);
   for(const s of [-12.07,-7.56,7.56,12.07]){
     const f=k.at(s,-2.192,0);
-    bed(k,f,mint);
+    bed(k,f,mint);k.bunk(f);
     block(k,f,0,2.423,-.904,3.58,4.672,.54,W,true);
     // Oxygen, suction, telemetry and bedside fluid pumps.
     box(k,f,0,1.669,-.573,3.264,.546,.165,teal);

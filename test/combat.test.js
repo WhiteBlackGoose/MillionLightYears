@@ -124,7 +124,7 @@ test('another player with the same events has the same ship',()=>{
 
 // ---- the ship's own guns, against the hull's real triangles
 import {buildShip} from '../src/station/hull.js';
-import {triangles,bothPoses} from '../studio/gun-mask.mjs';
+import {triangles,bothPoses} from '../studio/triangles.mjs';
 import {SCALE} from '../src/station/plan.js';
 const ship=buildShip(),settle=n=>{for(let i=0;i<n;i++)ship.animate(.05,{acc:V(0,0,0),g:-1,state:'fly'});};
 const toPlan=v=>V(v.x,-v.z,v.y);
@@ -141,30 +141,10 @@ function firstHit(list,o,d,from,to){ // nearest triangle on the way, or null
   }
   return best;
 }
-test('the turrets turn all the way round, and neither barrel nor shot ever crosses the hull',()=>{
-  const list=[];
-  bothPoses(ship,()=>triangles(ship,(a,b,c)=>{const m=a.clone().add(b).add(c).divideScalar(3);list.push(a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,c.x-a.x,c.y-a.y,c.z-a.z,m.x,m.y,m.z,Math.max(m.distanceTo(a),m.distanceTo(b),m.distanceTo(c)));}));
-  const tris=Float64Array.from(list);assert.ok(tris.length/13>5e5);
-  let held=0,open=0;let missed=0;const wide=ship.turrets.map(()=>new Set());
-  for(let k=0;k<44;k++){
-    const want=ship.turrets.map((g,i)=>{const e=Math.asin(((k*.754878)%1)*1.98-.99),a=k*2.39996+i;return V(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e));});
-    const go=ship.turrets.map((g,i)=>g.aim(want[i]));settle(70);
-    ship.turrets.forEach((g,i)=>{
-      const dir=g.dir(),d=toPlan(dir),pivot=V(0,0,0).setFromMatrixPosition(g.base),up=V(0,0,0).setFromMatrixColumn(g.base,1);
-      if(dir.distanceTo(go[i])>.05)missed++;
-      const mz=g.muzzles().map(m=>toPlan(m).multiplyScalar(SCALE));
-      const f=d.clone().addScaledVector(up,-d.dot(up));if(f.length()>.2)wide[i].add(Math.round(Math.atan2(f.x,f.z)/(Math.PI/6)));
-      for(const m of mz){
-        assert.ok(m.clone().sub(pivot).normalize().dot(d)>.99,'barrel along the line of fire');
-        const back=m.clone().addScaledVector(d,-10.16);
-        assert.equal(firstHit(tris,back,d,5.3,10.2),null,`turret ${i} barrel through the hull, ${d.toArray()}`);
-        if(g.free()){open++;assert.equal(firstHit(tris,m,d,0,400),null,`turret ${i} shoots the ship, ${d.toArray()}`);}else held++;
-      }
-    });
-  }
-  assert.ok(open>90&&held>20,`${open} free, ${held} held`);
-  assert.ok(missed<4,missed+' never got where they were sent');
-  for(const w of wide)assert.ok(w.size>=10,'all round: '+[...w].sort((a,b)=>a-b));
+test('drones start clear of the hull, from four decks, and stand on them',()=>{
+  const list=[];bothPoses(ship,()=>triangles(ship,(a,b,c)=>{const m=a.clone().add(b).add(c).divideScalar(3);list.push(a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,c.x-a.x,c.y-a.y,c.z-a.z,m.x,m.y,m.z,Math.max(m.distanceTo(a),m.distanceTo(b),m.distanceTo(c)));}));
+  const tris=Float64Array.from(list);assert.equal(ship.bays.length,4);for(const [i,b] of ship.bays.entries()){assert.equal(b.kind,i%2?'large':'small');assert.equal(firstHit(tris,b.start,b.out,0,60),null,'bay '+i);}
+  ship.dock([5,2,5,2]);ship.dock([0,0,0,0]);
 });
 test('a solar panel in the way is seen as it stands',()=>{
   settle(80);let hit=0;

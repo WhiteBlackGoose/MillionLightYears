@@ -76,7 +76,7 @@ export class Station {
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 }, uFire: { value: new THREE.Vector4() } };
     if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: V() } }); this.mirror = new Mirror(this.u); }
-    this.solids = new Solids(); this.spots = []; this.seats = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
+    this.solids = new Solids(); this.spots = []; this.seats = []; this.beds = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
   // works for about that long, build() finishes whatever is left at once.

@@ -12,11 +12,16 @@ export const WEAPONS = {
   laser: { dmg: 3, every: .1, range: 260, col: [11, .9, 3.4], w: .022, hot: 10, rest: 1 },
   // The burst laser: there at once, over kilometres; one flash, then a long wait. It has the scope.
   pulse: { dmg: 60, every: 3.2, range: 3000, col: [5, 1.6, 13], w: .05 },
+  // What our own drones carry: a needle gun; an autocannon and rockets; and themselves.
+  needle: { dmg: 6, every: .09, speed: 1500, range: 900, col: [9, 9, 4], w: .05, len: 16 },
+  lance: { dmg: 24, every: .2, speed: 1700, range: 1500, col: [3, 8, 11], w: .1, len: 22 },
+  rocket: { dmg: 190, every: 1.5, speed: 340, range: 1800, col: [12, 5, 1.2], w: .24, len: 6, heavy: true },
+  ramsmall: { dmg: 120 }, ramlarge: { dmg: 420 },
   blast: { dmg: 34, every: 1.15 }, // a plasma charge like the rover's, thrown by hand
 };
 // What bursts also hurts whoever is near it (radius in m), and cracks armour:
 // a walker is made to be fought with it.
-export const BURST = { blast: 9, rover: 12, armour: { crab: 4.6, turret: 1.8 } };
+export const BURST = { blast: 9, rover: 12, rocket: 13, ramsmall: 8, ramlarge: 16, armour: { crab: 4.6, turret: 1.8 } };
 // Of light weapons only a part gets through a walker's plates.
 export const PLATES = { crab: { pistol: .35, laser: .5, pulse: .8, nose: .8 } };
 export const through = (kind, weapon) => PLATES[kind]?.[weapon] ?? 1;

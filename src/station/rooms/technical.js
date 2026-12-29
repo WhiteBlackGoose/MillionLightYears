@@ -192,7 +192,7 @@ function core(k) {
   item(k,'nut',k.pol(99,11.54,5.62),brass); item(k,'sample',k.pol(-66,9.12,1.49),lilac);
 }
 import { command } from './bridge.js';
-import { cockpit, turret, arrayDeck } from './cupolas.js';
+import { cockpit, bay, arrayDeck } from './cupolas.js';
 import { power, science, defence } from './hubs.js';
 import { lobby, passage } from './passages.js';
 export const technical={
@@ -200,5 +200,5 @@ export const technical={
   spokeB1:passage,spokeB3:passage,linkN:passage,linkS:passage,
   armStar:passage,armPort:passage,gunway0:passage,gunway1:passage,gunway2:passage,gunway3:passage,
   lab,observatory,data,hydro,core,command,cockpit,power,science,defence,starArray:arrayDeck,portArray:arrayDeck,
-  turret0:turret,turret1:turret,turret2:turret,turret3:turret};
+  turret0:bay,turret1:bay,turret2:bay,turret3:bay};
 

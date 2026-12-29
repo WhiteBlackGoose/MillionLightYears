@@ -16,14 +16,17 @@ export class Post {
       varying vec2 vUv;uniform sampler2D t;uniform vec2 px;
       vec3 s(float x,float y){return texture2D(t,vUv+vec2(x,y)*px).rgb;}
       void main(){vec3 c=s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.);gl_FragColor=vec4(c/16.*.82,1.);}`, { blending: THREE.AdditiveBlending, transparent: true });
-    this.u = { smoothEdges:{value:false}, uSharp:{value:0}, t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 } };
+    this.u = { smoothEdges:{value:false}, uSharp:{value:0}, t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, uTime: { value: 0 }, uWarp: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uHeat: { value: 0 }, uBend: { value: 0 }, uSpeed: { value: 0 }, uAspect: { value: 1 }, uFade: { value: 1 }, uRc: { value: new THREE.Vector3() } };
     this.final = mk(this.u, /* glsl */`
-      varying vec2 vUv;uniform sampler2D t,b;uniform bool smoothEdges;uniform float uSharp,uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;
+      varying vec2 vUv;uniform sampler2D t,b;uniform bool smoothEdges;uniform float uSharp,uTime,uWarp,uHeat,uBend,uSpeed,uAspect,uFade;uniform vec4 uFlash;uniform vec3 uRc;
       float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec2 p=vUv-.5;vec2 q=p*vec2(uAspect,1.);float r=length(q);
        vec2 uv=vUv-p*uBend*(.25-r*r)*.35;
        uv+=vec2(sin(uv.y*60.+uTime*9.),cos(uv.x*50.+uTime*8.))*.0016*uHeat;
+       // A drone's camera (rc.js): x 1 infrared, 2 television; y how bad the link is.
+       if(uRc.x>.5){uv=.5+(uv-.5)*(1.+.16*(r*r-.25*(uAspect*uAspect+1.)));float row=floor(vUv.y*110.),k=h(vec2(row*1.7,floor(uTime*17.))),n=uRc.y;
+        uv.x+=(h(vec2(row,floor(uTime*23.)))-.5)*(.004+.13*n*n)*step(.985-.5*n*n,k);uv.y+=step(.9,n)*(fract(uTime*1.3)-.5)*.3;uv=clamp(uv,.001,.999);}
        float blur=uWarp*.35+uSpeed*.018;vec3 c=vec3(0);
        if(blur>.002){float j=h(gl_FragCoord.xy+uTime);for(int i=0;i<8;i++){float k=(float(i)+j)/8.;c+=texture2D(t,uv-p*blur*k).rgb;}c/=8.;}
        else{float ca=.0012*r+uBend*.006*r;c=vec3(texture2D(t,uv-p*ca).r,texture2D(t,uv).g,texture2D(t,uv+p*ca).b);
@@ -56,6 +59,10 @@ export class Post {
        c+=uFlash.rgb*uFlash.a;
        c=aces(c*.95*uFade);c=pow(c,vec3(1./2.2));
        c+=(h(gl_FragCoord.xy+fract(uTime)*91.)-.5)*.016;
+       if(uRc.x>.5){float n=uRc.y,L=dot(c,vec3(.32,.55,.13)),line=.5+.5*sin(vUv.y*720.),g=h(floor(gl_FragCoord.xy*.5)+fract(uTime*3.7)*vec2(311.,173.)),drop=step(1.-.05*n-.6*smoothstep(.75,1.,n),h(vec2(floor(vUv.y*46.),floor(uTime*13.))));
+        if(uRc.x<1.5){L=pow(L,.85)*.72;L+=smoothstep(.62,.72,L)*.35;c=mix(vec3(.015,.025,.03),vec3(.93,1.,.95),L);}
+        else c=mix(vec3(L),c,.55)*vec3(.96,1.04,.93);
+        c*=.93+.07*line;c+=(g-.5)*(.05+.5*n);c=mix(c,vec3(g*.75),drop*.85);c*=1.-.5*smoothstep(.45,1.05,r);c*=.97+.03*sin(uTime*41.);}
        gl_FragColor=vec4(c,1.);}`);
   }
   configure({scale,samples,economy}) {
