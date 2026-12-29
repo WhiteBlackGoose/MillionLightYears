@@ -595,7 +595,7 @@ addEventListener('mousedown', e => {
     keys.roverFire=keys.roverTap=true;
     return;
   }
-  if(e.button===2 && mouseLooks() && inside && inside.gun==null){ if(ship.interior.hands.held)windT=performance.now(); return; }
+  if((e.button===2 || (e.button===0 && ship.interior.hands.held)) && mouseLooks() && inside && inside.gun==null){ if(ship.interior.hands.held)windT=performance.now(); return; }
   if(e.button===2 && mode==='flight' && P.state==='walk' && !walk.rover && !inside && !paused && !dead && !warp && helpHidden()) { keys.handFire=true; return; }
   const actor=freeLookActor();
   if(e.button===0) pressAt={t:performance.now(),d:0};
@@ -611,7 +611,7 @@ addEventListener('mousedown', e => {
 addEventListener('mouseup', e => {
   if (phone) return;
   if(e.button===2) keys.roverFire=keys.handFire=false;
-  if(e.button===2 && windT) throwIt();
+  if((e.button===2 || e.button===0) && windT){ throwIt(); pressAt=null; return; }
   // A click, not a drag: take what one looks at, or put down what one holds.
   if(e.button===0 && inside && inside.gun==null && mouseLooks() && pressAt && performance.now()-pressAt.t<280 && pressAt.d<9) handAct();
   if(e.button===0){
@@ -917,13 +917,14 @@ const atStop = () => { const I = inside; if (!I || I.buck || I.ride || I.gun != 
 // On a transit ring with something to use beside it: what one faces counts.
 const atDesk = I => { const d = I.spot.p.clone().sub(I.p); if (d.length() < 1) return true; return d.setY(0).normalize().dot(V(0, 0, -1).applyQuaternion(I.q).setY(0).normalize()) > .72; };
 function transitGo(to) { transit.close(); if (startRide(inside, to)) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
-// ---------- taking, putting down and throwing loose things (station/hands.js)
+// ---------- taking, letting go of and throwing loose things (station/hands.js)
 let pressAt = null, windT = 0;
-const windUp = () => windT ? Math.min(1, (performance.now() - windT) / 900) : 0;
+// A short press lets go, a longer one winds up for a throw.
+const TAP = 200, windUp = () => windT ? THREE.MathUtils.clamp((performance.now() - windT - TAP) / 900, 0, 1) : 0;
 function handAct() { const I = inside, H = ship.interior.hands; if (!I || I.ride || I.buck || I.gun != null || transit.isOpen) return false; windT = 0;
-  if (H.held) { const how = H.put(); if (how === 'free') audio.tone(300, .08, .03, 'sine', 240); return true; }
+  if (H.held) { H.drop(); audio.tone(300, .08, .03, 'sine', 240); return true; }
   if (H.take()) { audio.tone(520, .06, .05, 'triangle', 640); return true; } return false; }
-function throwIt() { const k = windUp(); windT = 0; if (ship.interior.hands.throw(k)) audio.tone(260 + 160 * k, .16, .07, 'triangle', 90); }
+function throwIt() { const k = windUp(); if (!k) { handAct(); return; } windT = 0; if (ship.interior.hands.throw(k)) audio.tone(260 + 160 * k, .16, .07, 'triangle', 90); }
 ship.interior.hands.onset = () => audio.tone(210, .05, .06, 'sine', 120);
 const thing = o => 'the ' + (o.obj.userData.what || 'thing');
 // ---------- the airlock and going outside in flight (station/airlock.js, spacewalk.js)
@@ -1526,7 +1527,7 @@ function camera(dt, move) {
     astronaut.animate(dt,speed,false,I.eva?.jets||null,I.buck,I.buck);
     if(I.eva){ lock.drawLine(); astronaut.wake.update(dt,suit,V(I.v.x,I.v.z,-I.v.y).applyQuaternion(camQ),0); astronaut.wake.points.visible&&=suit.visible; }
     { const H = inn.hands, able = ok && !I.buck && !I.eva && I.gun == null && !dead; if (!able && H.held) { H.drop(); windT = 0; }
-      if (able && !I.ride) H.look(I, eye, V(0, 0, -1).applyQuaternion(qc), feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(I.body), 1.5), dt); else H.aimed = H.spot = null;
+      if (able && !I.ride) H.look(I, eye, V(0, 0, -1).applyQuaternion(qc), feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(I.body), 1.5), dt); else H.aimed = null;
       const back = cabinQ.clone().invert(), palm = astronaut.palm(V()).applyQuaternion(back).add(eye); H.step(dt, palm, I.body); $('#grabdot').className = able && !I.ride && !transit.isOpen && walk.pov ? H.aimed || H.held ? 'on near' : 'on' : ''; $('#grabdot').style.setProperty('--w', H.held ? windUp() : 0); }
     $('#deck-name').textContent=I.eva && !inLock(I.p) ? 'Outside · ' + Math.round(I.p.distanceTo(LOCK.hook)) + ' m' : !I.buck && inLock(I.p) ? 'Airlock' : I.room?.name || '';
     inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); if (hole) inn.u.uAlarm.value = 1; else if (inn.wasHole) inn.u.uAlarm.value = 0; inn.wasHole = !!hole; inn.update(dt, { outside: !!I.eva, q: I.q, g: gI, heavy: !I.free, person: I.buck || I.ride ? null : { p: I.p, v: I.v, up: V(0, 1, 0).applyQuaternion(I.body) }, eye, tone: (...a) => audio.tone(...a), toast, say, station: inn, power: THR, speed: P.w, planet: nb, arrays: ship.arrays?.(), state: P.state });
@@ -1632,7 +1633,7 @@ function cabinPrompt(I){
   }
   if(stop)return ['E','Transit'];
   const H=ship.interior.hands;
-  if(H.held)return ['E',(H.spot?'Put down ':'Let go of ')+thing(H.held)+' · Right click throws, hold for harder'];
+  if(H.held)return ['E','Let go of '+thing(H.held)+' · Hold click to throw'];
   if(H.aimed)return ['E','Take '+thing(H.aimed)];
   if(I.p.distanceTo(CAPS)<3.4)return ['U','Buckle in'];
   if(I.free && I.idleT<9)return ['0 g','WASD push · Space X up down · Shift harder'];
@@ -1829,7 +1830,7 @@ function touchState() {
     if (I.gun != null) return { kind: 'gun', main: [B('back', 'Leave the gun', 'KeyE')], holds: [H('fire', 'Fire', 'Space')], top: [MENU[1]] };
     if (I.buck) return { kind: 'seat', main: [B('exit', 'Outside view', 'KeyE'), B('person', 'Stand up', 'KeyU')], top: MENU };
     const p = cabinPrompt(I), can = p && p[0] === 'E' ? B(p[1] === 'Transit' ? 'open' : 'hand', p[1], 'KeyE') : p && p[0] === 'U' ? B('seat', 'Sit down', 'KeyU') : null;
-    const hand = ship.interior.hands, grab = hand.held ? B('down', hand.spot ? 'Put down' : 'Let go', '', { run: handAct }) : hand.aimed ? B('hand', 'Take ' + thing(hand.aimed).slice(4), '', { run: handAct }) : null, use = can && !/^(Take|Put down|Let go)/.test(p[1]) ? can : null;
+    const hand = ship.interior.hands, grab = hand.held ? B('down', 'Let go', '', { run: handAct }) : hand.aimed ? B('hand', 'Take ' + thing(hand.aimed).slice(4), '', { run: handAct }) : null, use = can && !/^(Take|Let go)/.test(p[1]) ? can : null;
     return { kind: 'cabin', stick: true, sprint: true, main: [grab, use].filter(Boolean), holds: [...(I.free ? [H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')] : []), ...(hand.held ? [H('throw', 'Throw', 'throw', v => { if (v) windT = performance.now(); else if (windT) throwIt(); })] : [])], tray: [view, out, B('seat', 'Pilot seat', '', { run: () => $('#visit-seat').click() }), B('person', 'Wardrobe', '', { run: () => $('#visit-wardrobe').click() })], top: MENU }; }
   if (gaze) return { kind: 'gaze', main: [B('back', gazeFrom ? 'Leave telescope' : 'Stop orbiting', 'KeyE')], top: MENU };
   if (P.state === 'descend') return { kind: 'land', main: [B('close', 'Cancel landing', 'KeyG')], top: MENU };

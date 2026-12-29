@@ -17,21 +17,14 @@ function room() {
 }
 const cup = () => new THREE.CylinderGeometry(.067, .067, .145, 16);
 
-test('a cup is taken, and set down upright on the table', () => {
-  const { add, H, look, run } = room(), o = add(cup(), V(.3, 1.2, -1)); o.obj.quaternion.set(.5, .5, .5, .5);
-  look(o.p); assert.equal(H.aimed, o); assert.ok(H.take()); run(); assert.ok(o.p.distanceTo(V(.2, 1.3, -.5)) < .2);
-  look(V(.1, .8, -1.1)); assert.ok(H.spot); assert.equal(H.put(), 'set'); run();
-  assert.ok(o.set && !o.held); assert.ok(Math.abs(o.p.y - .8 - .0725) < .006, 'stands on the top: ' + o.p.y);
-  assert.ok(V(0, 1, 0).applyQuaternion(o.obj.quaternion).y > .999);
+test('a cup is taken into the hand and let go where it is', () => {
+  const { add, H, look, run } = room(), o = add(cup(), V(.3, 1.2, -1)); o.set = true;
+  look(o.p); assert.equal(H.aimed, o); assert.ok(H.take()); assert.ok(!o.set); run(); assert.ok(o.p.distanceTo(V(.2, 1.3, -.5)) < .2);
+  assert.equal(H.drop(), o); assert.ok(!H.held && !o.held && !o.set && o.v.length() === 0);
 });
-test('at the edge it moves in until it stands, and two never share a place', () => {
-  const { add, H, look, run } = room(), one = add(cup(), V(0, 1.2, -1)), two = add(cup(), V(.5, 1.3, -1));
-  look(one.p); H.take(); look(V(.59, .8, -1.2)); H.put(); run(); assert.ok(one.set); assert.ok(one.p.x < .56 && one.p.y > .8);
-  look(two.p); H.take(); look(V(one.p.x, .8, one.p.z)); H.put(); run(); assert.ok(two.set); assert.ok(Math.hypot(two.p.x - one.p.x, two.p.z - one.p.z) > .13);
-});
-test('looking at a wall puts it on the floor below; out of reach it is let go', () => {
-  const { add, H, look, run, I } = room(), o = add(cup(), V(0, 1.2, -1));
-  look(o.p); H.take(); look(V(0, 1.6, -3)); assert.ok(H.spot && H.spot.y < .01); H.st.kits = {}; H.wait = 0; look(V(0, 3, 1)); assert.equal(H.put(), 'free'); assert.ok(!o.held && !o.set && o.v.length() === 0); void run, I;
+test('the longer the wind-up, the harder the throw', () => {
+  const speed = k => { const { add, H, look } = room(), o = add(cup(), V(0, 1.2, -1)); H.st.lastHeavy = false; look(o.p); H.take(); H.throw(k); return o.v.length(); };
+  assert.ok(speed(.05) < 3.5 && speed(.5) > 6 && speed(1) > 11);
 });
 test('a book lies flat, a thrown thing flies where one looks', () => {
   const { add, H, look, I } = room(), o = add(new THREE.BoxGeometry(.195, .25, .053), V(0, 1.4, -1));
