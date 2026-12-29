@@ -39,7 +39,7 @@ vL=lit;vD=dir;
 vE=edge;
 #endif
 gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const fragment = /* glsl */`varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;uniform vec3 uEye,uSunD,uSunC;uniform float uTime,uAlarm,uDim;
+const fragment = /* glsl */`varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;uniform vec3 uEye,uSunD,uSunC;uniform float uTime,uAlarm,uDim;uniform vec4 uFire;
 float h2(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.3);return fract((p.x+p.y)*p.x);}
 float seam(vec2 p,vec2 s,float w){vec2 f=abs(fract(p/s)-.5)*s;vec2 e=s*.5-f;float d=min(e.x,e.y),a=fwidth(d)+1e-4;return (1.-smoothstep(w,w+a*1.5,d))*clamp(w/a*1.4,0.,1.);}
 #ifdef RICH
@@ -60,6 +60,7 @@ void main(){vec3 N=normalize(vN),E=normalize(uEye-vP);vec3 al=vC;float gl=.42;
  float fr=pow(1.-max(dot(N,E),0.),4.);c+=vL*fr*.09;
 #endif
  c+=al*uSunC*max(dot(N,uSunD),0.)*.05;
+ if(uFire.w>0.){vec3 F=uFire.xyz-vP;float q=dot(F,F);c+=al*vec3(1.,.36,.085)*uFire.w*(.35+.65*max(dot(N,F/sqrt(q+.01)),0.))/(1.+q*.16);}
 
 #ifdef RICH
  if(vK.x>0.)c=mix(c,lens(vC,vK.x,N,E),clamp(vK.x*3.,0.,1.));
@@ -73,7 +74,7 @@ export class Station {
   constructor({ rich = true } = {}) {
     this.rich = rich;
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
-    this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 } };
+    this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 }, uFire: { value: new THREE.Vector4() } };
     if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: V() } }); this.mirror = new Mirror(this.u); }
     this.solids = new Solids(); this.spots = []; this.seats = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
@@ -89,6 +90,9 @@ export class Station {
     yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
     yield* this.bake(); this.hatches(); this.transit(); this.seat(); this.lock.build(this.kits.dock); tagLD(this.group);
   }
+  // Rooms that are hurt have a light of their own: mood(id) sets uDim, uAlarm
+  // and uFire before each room is drawn. Null again when all is well: no cost.
+  setMood(f) { if (!f === !this.mood) { this.mood = f; return; } this.mood = f; for (const k of Object.values(this.kits)) if (k.mesh) k.mesh.onBeforeRender = f ? () => { this.mood(k.id); k.mesh.material.uniformsNeedUpdate = true; } : THREE.Object3D.prototype.onBeforeRender; }
   kitAt(p) { return this.kits[roomAt(p).id]; }
   // ---- walls, windows and the rims where tunnels meet rooms
   *shell() {

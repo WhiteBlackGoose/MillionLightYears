@@ -1,6 +1,7 @@
+import { survey, spread, drawScope } from '../../combat/scope.js';
 import * as THREE from 'three';
 import { PI, H, signs, ink, caseBlue, steel, white, cream, brass, fire, red, cyan, blue, mint,
-  amber, I, M, radial, sequence, B, C, O, T, ring, block, drum, beam, merged, rotor, item, screen, consoleDesk, rack, gun, black, alloy, stud, inset, disc, pad, lamps, toggle } from './instruments.js';
+  amber, V, I, M, radial, sequence, B, C, O, T, ring, block, drum, beam, merged, rotor, item, screen, consoleDesk, rack, gun, black, alloy, stud, inset, disc, pad, lamps, toggle } from './instruments.js';
 import { of, METAL, SATIN, PLASTIC, SOFT, RUBBER, CERAMIC, PAINT, POWDER } from '../surface.js';
 
 import { turned, vial, loom, strip } from './research.js';
@@ -277,28 +278,47 @@ export function defence(k) {
   ring(k,f,1.171,.748,.01,fire,.78,48);
   screen(k,M(f,0,.738,.727,0,-.224),.966,.463,0,0xff7847);
   const centre=M(f,0,2.276);
-  // A miniature of the vessel, surrounded by an expanding geodesic field.
-  let pulse=0;
-  rotor(k,centre,b=>{
-    C(b,I,0,0,0,.045,1.4,white,0,8);
-    for(const [y,r] of [[-.381,.112],[.014,.074],[.487,.099]])C(b,I,0,y,0,r,.106,amber,0,8);
-    for(const [y,r] of [[-.193,.369],[.288,.216]]) {
-      ring(b,I,y,r,.033,white,0,18);
-      for(const yaw of [0,H])B(b,M(I,0,y,0,yaw),0,0,0,r*2,.021,.027,steel);
-    }
-    B(b,I,0,.117,0,1.32,.033,.036,brass);
-    for(const x of [-.588,.588])B(b,I,x,.117,0,.19,.427,.036,blue);
-  },t=>t*.53);
-  const panel=new THREE.IcosahedronGeometry(.936,2);
-  const shell=k.live(new THREE.LineSegments(new THREE.EdgesGeometry(panel),new THREE.LineBasicMaterial({color:0xff6937,transparent:true})),centre);
-  const shield=k.live(new THREE.Mesh(panel,k.glow(0xff5118,.124)),centre);
-  k.tick((dt,t)=>{
-    pulse=Math.max(0,pulse-dt);
-    shell.rotation.y=t*.117;
-    shell.scale.setScalar(1+.119*pulse);shield.scale.copy(shell.scale);
-    shell.material.color.set(pulse?cyan:0xff6937);
-    shield.material.opacity=.596+pulse*(.47+.39*Math.sin(t*22));
+  // The ship as it lies in space, and round it whatever flies near, each at
+  // its true bearing (combat/scope.js). Red and blinking: a hostile is close.
+  const heart=new THREE.Matrix4().setPosition(V().setFromMatrixPosition(centre));
+  let pulse=0,sight=survey([]),wait=0,ping=0,blink=false;
+  const vessel=merged(k,b=>{
+    C(b,I,0,0,0,.02,.5,white,0,8);
+    for(const [y,r] of [[-.136,.04],[.005,.027],[.174,.036]])C(b,I,0,y,0,r,.038,amber,0,8);
+    for(const [y,r] of [[-.069,.132],[.103,.077]])ring(b,I,y,r,.012,white,0,24);
+    B(b,I,0,.042,0,.47,.012,.013,brass);
+    for(const x of [-.21,.21])B(b,I,x,.042,0,.068,.152,.013,blue);
   });
+  k.live(vessel,heart);
+  const panel=new THREE.IcosahedronGeometry(.936,2);
+  const shell=k.live(new THREE.LineSegments(new THREE.EdgesGeometry(panel),new THREE.LineBasicMaterial({color:0xff6937,transparent:true,opacity:.35})),heart);
+  const shield=k.live(new THREE.Mesh(panel,k.glow(0xffffff,.1)),heart);
+  const MAX=48,blips=k.live(new THREE.InstancedMesh(new THREE.OctahedronGeometry(.03),new THREE.MeshBasicMaterial({color:0xffffff}),MAX),heart);
+  blips.frustumCulled=false;blips.setColorAt(0,new THREE.Color());blips.count=0;
+  const stems=k.live(new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.35})),heart);
+  stems.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(MAX*6),3).setUsage(THREE.DynamicDrawUsage));stems.frustumCulled=false;
+  const m4=new THREE.Matrix4(),tint=new THREE.Color(),one=new THREE.Quaternion(),big=V(),place=V();
+  k.tick((dt,t,ctx)=>{
+    pulse=Math.max(0,pulse-dt);blink=t*2.6%1<.5;
+    if((wait-=dt)<0){
+      wait=.1;sight=survey(ctx.contacts?.()||[]);
+      const n=blips.count=Math.min(MAX,sight.list.length),line=stems.geometry.attributes.position;
+      for(let i=0;i<n;i++){
+        const c=sight.list[i];place.set(c.x,c.y,c.z).multiplyScalar(.9*spread(c.d)/(c.d||1));
+        blips.setMatrixAt(i,m4.compose(place,one,big.setScalar(c.far?.6:c.hostile?1.25:.85)));
+        blips.setColorAt(i,tint.set(c.hostile?0xff2a18:0x58b8ff).multiplyScalar(c.far?.6:c.hostile&&blink?3.2:1.6));
+        line.setXYZ(i*2,place.x,place.y,place.z);line.setXYZ(i*2+1,place.x,0,place.z);
+      }
+      blips.instanceMatrix.needsUpdate=blips.instanceColor.needsUpdate=line.needsUpdate=true;stems.geometry.setDrawRange(0,n*2);
+    }
+    const red=sight.alarm;
+    shell.scale.setScalar(1+.119*pulse);shield.scale.copy(shell.scale);
+    shell.material.color.set(pulse?cyan:red?0xff1a0c:sight.hostile?0xffa040:0x3fd8b8);
+    shell.material.opacity=pulse?.8:red?(blink?.95:.25):.3;
+    shield.material.color.set(pulse?0x1fb0ff:0xff1808);shield.material.opacity=pulse?.5+.3*Math.sin(t*22):red&&blink?1:0;
+    if(red&&(ping-=dt)<0&&ctx.person&&ctx.person.p.distanceTo(heart0)<9){ping=1.15;ctx.tone(740,.16,.05,'square',560);}
+  });
+  const heart0=V().setFromMatrixPosition(centre);
   k.spot('shield',M(f,0,1.183,.913),1.727,'Pulse test shield',ctx=>{
     pulse=2.686;ctx.tone(82,.68,.138,'triangle',615);ctx.tone(692,1.36,.083,'sine',72);
     ctx.toast('Shield test pulse');
@@ -324,7 +344,8 @@ export function defence(k) {
         }
       }
     }
-    screen(k,M(g,0,3.523,.219),2.561,1.487,s===1?0:2);
+    screen(k,M(g,0,3.523,.219),2.561,1.487,3);
+    k.screen(M(g,0,3.523,.262),2.4,1.33,(c,w,h,t)=>drawScope(c,w,h,t,sight,blink),{px:384,hz:8,k:1.3});
     k.rail(M(g,-1.417,2.458,.226,PI),M(g,1.417,2.458,.226,PI),fire);
     for(const a of [45,135]){
       const h=k.pol(s*a,5.909,4.18,PI);

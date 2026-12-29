@@ -132,6 +132,10 @@ export function shipLaser(scene, audio, env) {
   }
 
   let tick = 0, hum = 0, last = null, flash = 0, glowE = 0, cam = V();
+  // A gun's flash lights what is around it for a moment: the same lamp, lent
+  // out while no blast needs it. e: how strong; ref, p: the frame and place.
+  const spark = { e: 0, ref: null, p: V(), c: new T.Color() }, FIRE = new T.Color(0xffb070);
+  function flashAt(ref, p, col, e) { if (e < spark.e * .5) return; const m = Math.max(...col); spark.e = e; spark.ref = ref; spark.p.copy(p); spark.c.setRGB(...col.map(x => .25 + .75 * x / m)); }
   const state = { firing: false, hit: null, stress: 0, stressed: null, kick: 0 };
   const missiles = [];
 
@@ -615,6 +619,8 @@ export function shipLaser(scene, audio, env) {
       glow.position.copy(glow.userData.p).applyQuaternion(gr.spinQ).add(gr.pos).sub(camPos);
       glow.intensity = glowE * 50;
     } else glow.intensity = 0;
+    if (spark.e > .05) { if (glow.intensity < 1 && spark.ref) { glow.color.copy(spark.c); glow.position.copy(spark.p).applyQuaternion(spark.ref.spinQ).add(spark.ref.pos).sub(camPos); glow.intensity = spark.e * 50; } else glow.color.copy(FIRE); spark.e *= Math.exp(-dt * 20); }
+    else if (spark.ref) { spark.ref = null; glow.color.copy(FIRE); }
 
     // ---- rocks. Instances are placed relative to a coarse origin near the
     // camera so their procedural surface stays put instead of swimming.
@@ -677,5 +683,5 @@ export function shipLaser(scene, audio, env) {
 
   const counts = () => ({ ...fx.count(), shards: shards.length, rocks: rocks.length, rings: rings.length, missiles: missiles.length });
   const warm = (renderer, camera) => fx.warm(renderer, camera);
-  return { fx, warm, counts, detonate, update, clear, forget, rehome, state, missiles, rocks, spray, blast, impact, trace, dropMissile };
+  return { fx, flash: flashAt, warm, counts, detonate, update, clear, forget, rehome, state, missiles, rocks, spray, blast, impact, trace, dropMissile };
 }

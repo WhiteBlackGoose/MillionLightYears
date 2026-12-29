@@ -43,6 +43,15 @@ export class Audio {
       n.connect(nl).connect(ng); ng.connect(this.out); ng.connect(this.rev); n.start(t); n.stop(t + tail + .1);
     }
   }
+  // Guns: the crack of the discharge, its falling whine and the kick of the mount.
+  shot(kind) {
+    if (!this.x) return; const x = this.x, t = x.currentTime, K = { turret: [.34, 2600, .16, 620, 70, .34, 58], nose: [.13, 3800, .08, 980, 240, .06, 90], personal: [.12, 5200, .07, 1500, 380, .05, 130] }[kind]; if (!K) return; const [v, f, d, w0, w1, sub, s0] = K, j = .94 + Math.random() * .12;
+    const n = x.createBufferSource(), b = x.createBiquadFilter(), g = x.createGain(); n.buffer = this.noise; b.type = 'bandpass'; b.Q.value = .5; b.frequency.setValueAtTime(f * j, t); b.frequency.exponentialRampToValueAtTime(f * .12, t + d); g.gain.setValueAtTime(v * 1.5, t); g.gain.exponentialRampToValueAtTime(.0005, t + d); n.connect(b).connect(g); g.connect(this.out); g.connect(this.rev); n.start(t, Math.random()); n.stop(t + d + .02);
+    const o = x.createOscillator(), og = x.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(w0 * j, t); o.frequency.exponentialRampToValueAtTime(w1, t + d * 1.2); og.gain.setValueAtTime(v * .5, t); og.gain.exponentialRampToValueAtTime(.0005, t + d * 1.3); o.connect(og); og.connect(this.out); og.connect(this.rev); o.start(t); o.stop(t + d * 1.4);
+    const k = x.createOscillator(), kg = x.createGain(); k.frequency.setValueAtTime(s0 * 2.2, t); k.frequency.exponentialRampToValueAtTime(s0 * .55, t + .16); kg.gain.setValueAtTime(sub, t); kg.gain.exponentialRampToValueAtTime(.0005, t + .24); k.connect(kg).connect(this.out); k.start(t); k.stop(t + .26);
+  }
+  // Aboard a ship that is hurt: two low notes, far or near.
+  alarm(v, fire) { this.tone(fire ? 392 : 330, .28, v, 'square', fire ? 370 : 330); setTimeout(() => this.tone(fire ? 294 : 330, .34, v * .8, 'square', fire ? 280 : 330), 300); }
   zap() { this.tone(1300, .18, .05, 'triangle', 300); }
   chime(i = 0) { this.tone(PENTA[i % 7], 2.5, .12); this.tone(PENTA[i % 7] * 2, 1.6, .03); }
   fanfare() { [0, 2, 4, 6].forEach((n, i) => setTimeout(() => this.chime(n), i * 130)); }
