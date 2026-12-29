@@ -23,3 +23,9 @@ test('lamps come and go, their number in the picture does not', () => {
   frame(); assert.equal(count(), 3); assert.equal(p.slots.lamps[0].intensity, 9); assert.equal(p.slots.lamps[0].position.x, 5); a.visible = false; frame(); assert.equal(count(), 3); assert.equal(p.slots.lamps[0].intensity, 0);
   a.visible = true; for (let i = 0; i < 5; i++) s.add(new T.PointLight(0xffffff, .1, 5)); frame(); assert.equal(count(), 3); assert.equal(p.slots.lamps[0].intensity, 9);
 });
+test('many new things at once are spread over pictures; all are compiled for the same number of lamps', async () => {
+  const { p, compiled, go } = rig(), s = new T.Scene(), all = Array.from({ length: 12 }, mesh); p.slots = new Slots(s, 3); s.add(...all); s.add(new T.PointLight(0xffffff, 5, 9), new T.PointLight(0xffffff, 5, 9));
+  const lamps = [], was = p.r.compile; p.r.compile = (o, c, z) => { go(6); let n = 0; z.traverseVisible(q => { if (q.isLight && q.layers.test(cam.layers)) n++; }); lamps.push(n); was(o); };
+  const h = p.before(s, cam); assert.ok(compiled.length < 5, String(compiled.length)); assert.ok(p.rest > 6); assert.equal(h.length, 12); p.after(h); assert.ok(all.every(m => m.layers.mask === 1));
+  let told = 0; await p.load(s, cam, { wait: async () => { go(20); for (const m of all) { const q = p.program(m.material); if (q) q.done = true; } }, tell: f => { assert.ok(f >= 0 && f <= 1); told++; } }); assert.equal(p.rest, 0); assert.equal(compiled.length, 12); assert.ok(told > 2); assert.deepEqual([...new Set(lamps)], [3]);
+});
