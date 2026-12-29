@@ -1,7 +1,7 @@
 // Habitat deck. Local fixtures face +Z, heights are measured from their sill.
 import * as T from 'three';
 import { HUBS, LOCK } from '../plan.js';
-import { Bin } from '../kit.js';
+import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh, Moving } from '../moving.js';
 import { GLASSY } from '../surface.js';
 import { suits, helmets } from '../../outfits.js';
@@ -98,6 +98,7 @@ function pad(k,m,x,y,z,w,h,d,c,e=0) {
   stamp(k,m,g,x,y,z,1,1,1,c,e);
 }
 function orb(k,m,x,y,z,w,h,d,c,e=0,n=8){
+  n=ballSides(Math.max(w,h,d),n);
   stamp(k,m,unit('o'+n,()=>new T.SphereGeometry(1,n,Math.ceil(n*.6))),x,y,z,w,h,d,c,e);
 }
 // Revolve a section [height, radius, vertical normal] about Y. Open
@@ -116,14 +117,15 @@ function barrel(k,m,x,y,z,r,h,c,n=12,e=0,top=1){
   stamp(k,m,unit('c'+n+'/'+top,()=>new T.CylinderGeometry(top,1,1,n)),x,y,z,r,h,r,c,e);
 }
 function cyl(k,m,x,y,z,r,h,c,e=0,n=12,top=1){
-  const sides=Math.max(n,r>.45?32:r>.18?24:r>.075?18:r>.035?14:10);
+  const sides=n<=6?Math.max(n,10):round(r,Math.max(n,10));
   if(r<.05||n<=9||h<.03)return barrel(k,m,x,y,z,r,h,c,sides,e,top);
   const a=h/2,b=Math.min(.009,r*.075,r*top*.075,h*.19),s=(1-top)*r/h;
   turned(k,m,x,y,z,[[-a,r-b,-1.6],[-a+b,r,s],[a-b,r*top,s],[a,r*top-b,1.6]],sides,c,e,true);
 }
 function disc(k,m,x,y,z,r,d,c,e=0,n=16){cyl(k,at(m,x,y,z,0,H),0,0,0,r,d,c,e,n);}
 function rim(k,m,R,r,c,e=0,n=24){
-  stamp(k,m,unit('t'+n+'/'+r/R,()=>new T.TorusGeometry(1,r/R,5,n)),0,0,0,R,R,R,c,e);
+  n=ringSides(R,n);const side=tubeSides(r);
+  stamp(k,m,unit('t'+n+'/'+side+'/'+r/R,()=>new T.TorusGeometry(1,r/R,side,n)),0,0,0,R,R,R,c,e);
 }
 function rod(k,m,a,b,r,c,e=0,n=6,top=1){
   const u=V(...a),v=V(...b),mid=u.clone().lerp(v,.5),h=v.sub(u).length();

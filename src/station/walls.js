@@ -2,6 +2,7 @@
 // within (o = 0, facing in) and the hull around them (o = SKIN, facing out).
 // Whatever lies inside a neighbouring volume or a window is cut away.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VOLS, WINDOWS, PORTS, volDist, winDist, SKIN } from './plan.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, EPS = .012;
 const LAP = .07; // floors reach a little into the walls, whose coarse cells are chords
@@ -68,12 +69,12 @@ export function windowFrame(w, from, to, rim = .13) {
   // The outline as a loop of points with their outward directions, close enough
   // together that the frame's edge follows a curved wall smoothly.
   const O = [], r = w.round, cx = w.w - r, cy = w.h - r, line = (ax, ay, bx, by, nx, ny) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / .22)); for (let i = 0; i < n; i++) O.push([ax + (bx - ax) * i / n, ay + (by - ay) * i / n, nx, ny]); };
-  const turn = (x, y, a) => { for (let i = 0; i < 6; i++) { const b = a + i / 6 * Math.PI / 2, c = Math.cos(b), s = Math.sin(b); O.push([x + c * r, y + s * r, c, s]); } };
+  const turn = (x, y, a) => { for (let i = 0; i < 16; i++) { const b = a + i / 16 * Math.PI / 2, c = Math.cos(b), s = Math.sin(b); O.push([x + c * r, y + s * r, c, s]); } };
   turn(cx, cy, 0); line(cx, w.h, -cx, w.h, 0, 1); turn(-cx, cy, Math.PI / 2); line(-w.w, cy, -w.w, -cy, -1, 0); turn(-cx, -cy, Math.PI); line(-cx, -w.h, cx, -w.h, 0, -1); turn(cx, -cy, Math.PI * 1.5); line(w.w, -cy, w.w, cy, 1, 0);
   const deep = O.map(([x, y, nx, ny]) => Math.min(from, wallDepth(w, x + nx * rim, y + ny * rim) - SEAT)), pos = [], B = .03;
   // The section: outside, through the bore, over the inner face, back outside.
   const ring = (dr, z) => O.map(([x, y, nx, ny], i) => [x + nx * dr, y + ny * dr, z(deep[i])]), P = [ring(rim, () => to), ring(-.03, () => to), ring(-.03, d => d + B), ring(-.03 + B, d => d), ring(rim - B, d => d), ring(rim, d => d + B), ring(rim, () => to)];
   for (let k = 0; k + 1 < P.length; k++) for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length, a = P[k][i], b = P[k][j], c = P[k + 1][j], d = P[k + 1][i]; pos.push(...a, ...b, ...c, ...a, ...c, ...d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g.applyMatrix4(basis(w)); }
-export const windowPane = (w, z = .12) => new THREE.ShapeGeometry(rounded(w.w, w.h, w.round), 6).translate(0, 0, z).applyMatrix4(basis(w));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return toCreasedNormals(g, .5).applyMatrix4(basis(w)); }
+export const windowPane = (w, z = .12) => new THREE.ShapeGeometry(rounded(w.w, w.h, w.round), 16).translate(0, 0, z).applyMatrix4(basis(w));
 export { SKIN };

@@ -63,7 +63,7 @@ function hologram(k,base) {
   }
   const lines=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(path,3));
   k.live(new THREE.LineSegments(lines,new THREE.LineBasicMaterial({color:0x79ceff,transparent:true,opacity:.72})),centre);
-  const planets=Array.from({length:6},(_,i)=>new THREE.SphereGeometry([.058,.092,.127,.069,.21,.111][i],14,8));
+  const planets=Array.from({length:6},(_,i)=>new THREE.SphereGeometry([.058,.092,.127,.069,.21,.111][i],28,16));
   const orbs = merged(k,b=>{
     for(const [i,g] of planets.entries()) b.put(g,I,[amber,white,cyan,fire,0xf5c38b,blue][i]);
   },new THREE.MeshBasicMaterial({vertexColors:true}));

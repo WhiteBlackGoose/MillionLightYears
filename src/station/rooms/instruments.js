@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { of, PLASTIC, SOFT, GLASSY } from '../surface.js';
-import { Bin, round } from '../kit.js';
+import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh } from '../moving.js';
 
 export const PI = Math.PI, H = PI / 2, TAU = 2 * PI, D = PI / 180, signs = [-1, 1];
@@ -52,10 +52,11 @@ export function C(k,f,x,y,z,r,h,c,e=0,n=16) {
   primitive(k,'c'+n,()=>new THREE.CylinderGeometry(1,1,1,n),f,x,y,z,r,h,r,c,e);
 }
 export function O(k,f,x,y,z,w,h,d,c,e=0,n=8) {
+  n=ballSides(Math.max(w,h,d),n);
   primitive(k,'o'+n,()=>new THREE.SphereGeometry(1,n,Math.ceil(n*.6)),f,x,y,z,w,h,d,c,e);
 }
 export function T(k,f,r,t,c,e=0,n=32,arc=TAU) {
-  k.put(new THREE.TorusGeometry(r,t,t>.05?10:t>.02?7:5,n,arc),f,c,e);
+  k.put(new THREE.TorusGeometry(r,t,tubeSides(t),Math.ceil(ringSides(r,n*TAU/arc)*arc/TAU),arc),f,c,e);
 }
 export function ring(k,f,y,r,t,c,e=0,n=32) { T(k,M(f,0,y,0,0,H),r,t,c,e,n); }
 export function block(k,f,x,y,z,w,h,d,c) {
@@ -119,6 +120,7 @@ export function inset(k,f,x,y,z,w,h,c=black,e=0) {
   primitive(k,'face',()=>new THREE.PlaneGeometry(),f,x,y,z,w,h,1,c,e);
 }
 export function stud(k,f,x,y,z,r=.012,c=alloy) {
+  if(r>.02){primitive(k,'dot'+round(r,12),()=>new THREE.CircleGeometry(1,round(r,12)),f,x,y,z,r,r,1,c,0);return;}
   primitive(k,'hex',()=>{
     const g=new THREE.CircleGeometry(1,6);
     g.setIndex([1,2,3,1,3,4,1,4,5,1,5,6]);

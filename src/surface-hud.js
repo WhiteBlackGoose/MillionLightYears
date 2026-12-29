@@ -13,7 +13,7 @@ function gauge(value,label,level) {
 
 // One direction: what it is, how far, and an arrow turning with the view.
 const far=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
-const way=({kind,name,m,turn})=>`<div class="way ${kind}" title="${name}">${icon(kind)}<b>${far(m)}</b><span style="transform:rotate(${Math.round(turn*180/Math.PI)}deg)">${icon('arrow')}</span></div>`;
+export const way=({kind,name,m,turn})=>`<div class="way ${kind}" title="${name}">${icon(kind)}<b>${far(m)}</b><span style="transform:rotate(${Math.round(turn*180/Math.PI)}deg)">${icon('arrow')}</span></div>`;
 
 function panel(w,env,r) {
   const {oxygen,time,temperature,gravity,pressure,air,safe,weather,sun,flux,guide,status}=env;
@@ -46,8 +46,7 @@ function panel(w,env,r) {
 export function surfaceHUD(e,w,env) {
   const fuel=w.pack?.charge ?? 1, level=w.rover ? w.vent ? 1-w.vent/2.4 : w.pressure || 0 : fuel;
   const content=phone ? `<article><div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${w.rover?'Jump':'Jetpack'}<div><i style="width:${pct(level)}%"></i></div></div>
-    ${w.diving?`Depth ${Math.round(w.depth||0)} m`:`<footer class="ways">${env.guide.map(way).join('')}</footer>`}</article>` : '<article>'+panel(w,env,false)+'</article>'+
-    (w.rover?'<article class="board">'+panel(w,env,true)+'</article>':'');
+    ${w.diving?`Depth ${Math.round(w.depth||0)} m`:`<footer class="ways">${env.guide.map(way).join('')}</footer>`}</article>` : (w.rover?'<article class="board">'+panel(w,env,true)+'</article>':'');
   if(e.dataset.view!==content) {
     e.dataset.view=content;
     e.innerHTML=content;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { LOCK } from '../src/station/plan.js';
-import { newBody } from '../src/station/body.js';
+import { newBody, stepBody } from '../src/station/body.js';
 import { beginLook, dragLook, endLook } from '../src/free-look.js';
 import { Line, LINE, stepSpace, spaceDist, hullDist, inLock, spaceView } from '../src/station/spacewalk.js';
 const V = (x, y, z) => new Vector3(x, y, z), still = { f: 0, r: 0, u: 0, roll: 0, run: false, dyaw: 0, dpitch: 0 };
@@ -25,5 +25,16 @@ test('looking around with the button held turns the view, not the body, and swin
     beginLook(I); dragLook(I, 300, 40); const held = spaceView(I, 1 / 60, pov).view;
     assert.ok(held.angleTo(before) > .9); assert.ok(I.q.angleTo(q) < 1e-6);
     endLook(I); let v; for (let i = 0; i < 120; i++) v = spaceView(I, 1 / 60, pov).view; assert.ok(v.angleTo(before) < .01);
+  }
+});
+test('weightless aboard moves as outside: rolling by jets, head first along the flight', () => {
+  const up = I => V(0, 1, 0).applyQuaternion(I.q), head = I => V(0, 1, 0).applyQuaternion(I.body);
+  for (const aboard of [true, false]) {
+    const make = () => { const I = newBody(); I.buck = false; I.p.copy(aboard ? V(0, 10, -2.6) : V(0, -43, -60)); return I; };
+    const L = aboard ? null : new Line(LOCK.hook, make().p), step = (I, inp) => aboard ? stepBody(I, V(0, 0, 0), inp, 1 / 60, 0, null) : stepSpace(I, inp, 1 / 60, L, { reel: false });
+    const I = make(); let twist = 0; for (let i = 0; i < 70; i++) { const j = step(I, { ...still, roll: 1 }) || I.jets; twist = Math.max(twist, Math.abs(j?.twist || 0)); }
+    assert.ok(up(I).y < .8, 'rolled ' + up(I).y); assert.ok(twist > 5, 'jets ' + twist);
+    const J = make(); let lean = 0; for (let i = 0; i < 90; i++) { step(J, { ...still, f: 1, run: true }); lean = Math.max(lean, head(J).dot(V(0, 0, -1).applyQuaternion(J.q))); }
+    assert.ok(lean > .5, (aboard ? 'aboard ' : 'outside ') + lean);
   }
 });

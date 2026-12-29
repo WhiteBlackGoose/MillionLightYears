@@ -514,10 +514,10 @@ export function observatory(k) {
     const r=k.at(s*10.751,-2.064,0);
     counter(k,r,2.547,brass);
     for(let j=0;j<4;j++){
-      const x=(j-1.5)*.527, y=1.451+.224*Math.cos(j);
-      C(k,r,x,1.17,0,.047,.306,steel);
+      const x=(j-1.5)*.527, y=1.551+.224*Math.cos(j), top=y-.2;
+      C(k,r,x,1.017+(top-1.017)*.3,.04,.047,(top-1.017)*.6,steel);
       const lens=M(r,x,y,0,.15*s,-.2);
-      C(k,r,x,(1.061+y)/2,0,.039,y-1.061,steel);
+      C(k,r,x,(1.017+top)/2,.04,.039,top-1.017,steel); // up to the frame, not through the glass
       T(k,lens,.202,.036,brass,0,24);
       C(k,M(lens,0,0,0,0,H),0,0,0,.188,.052,of(GLASSY,[0x548cff,0xe68c43,0x39cabe,0xb070d5][j]),0,24);
     }
