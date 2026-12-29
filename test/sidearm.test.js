@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Sidearm } from '../src/sidearm.js';
 import { WEAPONS } from '../src/combat/weapons.js';
 const run = (a, s, able, fire, out = []) => { for (let i = 0; i < Math.round(s * 100); i++) { const k = a.step(.01, able, fire); if (k) out.push(k); } return out; };
-test('the wheel goes round: hand, pistol, blast gun, laser', () => { const a = new Sidearm(); assert.deepEqual([a.name, a.turn(1), a.turn(1), a.turn(1), a.turn(1), a.turn(-1)], ['hand', 'pistol', 'blast', 'laser', 'hand', 'laser']); });
+test('the wheel goes round: hand, pistol, blast gun, laser, burst laser', () => { const a = new Sidearm(); assert.deepEqual([a.name, a.turn(1), a.turn(1), a.turn(1), a.turn(1), a.turn(1), a.turn(-1)], ['hand', 'pistol', 'blast', 'laser', 'pulse', 'hand', 'pulse']); });
 test('the laser burns without a gap for 10 s, then rests for 1 s, at any frame rate', () => { for (const dt of [1 / 60, 1 / 15]) { const a = new Sidearm(); a.pick = 3; for (let i = 0; i < 1 / dt; i++) a.step(dt, true, false); const spans = []; let was = null, n = 0; for (let t = 0; t < 23; t += dt) { assert.equal(a.step(dt, true, true), null); if (a.beam === was) n++; else { if (was !== null) spans.push([was, n * dt]); was = a.beam; n = 1; } }
   assert.deepEqual(spans.slice(0, 4).map(s => s[0]), [true, false, true, false]); for (const [on, t] of spans.slice(0, 4)) assert.ok(Math.abs(t - (on ? 10 : 1)) < .15, on + ' ' + t); } });
 test('drawn before it fires, one put away before the next', () => {

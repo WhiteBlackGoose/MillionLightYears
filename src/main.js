@@ -45,6 +45,8 @@ import { Patient, Slots } from './patient.js';
 import { consume, EDIBLE, GARDENS, PICK } from './food.js';
 import { tellPlace, takePlace } from './ship-place.js';
 import { Loader, tick } from './loader.js';
+import { Scope } from './scope.js';
+import { StatusBar, shipState } from './ship-status.js';
 import { Tally, KINDS, FACE } from './combat/tally.js';
 import { ToolHand } from './extinguisher.js';
 import { GroundMap } from './ground-map.js';
@@ -316,7 +318,7 @@ function setPause(v) {
   }
   spreadSetting.hidden=!(v && P.state==='walk' && walk.rover && walk.burstMode);
   if(!spreadSetting.hidden)showSpread(walk.burstSpread);
-  if (v) drawTally(); paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
+  paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && !$('#admin').hidden) { document.exitPointerLock(); return; } if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && helpHidden() && document.hasFocus()) setPause(true); });
 const keys = {}, mouse = { x: 0, y: 0, down: false };
 const tmp = V(), tmp2 = V(), F = V(), A = V(), dq = new THREE.Quaternion(), eul = new THREE.Euler(), m4 = new THREE.Matrix4(), camPos = V();
@@ -438,36 +440,64 @@ function laserStep(dt) {
 }
 // ---------- what one carries on foot (sidearm.js): the wheel changes it, the left button fires
 const arm = new Sidearm(), handSight = document.createElement('div'); let handShot = null, lastArmScroll = 0, armTired = false, beamT = 0; handSight.id = 'handsight';
-handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"/><circle class="load" r="17" pathLength="1" transform="rotate(-90)"/><g class="pistol"><path d="M-27 0h7M27 0h-7M0-27v7M0 27v-7"/><circle class="dot" r="1.7"/></g><g class="laser"><path d="M-25 0h12M25 0h-12"/><path d="M0-6l6 6-6 6-6-6z"/></g><g class="blast"><path d="M-25-14v-11h11M25-14v-11h-11M-25 14v11h11M25 14v11h-11"/><circle r="6"/></g></svg>'; $('#hud').append(handSight);
+handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"/><circle class="load" r="17" pathLength="1" transform="rotate(-90)"/><g class="pistol"><path d="M-27 0h7M27 0h-7M0-27v7M0 27v-7"/><circle class="dot" r="1.7"/></g><g class="laser"><path d="M-25 0h12M25 0h-12"/><path d="M0-6l6 6-6 6-6-6z"/></g><g class="blast"><path d="M-25-14v-11h11M25-14v-11h-11M-25 14v11h11M25 14v11h-11"/><circle r="6"/></g><g class="pulse"><path d="M-30 0h15M30 0h-15M0 30v-15M-22-16v-6h6M22-16v-6h-6"/><circle class="dot" r="1.4"/></g></svg>'; $('#hud').append(handSight);
+const scope = new Scope($('#hud')), statusBar = new StatusBar($('#ours'));
 const armLoad = handSight.querySelector('.load');
 const AID = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.500"/><path d="M9 7V4.500h6V7M12 10.500v6M9 13.500h6"/></svg>', AIRGEN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.500a4 4 0 0 1 8 0V20H8zM10.500 4.500V2.500h3v2M16 10h3v6"/><circle cx="12" cy="13.500" r="2.200"/></svg>';
-// 5 and 6: from the belt, in every place where one wears the suit in earnest.
-const beltOn = () => mode === 'flight' && !dead && !warp && (P.state === 'walk' && !inside || !!inside?.eva || !!inside && !inside.buck && P.state === 'landed');
+// 6 and 7: from the belt, in every place where one wears the suit in earnest.
+const beltOn = () => mode === 'flight' && !dead && !warp && (P.state === 'walk' && !inside || !!inside && !inside.buck && inside.gun == null && !inside.survey);
+// Weapons work on foot under the sky and on the line outside the ship, never aboard.
+const armsOut = () => mode === 'flight' && !dead && !warp && (P.state === 'walk' && !inside ? !walk.rover && !walk.diving && !walk.swimming : !!inside?.eva && !inLock(inside.p));
+function setScope(on) { on = !!on && arm.kind === 'pulse' && arm.on > .9 && armsOut(); if (on === scope.on) return; scope.on = on; if (on) { scope.pov = walk.pov; walk.pov = true; } else walk.pov = scope.pov; audio.tone(on ? 700 : 480, .07, .035, 'sine', on ? 1150 : 300); }
 function takeBelt(k) { const s = suitOf(), r = useBelt(s, k, bots.suit.hp), e = armSlots.querySelector('.' + k);
   if (r === 'ok') { toast(k === 'kit' ? 'Patching up' : 'Fresh oxygen'); audio.tone(k === 'kit' ? 420 : 300, .5, .08, 'sine', k === 'kit' ? 840 : 620); if (k === 'gen') audio.boom(.05, 2600); } else audio.tone(170, .12, .05, 'square', 130);
   e.classList.remove('used', 'no'); void e.offsetWidth; e.classList.add(r === 'ok' ? 'used' : 'no'); }
 // The three things the wheel goes through, as a row of small pictures.
 const armSlots = document.createElement('div'); armSlots.id = 'arms'; armSlots.setAttribute('role', 'img');
-armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].concat('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h9l1.500 1.500V14H8l-1.500 5H3l1.500-5H2z"/><path d="M14 11.500h8" stroke-width="2.600"/><path d="M5 11.500h4M16 8l1.500-2M16 15l1.500 2M19.500 8.500L21 7"/></svg>').map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>' + [['kit', AID], ['gen', AIRGEN]].map(([k, d], i) => `<i class="belt ${k}">${d}<b>${i + 5}</b><s></s></i>`).join(''); $('#hud').append(armSlots);
-function showArms(on) { const belt = beltOn(), k = on ? 'on p' + arm.pick : belt && (inside?.eva || P.state === 'walk') ? 'on only' : ''; if (belt) for (const w of ['kit', 'gen']) { const e = armSlots.querySelector('.' + w), v = suitOf()[w], t = v.toFixed(2), bar = e.lastChild; if (bar.style.getPropertyValue('--v') !== t) bar.style.setProperty('--v', t); e.classList.toggle('empty', v < 1); }
-  if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun', 'laser'][arm.pick]); }
-  if (on) ['pistol', 'blast', 'laser'].forEach((w, i) => { const v = (w === 'laser' ? 1 - arm.warm : 1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
+armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].concat('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h9l1.500 1.500V14H8l-1.500 5H3l1.500-5H2z"/><path d="M14 11.500h8" stroke-width="2.600"/><path d="M5 11.500h4M16 8l1.500-2M16 15l1.500 2M19.500 8.500L21 7"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h9v3H7l-1 4H3.500l.8-4H1z"/><path d="M10 13.500h13M5 8.500h8M4 7v3M14 6.800v3.400M8 10v2M15 11.800v3.400M18.500 11.800v3.400"/></svg>').map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>' + [['kit', AID], ['gen', AIRGEN]].map(([k, d], i) => `<i class="belt ${k}">${d}<b>${i + 6}</b><s></s></i>`).join(''); $('#hud').append(armSlots);
+function showArms() { const on = armsOut(), belt = beltOn(), k = (on ? 'on p' + arm.pick : belt ? 'on safe' : '') + (scope.on ? ' scoped' : ''); if (belt) for (const w of ['kit', 'gen']) { const e = armSlots.querySelector('.' + w), v = suitOf()[w], t = v.toFixed(2), bar = e.lastChild; if (bar.style.getPropertyValue('--v') !== t) bar.style.setProperty('--v', t); e.classList.toggle('empty', v < 1); }
+  if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun', 'laser', 'burst laser'][arm.pick]); }
+  if (on) ['pistol', 'blast', 'laser', 'pulse'].forEach((w, i) => { const v = (w === 'laser' ? 1 - arm.warm : 1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
 function takeArm(i) { if (arm.pick !== i) { arm.pick = i; armSound(); } }
-function pickArm(d) { arm.turn(d); armSound(); }
+function pickArm(d) { if (scope.on) { if (scope.turn(-d)) audio.tone(620, .04, .03, 'sine', 760); return; } arm.turn(d); armSound(); }
+// The number keys while one is on one's own feet, anywhere.
+function useSlot(n) {
+  if (n === 6 || n === 7) { takeBelt(n === 6 ? 'kit' : 'gen'); return; } if (n < 1 || n > 5) return;
+  if (!armsOut()) { if (n > 1 && inside) { const e = armSlots.querySelectorAll('i')[n - 1]; e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); audio.tone(170, .12, .05, 'square', 130); } return; }
+  if (n === 5 && arm.pick === 4) setScope(!scope.on); else takeArm(n - 1);
+}
 function armSound() { audio.tone(arm.pick ? 300 + arm.pick * 90 : 210, .09, .04, 'triangle', arm.pick ? 520 : 150); }
 // Against fire and damage: the extinguisher or the torch in both hands, at what is being worked at.
 const tool = new ToolHand(); let toolDir = null;
 function toolStep(dt) { const w = harm.task, s = astronaut.group; if (w) toolDir = w.at.sub(s.position).addScaledVector(V(0, 1, 0).applyQuaternion(s.quaternion), -1.35).normalize();
   if (!tool.step(dt, w?.kind || null) || !toolDir) return; astronaut.view.hold = 0; astronaut.view.aim = { kind: tool.kind, on: tool.on, dir: toolDir.clone().applyQuaternion(s.quaternion.clone().invert()), kick: tool.busy ? .12 * Math.random() : 0, heat: tool.busy ? 1 : 0, charge: 1 }; }
 const nozzle = () => tool.busy ? astronaut.muzzle(V()) : null;
+// Outside in space: the same weapons, in the frame of the craft there.
+function armSpace(dt, able) {
+  const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view; if (shot || !able || !arm.pick) keys.handTap = false; sightStep(able, null); if (!kind) { view.aim = null; return; }
+  const look = V(0, 0, -1).applyQuaternion(cam.quaternion), eye = camPos.clone(), on = bots.sighted(eye, look, .002), goal = eye.clone().addScaledVector(look, on ? on.d : 3000), suit = astronaut.group, chest = suit.position.clone().add(camPos).addScaledVector(V(0, 1, 0).applyQuaternion(suit.quaternion), 1.35);
+  const dir = goal.clone().sub(chest).normalize(); view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
+  const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(dir, .75); }, from = muzzle(V()), inS = bots.inSpace;
+  if (arm.beam) bots.beam(null, inS(from), inS(from.clone().addScaledVector(dir, WEAPONS.laser.range)), dt);
+  if (!shot) return; shake = Math.max(shake, .05); audio.shot?.(shot); bill.shots++;
+  if (shot === 'pulse') { const e = scope.on ? eye.clone().addScaledVector(look, .4).addScaledVector(V(0, -.12, 0).applyQuaternion(cam.quaternion), 1) : from; bots.ray(null, inS(e), inS(goal.clone().addScaledVector(look, on ? 40 : 0))); }
+  else handShot = { space: true, kind: shot, p: from, dir: goal.sub(from).normalize(), at: muzzle };
+}
+let sightAt = null, sightWait = 0;
+// The mark in the middle of the view, or the picture in the scope.
+function sightStep(able, range) {
+  const { kind } = arm; if (scope.on && !(able && kind === 'pulse')) setScope(false);
+  handSight.className = kind && able && !scope.on ? kind + ' on' + ((kind === 'laser' ? arm.tired : arm.charge < 1) ? ' wait' : '') : ''; if (kind) { armLoad.style.strokeDashoffset = 1 - arm.charge; handSight.style.setProperty('--kick', arm.kick.toFixed(2)); }
+  if (scope.on && --sightWait < 0) { sightWait = 2; sightAt = bots.sighted(camPos, V(0, 0, -1).applyQuaternion(cam.quaternion)); } scope.draw({ charge: arm.charge, at: sightAt?.d ?? range, foe: sightAt });
+}
 function armStep(dt, b, suit, able) {
   const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view;
   if (shot || !able || !arm.pick) keys.handTap = false; // a quick click counts once the weapon is ready
-  handSight.className = kind && able ? kind + ' on' + ((kind === 'laser' ? arm.tired : arm.charge < 1) ? ' wait' : '') : ''; if (!kind) { view.aim = null; return; }
-  armLoad.style.strokeDashoffset = 1 - arm.charge; handSight.style.setProperty('--kick', arm.kick.toFixed(2));
+  if (!kind || !able) sightStep(able, null); if (!kind) { view.aim = null; return; }
   // The hand points at what the middle of the view shows.
   const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
   const goal = target.clone().applyQuaternion(q).add(b.pos), away = goal.distanceTo(chest), dir = away > 2.5 ? goal.sub(chest).normalize() : cursorDir(true, true);
+  if (able) { const l = target.distanceTo(eye); sightStep(able, l < 2990 ? l : null); }
   view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
   if (arm.tired !== armTired) { armTired = arm.tired; if (armTired) audio.tone(500, .4, .06, 'sawtooth', 120); }
   if (arm.beam) { const m = astronaut.muzzle?.(V()), from = (m ? m.add(camPos) : chest.clone().addScaledVector(dir, .75)).sub(b.pos).applyQuaternion(qi), d = target.clone().sub(from), l = d.length(); if (away > 1.2) { d.divideScalar(l || 1); bots.beam(b, from, from.clone().addScaledVector(d, Math.min(WEAPONS.laser.range, l + .4)), dt); if ((beamT -= dt) < 0) { beamT = .11; audio.tone(196 + 60 * arm.warm, .15, .035, 'sawtooth', 190 + 60 * arm.warm); audio.tone(1560, .13, .012, 'sine', 1590); } } }
@@ -476,7 +506,8 @@ function armStep(dt, b, suit, able) {
   // The eye sees over a ledge that the hand is still behind: then it leaves from as far up towards the eye as it must.
   if (away > 2.5) { const own = v => v.clone().sub(b.pos).applyQuaternion(qi), low = own(from), head = own(walk.pov ? camPos.clone().addScaledVector(up, -.06) : walk.pos.clone().addScaledVector(up, .1)), p = V(), e = V(); for (const k of [0, .35, .7, 1]) { p.copy(low).lerp(head, k); e.copy(target).sub(p); const l = e.length(); e.multiplyScalar(Math.max(0, l - .6) / l).add(p); if (groundHit(b, p, e) < 0) { if (k) from.copy(p).applyQuaternion(q).add(b.pos); break; } } }
   const d = away > 2.5 ? target.clone().applyQuaternion(q).add(b.pos).sub(from).normalize() : dir.clone();
-  shake = Math.max(shake, shot === 'blast' ? .16 : .04); audio.shot?.(shot);
+  shake = Math.max(shake, shot === 'blast' ? .16 : .04); audio.shot?.(shot); bill.shots++;
+  if (shot === 'pulse') { const p = from.sub(b.pos).applyQuaternion(qi), v = (scope.on ? target.clone().sub(p).normalize() : d.applyQuaternion(qi)); bots.ray(b, p, p.clone().addScaledVector(v, scope.on ? Math.min(WEAPONS.pulse.range, target.distanceTo(p) + 60) : WEAPONS.pulse.range)); return; }
   if (shot === 'pistol') handShot = { p: from, dir: d, at: muzzle, stop: away > 2.5 && target.distanceTo(eye) < 2990 ? target.clone().applyQuaternion(q).add(b.pos).distanceTo(from) + .1 : 0 };
   else { const p = from.sub(b.pos).applyQuaternion(qi), v = d.applyQuaternion(qi); salvo.lob(p, v, target); tellCharge(b, 'blast', p, v, target); }
 }
@@ -499,7 +530,7 @@ function crewOut() {
 // Hostile and neutral craft, turrets and drones (hostiles.js).
 const SHIP_R = 2.3 * SCALE;
 function botsStep(dt) {
-  showArms(P.state === 'walk' && !inside && !walk.rover && !walk.diving && !walk.swimming && !dead && mode === 'flight');
+  document.body.classList.toggle('scoped', scope.on); showArms(); statusBar.draw(!dead && !warp ? shipState(P.hull, harm.damage) : null); if (tallySeen !== tally.all) drawTally();
   if (!paused && mode === 'flight') suitStep(dt);
   { const u = nb?.terrain && alt < 2e5 ? upAt(nb, P.pos) : null, air = nb?.atm ? Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H) * nb.atm.press * 2) : 0;
     const burn = harm.step({ dt, I: inside, nozzle, foot: P.state === 'walk' && !inside && !walk.rover && !walk.diving && !cave ? walk.pos.clone().sub(P.pos) : null, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0) pain('Burnt by the fire aboard', burn); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; carried('The crew pulled you out'); goInside('pilot'); } }
@@ -511,9 +542,11 @@ function botsStep(dt) {
 }
 // What one brings down gives something back: its cell charges the suit and the jets, its plates patch it.
 const GAIN = { mite: .05, hover: .16, lancer: .22, crab: .5, turret: .4 }, prize = document.createElement('div'); prize.id = 'prize'; prize.setAttribute('role', 'status'); $('#hud').append(prize); let downed = 0, downT = -1e9;
+const bill = { shots: 0 }; // what this life has cost, for the end of it
 const tally = new Tally((() => { try { return localStorage; } catch { return null; } })());
 // The count in the pause menu: a picture for every kind, the best row, all of them.
-function drawTally() { const e = $('#downed'), n = tally.all; e.hidden = !n; if (!n) return; e.innerHTML = `<b class="sum" title="All enemies downed">${FACE.hover}<span>${n}</span></b>` + KINDS.map(([k, name]) => `<span class="${tally.n[k] ? '' : 'none'}" title="${name}">${FACE[k]}<i>${tally.n[k] || 0}</i></span>`).join('') + `<b title="Most in a row">×<span>${tally.best}</span></b>`; }
+let tallySeen = -1;
+function drawTally() { const e = $('#downed'), n = tallySeen = tally.all; e.hidden = !n; if (!n) return; e.innerHTML = `<b class="sum" title="All enemies downed">${FACE.hover}<span>${n}</span></b>` + KINDS.filter(([k]) => tally.n[k]).map(([k, name]) => `<span title="${name}">${FACE[k]}<i>${tally.n[k] || 0}</i></span>`).join('') + `<b title="Most in a row">×<span>${tally.best}</span></b>`; }
 function reward(kind, name) { const g = GAIN[kind] ?? .3, s = suitOf(), t = performance.now(); downed = t - downT < 9000 ? downed + 1 : 1; downT = t; const count = tally.add(kind, downed); multi.send('tally', { n: tally.all });
   s.power = Math.min(1, s.power + g); s.heal = Math.max(s.heal || 0, Math.min(40, (s.heal || 0) + g * 50)); if (walk.pack) { walk.pack.charge = Math.min(1, walk.pack.charge + g * 2); if (walk.pack.charge >= .25) walk.pack.locked = false; }
   const e = document.createElement('div'); e.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><b></b>${downed > 1 ? `<em>×${downed}</em>` : ''}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="#ffc766"><path d="M13.500 2L5 13.500h5.500L9.500 22 19 9.500h-6z"/></svg><i>+${Math.round(g * 100)}</i>`; e.querySelector('svg').outerHTML = FACE[kind] || FACE.hover; e.querySelector('b').textContent = name + (count > 1 ? ' ' + count : ''); prize.append(e); while (prize.children.length > 3) prize.firstChild.remove(); setTimeout(() => e.remove(), 2600); }
@@ -792,7 +825,7 @@ addEventListener('mousemove', e => {
   if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey || e.ctrlKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
   // Not captured (the browser may refuse for a moment): the view still follows
   // the movement, never the place of the cursor.
-  if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx; inside.my += dy; } else { walk.yaw -= dx * .0022; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * .0022, -1.5, 1.5); } return; }
+  if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx * scope.slow; inside.my += dy * scope.slow; } else { const k = .0022 * scope.slow; walk.yaw -= dx * k; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * k, -1.5, 1.5); } return; }
   const s = Math.min(innerWidth, innerHeight) * .42; mouse.x = Math.max(-1, Math.min(1, (x - innerWidth / 2) / s)); mouse.y = Math.max(-1, Math.min(1, (y - innerHeight / 2) / s)); });
 document.addEventListener('mouseleave', () => { mouse.x = mouse.y = 0; });
 addEventListener('blur', () => { cancelFreeLook(); look.on = look.pinned = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
@@ -802,13 +835,14 @@ addEventListener('mousedown', e => {
   if (!$('#admin').hidden) return;
   // The left button fires: the rover's gun, or the weapon in the hand (the
   // right one then looks around). The right button is for things one takes.
-  const outside=mode==='flight' && P.state==='walk' && !inside && !paused && !dead && !warp && helpHidden(), armed=outside && (walk.rover || arm.pick>0);
+  const outside=mode==='flight' && P.state==='walk' && !inside && !paused && !dead && !warp && helpHidden(), floats=inside?.eva && armsOut() && arm.pick>0 && !paused && helpHidden(), armed=outside && (walk.rover || arm.pick>0) || floats;
   if(armed && e.button===0 && !document.pointerLockElement) lockPtr();
   if(e.button===0 && armed && walk.rover) {
     // Keep quick clicks that start and end between rendered frames.
     keys.roverFire=keys.roverTap=true;
     return;
   }
+  if(e.button===2 && armed && arm.kind==='pulse' && !walk.rover) { setScope(!scope.on); return; }
   if(e.button===2 && mouseLooks() && inside && inside.gun==null){ pressAt={t:performance.now(),d:0}; if(ship.interior.hands.held)windT=performance.now(); return; }
   if(e.button===0 && armed) { keys.handFire=keys.handTap=true; return; }
   const actor=freeLookActor();
@@ -872,7 +906,7 @@ addEventListener('wheel',e=>{
       walk.burstMode=!walk.burstMode;
       updateRoverAim();
     }
-  }else if(P.state==='walk' && !inside && !warp && delta){ // hand, pistol, blast gun
+  }else if((P.state==='walk' && !inside || inside?.eva && armsOut()) && !warp && delta){ // through the weapons, or the scope's powers
     e.preventDefault(); if(e.timeStamp-lastArmScroll>140) pickArm(Math.sign(delta)); lastArmScroll=e.timeStamp;
   }else if(P.state==='fly'){
     e.preventDefault();
@@ -908,7 +942,7 @@ addEventListener('keydown', e => {
   if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
   if (inside && lock.phase !== 'in' && !lock.led && (/^(Digit|Numpad|Bracket)/.test(e.code) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', ...(inside.buck || inside.sit ? [] : ['KeyU']), 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BH]$/.test(e.code)) toast('Close the airlock first'); return; }
-  const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg && (dg[1] === '5' || dg[1] === '6') && beltOn()) { takeBelt(dg[1] === '5' ? 'kit' : 'gen'); return; } if (dg && P.state === 'walk' && !inside) { if (!walk.rover && +dg[1] >= 1 && +dg[1] <= 4) takeArm(+dg[1] - 1); return; } if (dg) { const d = +dg[1]; if (P.state === 'fly') act('gear', d < 2 ? d : gid(d, 0)); return; }
+  const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg && (beltOn() || P.state === 'walk' && !inside)) { useSlot(+dg[1]); return; } if (dg) { const d = +dg[1]; if (P.state === 'fly') act('gear', d < 2 ? d : gid(d, 0)); return; }
   if (multi.passenger && !inside && P.state !== 'walk' && /^(Key[WASDX]|Arrow\w+)$/.test(e.code)) { helm(); return; }
   switch (e.code) {
     case 'KeyM': if (canArea() && !e.shiftKey) { bigArea(); break; } areaBig = false; freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); break;
@@ -1657,7 +1691,7 @@ function camera(dt, move) { ear = null;
   ship.group.quaternion.copy(P.q).multiply(dq.setFromEuler(eul.set(0, 0, P.state === 'fly' ? P.roll : 0)));
   if (P.state !== 'walk' && !evaOn() && !(inside?.free && !inside.buck) && astronaut.wake.points.visible) astronaut.wake.reset();
   rover.visible=false; hazeShell.visible=false;
-  if(P.state!=='walk' || inside || dead) { handSight.className=''; arm.step(dt,false,false); astronaut.view.aim=null; }
+  if((P.state!=='walk' || inside || dead) && !inside?.eva) { sightStep(false,null); arm.step(dt,false,false); astronaut.view.aim=null; }
   crosshair.hidden=P.state!=='walk' || !walk.rover || dead || !helpHidden();
   if(P.state!=='walk' || dead) salvo.clear();
   if(P.state!=='walk' || !walk.rover || dead) keys.roverTap=keys.roverFire=false;
@@ -1769,6 +1803,7 @@ function camera(dt, move) { ear = null;
       updateRoverAim();
       keys.roverTap=false;
     } else if(!dead && (salvo.busy || arm.kind==='blast' || multi.on)) salvo.update(b,walk,suit,camPos,dt,false,exterior,props,cam);
+    if(scope.on) suit.visible=false;
     armStep(dt,b,suit,active && !dead && !walk.rover && !walk.diving && !walk.swimming);
     const pressure=b.atm ? b.atm.press*Math.exp(-Math.max(0,walk.pos.distanceTo(b.pos)-b.R)/b.atm.H) : 0;
     astronaut.wake.update(dt,suit,walk.velocity.clone().addScaledVector(up,walk.vy),pressure);
@@ -1805,7 +1840,9 @@ function camera(dt, move) { ear = null;
     const speed=I.buck || I.ride || I.free?0:Math.hypot(I.v.x,I.v.z);
     astronaut.view.free=I.free && !I.buck && !I.ride?{speed:I.v.length(),stroke:I.stroke,near:I.near}:null;
     astronaut.view.pov += ((walk.pov && !I.buck ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10); astronaut.view.hold = inn.hands.hold;
+    if(I.eva) armSpace(dt, ok && !dead && armsOut());
     toolStep(dt);
+    if(scope.on) suit.visible=false;
     astronaut.animate(dt,speed,false,I.eva?.jets||cabinJets(I),I.buck||!!I.sit,I.buck||!!I.sit);
     if(I.eva) lock.drawLine();
     if(I.eva || I.free && !I.buck){ astronaut.wake.update(dt,suit,V(I.v.x,I.v.z,-I.v.y).applyQuaternion(camQ),0); astronaut.wake.points.visible&&=suit.visible; }
@@ -1829,7 +1866,7 @@ function camera(dt, move) { ear = null;
   const dc = dust.u.uCam.value; dc.set(((dc.x + camMove.x) % 260 + 260) % 260, ((dc.y + camMove.y) % 260 + 260) % 260, ((dc.z + camMove.z) % 260 + 260) % 260); dust.u.uVel.value.copy(D).multiplyScalar(Math.min(P.w, 3000)); dust.mesh.visible = P.state === 'fly' && !gaze && P.w > 1; dust.u.uFrom.value = inside && !inside.eva && !inside.survey ? 30 : 8; // none in the rooms
   // First person: a near plane close enough for the gloves.
   { const n = walk.pov && (P.state === 'walk' || (inside && !inside.survey && !inside.buck && inside.gun == null)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
-  const fov = photo?.fov || (phone && cam.aspect < 1 ? 78 : 64); if (photo?.fov) cam.fov = fov + .1; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
+  const fov = photo?.fov || (phone && cam.aspect < 1 ? 78 : scope.on ? scope.fov : 64); if (photo?.fov) cam.fov = fov + .1; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (scope.on || cam.fov < 45 ? 16 : 3)); cam.updateProjectionMatrix(); }
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
   // light on the ship: by the star's real output and distance, softened as an eye would
   const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); const far = nb ? 1 : starShare(P.pos.distanceTo(sys.main.pos)); let sI = 3 * far, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .04 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .012 + .03 * Math.min(1, far); } sunL.intensity = sunNow += (sI - sunNow) * (Math.abs(sI - sunNow) > .01 && mode === 'flight' ? 1 - Math.exp(-dt * 2.5) : 1);
@@ -2142,7 +2179,7 @@ function touchState() {
   if (inside) { const I = inside, view = B('eye', walk.pov ? 'From behind' : 'First person', 'KeyV'), out = B('exit', 'Outside view', '', { run: lookOut });
     if (I.ride) return { kind: 'ride', top: [MENU[1]] };
     const mends = harm.near ? [H(harm.state(harm.near) === 'burning' ? 'flame' : 'wrench', harm.state(harm.near) === 'burning' ? 'Put out the fire' : 'Mend', 'KeyE')] : [];
-    if (I.eva) return { kind: 'cabin', stick: true, sprint: true, main: [inLock(I.p) ? B('close', 'Close the airlock', 'KeyE') : B('home', I.eva.reel ? 'Stop winch' : 'Reel in', 'KeyF')], holds: [...mends, H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')], tray: [B('lamp', 'Light', 'KeyL'), view], top: [MENU[1]] };
+    if (I.eva) return { kind: 'cabin', stick: true, sprint: true, main: [inLock(I.p) ? B('close', 'Close the airlock', 'KeyE') : B('home', I.eva.reel ? 'Stop winch' : 'Reel in', 'KeyF')], holds: [...mends, H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space'), ...(arm.pick && armsOut() ? [H('fire', 'Fire', 'blaster', v => { keys.handFire = v; })] : [])], tray: [B('lamp', 'Light', 'KeyL'), view, B('burst', 'Weapon', '', { run: () => { setScope(false); pickArm(1); } })], top: [MENU[1]] };
     if (I.survey) return { kind: 'survey', main: [B('back', 'Back', 'KeyE')], top: [MENU[1]] };
     if (transit.isOpen) return { kind: 'transit', main: [B('open', 'Go', 'KeyE'), B('close', 'Cancel', '', { run: () => transit.close() })], top: [MENU[1]] };
     if (I.gun != null) return { kind: 'gun', main: [B('back', 'Leave the gun', 'KeyE')], holds: [H('fire', 'Fire', 'Space')], top: [MENU[1]] };
@@ -2160,7 +2197,7 @@ function touchState() {
     if (cave) main.push(B('exit', 'Leave the cave', 'KeyE')); else if (near && !walk.diving && !harm.near) main.push(B('enter', 'Go aboard', 'KeyE'));
     if (walk.rover) return { kind: 'rover', stick: true, sprint: true, main: [...main, B('person', 'Get off', 'KeyR')], holds: [H('jump', 'Jump', 'Space'), H('fire', 'Fire', 'KeyH')], tray: [B('burst', walk.burstMode ? 'Single shots' : 'Bursts', 'KeyQ'), lamp, view, B('home', walk.home ? 'Stop' : 'To the ship', 'KeyF')], top: MENU };
     const wet = walk.diving || walk.swimming, holds = [H(wet ? 'up' : 'jump', wet ? 'Up' : 'Jump', 'Space'), H('fire', 'Fire', 'blaster', v => { keys.handFire = v; })]; if (harm.near) holds.push(H(harm.state(harm.near) === 'burning' ? 'flame' : 'wrench', harm.state(harm.near) === 'burning' ? 'Put out the fire' : 'Mend', 'KeyE')); if (wet || walk.flying) holds.push(H('down', 'Down', 'KeyX'));
-    if (wet) holds.splice(1, 1); else main.push(B(arm.name === 'hand' ? 'hand' : arm.name === 'pistol' ? 'target' : 'burst', 'Weapon', '', { run: () => pickArm(1) })); const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
+    if (wet) holds.splice(1, 1); else main.push(B(arm.name === 'hand' ? 'hand' : arm.name === 'pistol' ? 'target' : 'burst', 'Weapon', '', { run: () => { setScope(false); pickArm(1); } }), ...(arm.name === 'pulse' ? [B('eye', 'Scope', '', { run: () => setScope(!scope.on) })] : []), ...(suitOf().kit >= 1 && bots.suit.hp < 80 ? [B('heart', 'Aid kit', '', { run: () => takeBelt('kit') })] : [])); const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
     return { kind: 'walk', stick: true, sprint: true, main, holds, tray: [...(cave ? [] : [B('rover', walk.parked && !by ? 'Call rover' : 'Rover', 'KeyR', { shift: !!walk.parked && !by })]), lamp, view, ...(near ? [B('seat', 'Pilot seat', 'KeyB')] : [])], top: MENU }; }
   const main = [];
   if (glide) main.push(B('stop', 'Stop', 'KeyF')); else if (canLand() && (site?.b === nb || alt < 40000)) main.push(site?.b === nb ? B('landed', 'Land there', 'KeyL') : B('landed', 'Land', 'KeyG'));

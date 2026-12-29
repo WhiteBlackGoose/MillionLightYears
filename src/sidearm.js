@@ -1,10 +1,10 @@
 // What one holds on foot: nothing, the pistol or the blast gun. The wheel goes
 // round; a weapon is drawn and put away before the next one comes. No drawing.
 import { WEAPONS } from './combat/weapons.js';
-export const ARMS = ['hand', 'pistol', 'blast', 'laser'];
-const DRAW = .32, STOW = .2, KICK = { pistol: .16, blast: .34, laser: .1 };
+export const ARMS = ['hand', 'pistol', 'blast', 'laser', 'pulse'];
+const DRAW = .32, STOW = .2, KICK = { pistol: .16, blast: .34, laser: .1, pulse: .3 };
 export class Sidearm {
-  constructor() { this.pick = 0; this.kind = null; this.on = 0; this.kick = 0; this.heat = 0; this.cool = { pistol: 0, blast: 0 }; this.warm = 0; this.tired = false; this.beam = false; }
+  constructor() { this.pick = 0; this.kind = null; this.on = 0; this.kick = 0; this.heat = 0; this.cool = { pistol: 0, blast: 0, pulse: 0 }; this.warm = 0; this.tired = false; this.beam = false; }
   get name() { return ARMS[this.pick]; }
   turn(d) { this.pick = (this.pick + Math.sign(d) + ARMS.length) % ARMS.length; return this.name; }
   // Charged again: 0..1.
@@ -22,6 +22,6 @@ export class Sidearm {
     this.on = Math.min(1, this.on + dt / DRAW); if (want === 'laser') { // as long as the trigger is held, until it is hot
       if (fire && this.on >= 1 && !this.tired) { this.beam = this.lit = true; this.warm = Math.min(1, this.warm + dt / WEAPONS.laser.hot); if (this.warm >= 1) this.tired = true; this.heat = this.warm; } return null; }
     if (!fire || this.on < 1 || this.cool[want] > 0) return null;
-    this.cool[want] = WEAPONS[want].every; this.kick = 1; this.heat = Math.min(1, this.heat + (want === 'blast' ? .45 : .14)); return want;
+    this.cool[want] = WEAPONS[want].every; this.kick = 1; this.heat = Math.min(1, this.heat + (want === 'pistol' ? .14 : .45)); return want;
   }
 }

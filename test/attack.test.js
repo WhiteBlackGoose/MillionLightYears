@@ -88,7 +88,7 @@ test('the hand laser: weakest, steady, ends at what it hits, seen by the others'
   const w=foot();w.bots.follow(true);w.bots.update(w.c);w.bots.applyEvent(ev[0]);w.bots.update(w.c);back();
 });
 test('the hand laser bites and is drawn also when a picture takes long',()=>{
-  const hits=[.016,.07,.15].map(dt=>{const g=foot(),[m]=alone(g,'crab'),hp=m.hp;for(let t=0;t<1.5-1e-6;t+=dt){g.c.dt=dt;const at=m.p.clone();g.bots.beam(g.c.nb,at.clone().add(V(0,20,0)),at.add(V(0,-2,0)),dt);g.bots.update(g.c);}return hp-m.hp;});
+  const hits=[.016,.07,.15].map(dt=>{const g=foot(),[m]=alone(g,'turret'),hp=m.hp;for(let t=0;t<1.5-1e-6;t+=dt){g.c.dt=dt;const at=m.p.clone();g.bots.beam(g.c.nb,at.clone().add(V(0,20,0)),at.add(V(0,-2,0)),dt);g.bots.update(g.c);}return hp-m.hp;});
   for(const h of hits)assert.ok(h>=40&&h<=51,hits.join());
 });
 test('charges burst: two bring a walker down, a near miss hurts too, a swarm goes at once; a missile on the ground reaches far',()=>{
@@ -96,3 +96,9 @@ test('charges burst: two bring a walker down, a near miss hurts too, a swarm goe
   const h=foot(),[w]=alone(h,'crab');let hp=w.hp;const side=V(0,1,0).cross(w.p).normalize();h.bots.splash(h.c.nb,w.p.clone().addScaledVector(side,5),'blast');assert.ok(w.hp<hp-25,String(hp-w.hp));hp=w.hp;h.bots.splash(h.c.nb,w.p.clone().addScaledVector(side,5),'blast',{skip:w});h.bots.splash(h.c.nb,w.p.clone().addScaledVector(side,40),'blast');h.bots.splash(h.c.nb,w.p.clone(),'blast',{ghost:true});assert.equal(w.hp,hp);
   h.bots.splash(h.c.nb,w.p.clone().addScaledVector(side,25),'missile');assert.equal(w.alive,false);
 });
+test('a walker shrugs off the pistol, not the burst laser or a charge; that laser is there at once, on the ground and in space',()=>{
+  const g=foot(),[m]=alone(g,'crab'),hp=m.hp,u=m.p.clone().normalize();g.bots.ray(g.c.nb,m.p.clone().addScaledVector(u,900),m.p.clone().addScaledVector(u,-3));assert.ok(m.hp<=hp-45&&m.alive,String(hp-m.hp));
+  const h=foot(),[w]=alone(h,'crab');h.bots.roverHit(h.c.nb,w.p.clone().add(V(0,3,0)),w.p.clone().add(V(0,-3,0)),true);assert.equal(w.alive,false,'one charge fells it');
+  const s=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:4,shipPos:V(0,1e6,0)});s.bots.update(s.c);s.bots.spawn('raider',s.c);let q=null;for(let t=0;t<200&&!q;t+=s.c.dt){s.bots.update(s.c);q=s.bots.bots.find(x=>x.dom==='s');}assert.ok(q);const was=q.hp;s.bots.ray(null,q.p.clone().add(V(0,500,0)),q.p.clone().add(V(0,-500,0)));assert.ok(q.hp<was||!q.alive);s.bots.update(s.c);
+});
+test('nobody is a blur, and never do all fire at once',()=>{const g=foot();alone(g,'mite');Object.assign(HOST,{level:'hard'});for(let i=0;i<3;i++)g.bots.spawn('hover',g.c);let top=0;g.run(40,()=>{for(const m of g.bots.bots)if(m.kind==='hover')top=Math.max(top,m.v.length());});assert.ok(top<24&&top>5,String(top));back();});

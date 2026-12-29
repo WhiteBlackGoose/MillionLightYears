@@ -4,10 +4,16 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const RED = 0xd8261c, WHITE = 0xe6e9e8, DARK = 0x131a21, STEEL = 0x8c9ba5, YELLOW = 0xf2b01e;
-export function makeTool(kind) {
-  const foam = kind === 'foam', group = new T.Group(); group.name = kind; const parts = [];
+// Parts in one mesh, each with its own colour.
+export function toolKit() {
+  const parts = [];
   const add = (g, color, x = 0, y = 0, z = 0) => { g.deleteAttribute('uv'); g.translate(x, y, z); const c = new T.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); };
   const along = (...p) => new T.LatheGeometry(p.map(([r, z]) => new T.Vector2(r, z)), 28).rotateX(Math.PI / 2), hose = (r, ...p) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map(q => new T.Vector3(...q))), 28, r, 10);
+  const done = () => { const m = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .36 })); m.layers.enable(1); return m; };
+  return { add, along, hose, done };
+}
+export function makeTool(kind) {
+  const foam = kind === 'foam', group = new T.Group(), { add, along, hose, done } = toolKit(); group.name = kind;
   // The grip, its guard and the lever under the fingers.
   add(new T.CapsuleGeometry(.021, .085, 6, 14).rotateX(-.2), DARK, 0, -.012, .012); for (let i = 0; i < 5; i++) add(new T.TorusGeometry(.0215, .003, 6, 18).rotateX(Math.PI / 2 - .2), STEEL, 0, .012 - i * .015, .008 + i * .003);
   add(hose(.0045, [0, .03, -.03], [0, .004, -.062], [0, -.04, -.052], [0, -.062, .012]), YELLOW); add(new T.CapsuleGeometry(.006, .055, 4, 8).rotateX(.25), STEEL, 0, -.004, -.034);
@@ -23,7 +29,7 @@ export function makeTool(kind) {
     add(along([.018, -.11], [.018, -.17], [.012, -.185], [.011, -.25], [.007, -.27], [.004, -.27], [.004, -.11]), STEEL, 0, axis, 0); for (let i = 0; i < 4; i++) add(new T.TorusGeometry(.021, .0035, 8, 24), STEEL, 0, axis, -.125 - i * .013);
     for (const s of [-1, 1]) add(new T.CapsuleGeometry(.014, .07, 6, 14).rotateX(Math.PI / 2), s < 0 ? RED : 0x2d78c4, s * .034, axis - .012, .01); add(hose(.006, [-.034, axis - .012, -.03], [-.03, axis - .01, -.09], [-.012, axis, -.13]), DARK); add(hose(.006, [.034, axis - .012, -.03], [.03, axis - .01, -.09], [.012, axis, -.13]), DARK);
   }
-  const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .36 })); mesh.layers.enable(1); group.add(mesh);
+  group.add(done());
   // The torch's flame; the white throat of the horn.
   const glow = new T.MeshBasicMaterial({ color: 0, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), tip = new T.Mesh(foam ? new T.CircleGeometry(.04, 24).rotateY(Math.PI) : new T.ConeGeometry(.008, .07, 12).rotateX(-Math.PI / 2), glow); tip.position.set(0, axis, mouth + (foam ? .012 : -.035)); tip.layers.enable(1); group.add(tip);
   let t = 0; function update(dt, { draw = 1, heat = 0 }) { t += dt; const f = heat * (.8 + .2 * Math.sin(t * 71) * Math.sin(t * 43)); tip.visible = draw > .9 && heat > 0; if (foam) glow.color.setRGB(.8 * f, .9 * f, f); else glow.color.setRGB(2.5 * f, 6 * f, 13 * f); if (!foam) tip.scale.set(1, 1, .7 + .5 * f); }
