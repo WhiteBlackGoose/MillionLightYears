@@ -1,0 +1,216 @@
+import * as THREE from 'three';
+import { PI,H,TAU,D,signs,ink,caseBlue,steel,white,cream,brass,fire,red,cyan,blue,mint,amber,V,I,M,P,radial,sequence,B,C,O,T,ring,block,drum,beam,cable,merged,rotor,item,screen,keys,chair,consoleDesk,deck,rack } from './instruments.js';
+
+function hologram(k,base) {
+  drum(k,base,.095,2.1,.19,ink,0,56);
+  drum(k,base,.47,1.49,.62,caseBlue);
+  k.cyl(M(base,0,.817),1.48,2.22,.31,steel,0,48);
+  drum(k,base,.989,2.34,.235,ink,0,56);
+  C(k,base,0,1.116,0,1.935,.036,0x1b3555,.4,56);
+  ring(k,base,1.136,1.93,.031,cyan,1.1,56);
+  ring(k,base,.955,2.351,.036,amber,.85,56);
+  sequence(20,i=>{
+    const f=radial(base,i,20,2.131);
+    B(k,f,0,1.12,0,.55,.062,.243,i%5===0?brass:caseBlue);
+    B(k,f,0,1.161,0,.061,.034,.176,i%5===0?amber:cyan,.88);
+    if(i%5===0) return;
+    B(k,f,0,.42,-.633,.3,.49,.108,steel);
+    B(k,f,0,.427,-.56,.078,.38,.068,cyan,.77);
+  });
+  const centre=M(base,0,2.59);
+  // A tilted, three dimensional miniature system. Thin loops in one draw,
+  // with the planets and their moon tracks moving independently of the table.
+  const path=[], particles=[], colors=[], coords=[];
+  for(let i=0;i<6;i++) {
+    const radius=.56+i*.283, tilt=-.36+Math.sin(i*3.1)*.86+i*.13;
+    const orbit=(a)=>[radius*Math.sin(a),radius*Math.cos(a)*Math.sin(tilt),radius*Math.cos(a)*Math.cos(tilt)];
+    sequence(96,j=>path.push(...orbit(j*TAU/96),...orbit((j+1)*TAU/96)));
+    coords.push(orbit);
+  }
+  const lines=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(path,3));
+  k.live(new THREE.LineSegments(lines,new THREE.LineBasicMaterial({color:0x79ceff,transparent:true,opacity:.72})),centre);
+  const planets=Array.from({length:6},(_,i)=>new THREE.SphereGeometry([.058,.092,.127,.069,.21,.111][i],14,8));
+  const orbs = merged(k,b=>{
+    for(const [i,g] of planets.entries()) b.put(g,I,[amber,white,cyan,fire,0xf5c38b,blue][i]);
+  },new THREE.MeshBasicMaterial({vertexColors:true}));
+  const attr=orbs.geometry.attributes.position, original=attr.array.slice();
+  k.live(orbs,centre,(dt,t)=>{
+    let offset=0;
+    coords.forEach((orbit,i)=>{
+      const p=orbit(i*5.7+t*.71/(1+i*.7)), count=planets[i].index.count*3;
+      for(let j=0;j<count;j++) attr.array[offset+j]=original[offset+j]+p[j%3];
+      offset+=count;
+    });
+    attr.needsUpdate=true;
+  });
+  orbs.frustumCulled=false;
+  sequence(2000,i=>{
+    const a=2.4*i,r=1.5+Math.sin(i*7.58)*.122,y=Math.sin(i*2.27)*.053;
+    particles.push(Math.sin(a)*r,y+Math.cos(a)*.12,Math.cos(a)*r);
+    colors.push(.23,.45+i%3*.13,1);
+  });
+  const dust=new THREE.BufferGeometry();
+  dust.setAttribute('position',new THREE.Float32BufferAttribute(particles,3));
+  dust.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  const belt=k.live(new THREE.Points(dust,new THREE.PointsMaterial({vertexColors:true,size:.021})),centre);
+  k.tick((dt,t)=>belt.rotation.y=t*.04);
+  const glow=k.glow(0xff912d,.19);
+  rotor(k,centre,b=>{
+    for(const r of [.337,.409,.5,.68])O(b,I,0,0,0,r,r,r,white,0,16);
+  },()=>0,glow);
+  O(k,centre,0,0,0,.32,.32,.32,0xffce73,2,20);
+  const projector=k.live(new THREE.Mesh(new THREE.CylinderGeometry(.28,1.83,1.43,40,1,true),k.glow(0x2aafff,.093)),M(base,0,1.86));
+  k.tick((dt,t)=>projector.material.opacity=.8+.14*Math.sin(t*5));
+  k.light(centre,cyan,2.3,6);
+  k.spot('map',M(base,0,1.22,1.7),2,'Open star map',null);
+}
+
+function wallChart(k,f,ship) {
+  block(k,f,0,0,-.17,5.68,3.54,.36,ink);
+  for(const s of signs){
+    B(k,f,s*2.84,0,.05,.116,3.58,.22,steel);
+    B(k,f,s*2.84,.93,.188,.064,1.35,.067,amber,.92);
+    B(k,f,0,s*1.76,.062,5.53,.1,.132,caseBlue);
+  }
+  k.screen(M(f,0,0,.06),5.41,3.27,(g,w,h,t)=>{
+    const fill=(x,y,a,b,c)=>{g.fillStyle=c; g.fillRect(x,y,a,b);};
+    const ellipse=(x,y,a,b,c,sw=2)=>{
+      g.lineWidth=sw; g.strokeStyle=c; g.beginPath(); g.ellipse(x,y,a,b,0,0,TAU); g.stroke();
+    };
+    const ice='#68dafa', gold='#ffb05b', dim='#235674';
+    fill(0,0,w,h,'#071931');
+    for(let i=0;i<w;i+=22)for(let j=0;j<h;j+=22)fill(i,j,2,2,dim);
+    if(ship){
+      // Longitudinal system cutaway, coolant trunk, arrays, pressure rings.
+      fill(57,147,326,14,dim);
+      for(const [x,r] of [[65,18],[101,23],[160,14],[217,13],[260,13],[305,11],[350,20],[381,10]]) {
+        fill(x,154-r,14,2*r,ice); fill(x+3,154-r+3,8,r*2-6,dim);
+      }
+      for(const s of signs) {
+        for(const [x,r] of [[163,82],[265,48]]){
+          fill(x,154,5,r*s,ice); ellipse(x+3,154,12,r,ice,4);
+        }
+        fill(222,154,4,s*128,gold);
+        for(let i=0;i<5;i++) fill(196,154+s*(74+i*11),57,9*s,dim);
+        fill(164,154+82*s,104,2,gold);
+        for(let i=0;i<3;i++) fill(24,128+i*21,35,10,dim);
+      }
+      fill(64+(t*41)%319,100,2,108,gold);
+    } else {
+      for(let i=1;i<=5;i++)ellipse(212,154,i*34,i*25,dim);
+      for(let i=0;i<170;i++){
+        const a=i*3.21,r=12+158*(i/170);
+        const x=212+Math.cos(a+r*.021)*r,y=154+Math.sin(a+r*.021)*r*.72;
+        fill(x,y,3,3,ice);
+        if(i%17===2) ellipse(x,y,6+Math.sin(t),6+Math.sin(t),gold);
+      }
+      g.strokeStyle=gold; g.lineWidth=2; g.beginPath();g.moveTo(212,154);
+      g.lineTo(212+170*Math.cos(t*.32),154+125*Math.sin(t*.32));g.stroke();
+    }
+    for(let i=0;i<13;i++){
+      fill(412,32+i*20,81,8,dim); fill(412,32+i*20,49+27*Math.sin(i*i+t),8,i%4?ice:gold);
+    }
+    fill(12,9,92,4,gold);fill(110,9,382,4,dim);
+  },{px:512,hz:5});
+}
+
+export function command(k,st) {
+  hologram(k,k.at(0,-7.33,0));
+  const port=0x5bcaff,star=0xffac5a;
+  // Two banks on either side of the plot. Low front row, raised outer
+  // row with its own coaming, foot lights and angled display repeaters.
+  for(const s of signs) {
+    const trim=s>0?star:port;
+    for(const [a,count,r,y,pitch] of [[74,3,6.53,.19,24],[63,6,9.81,1.02,16]]) {
+      for(let i=0;i<count;i++){
+        const deg=s*(a+pitch*i);
+        const f=deck(k,deg,r,y,pitch,r>8?3.29:2.79,y);
+        B(k,f,0,0,r>8?-1.65:-1.4,1.97,.065,.044,trim,.85);
+        if(r>8){
+          B(k,f,0,.014,-1.62,2.27,.55,.096,ink);
+          for(let j=0;j<4;j++)B(k,f,0,.2-.11*j,-1.69,1.69,.041,.046,steel);
+          B(k,f,0,.402,-1.651,2.11,.041,.047,trim,.93);
+        }
+        const g=k.pol(deg,r-.63,y);
+        if(i!==3 || r<8){
+          consoleDesk(k,g,i%2?1.82:2.03,cyan,(i+(s>0?2:0))%4);
+          chair(k,M(g,0,0,1.25),trim);
+        } else {
+          rack(k,M(g,0,.83,0),1.76,1.66,trim,5);
+          screen(k,M(g,0,1.975,.15,0,-.17),1.44,.59,0);
+        }
+        if(i%2===0)k.light(M(g,0,2.36,.63),i===2?cream:0x9bdcff,1.13,4.2);
+      }
+    }
+    for(let j=0;j<5;j++){
+      const f=k.pol(s*(45+j*2.11),9.62,.092+j*.09);
+      block(k,f,0,0,0,.346,.184+j*.18,2.58,caseBlue);
+      B(k,f,0,.1+j*.09,0,.263,.034,2.45,steel);
+      B(k,f,-s*.187,.02+j*.09,0,.038,.045,2.26,amber,.9);
+    }
+    wallChart(k,k.pol(s*29,11.44,4.44,PI),s>0);
+    for(const a of [15,30,45]) rack(k,k.pol(s*a,11.61,1.21,PI),2.02,2.42,trim,6);
+    k.light(k.pol(s*27,9.64,4.29),port,1.32,5);
+    // Suspended secondary navigation instruments for free fall.
+    for(const a of [54,92,130,168]) {
+      const f=k.pol(s*a,9.04,7.3,PI,.21);
+      screen(k,f,2.53,1.31,Math.floor(a/38)%4);
+      for(const x of [-1.12,1.12]) {
+        B(k,f,x,1.04,-.15,.122,1.5,.205,steel);
+        B(k,f,x,-.74,0,.11,.44,.2,brass);
+      }
+      k.rail(M(f,-1.12,-.91,.158,PI),M(f,1.12,-.91,.158,PI),trim);
+      k.solid(f,1.36,.71,.12);
+    }
+  }
+  // Observatory coaming and radiating ribs between window frames.
+  sequence(11,i=>{
+    const f=k.pol(55+i*25,11.704,0,PI);
+    block(k,f,0,1.44,.01,4.65,2.88,.41,caseBlue);
+    B(k,f,0,2.8,.22,4.26,.092,.093,steel);
+    for(const s of signs) {
+      B(k,f,s*1.03,1.58,.23,1.93,1.78,.086,ink);
+      for(let j=0;j<4;j++)B(k,f,s*1.03,1+j*.33,.29,1.73,.131,.075,steel);
+    }
+    if(i<10) {
+      const g=k.pol(67.5+i*25,11.801,4.5,PI);
+      B(k,g,0,0,0,.298,9,.418,steel);
+      B(k,g,0,.7,.231,.135,3.46,.074,cyan,.92);
+      beam(k,g,[0,3.22,.18],[0,4.45,3.76],.318,.354,caseBlue);
+    }
+  });
+  // Captain's command island with a split handrail and a guarded alarm.
+  const f=k.at(0,8.99,0);
+  drum(k,f,.58,2.27,1.16,caseBlue);
+  ring(k,f,.89,2.266,.045,brass);
+  C(k,f,0,1.17,0,2.19,.06,steel,0,40);
+  k.post(M(f,0,1.17),2.19,.03);
+  chair(k,M(f,0,1.2,.09),red);
+  for(const s of signs) {
+    const g=M(f,s*.981,1.2,-.398,-s*.77);
+    consoleDesk(k,g,1.074,cyan,s<0?2:0);
+    for(let j=0;j<4;j++) {
+      const p=radial(f,s*(j+.5),12,2.072,1.2);
+      B(k,p,0,.45,0,.05,.9,.064,steel);
+    }
+  }
+  T(k,M(f,0,2.1,0,0,H,-PI/12),2.072,.043,brass,0,24,7*PI/6);
+  const alarm=M(M(f,.981,1.2,-.398,-.77),.34,1.12,.21);
+  C(k,alarm,0,.055,0,.116,.111,fire,.95);
+  T(k,M(alarm,0,.068,0,0,H),.165,.021,white,0,12);
+  k.spot('alert',M(f,1.58,1.98,-.39),1.74,'Toggle red alert',ctx=>{
+    const on=st.u.uAlarm.value===0;
+    st.u.uAlarm.value=on?1:0; st.u.uDim.value=on?.21:1;
+    ctx.tone(on?320:640,.93,.13,'triangle',on?640:320);
+    ctx.toast(on?'Red alert':'Normal lighting restored');
+  });
+  k.light(M(f,0,4,-.54),cream,1.43,5);
+  for(let j=0;j<6;j++){
+    const p=M(f,2.36+.316*(5-j),0,0);
+    block(k,p,0,.1*(j+1),0,.312,.2*(j+1),1.47,steel);
+    B(k,p,.16,.2*(j+1)-.047,0,.044,.036,1.26,amber,.89);
+  }
+  item(k,'mug',M(f,-.68,2.55,-.24),red); item(k,'chip',k.pol(106,7.53,1.41),brass);
+  item(k,'probe',k.pol(162,5.82,1.93)); item(k,'reel',k.pol(-55,8.35,2.64),blue);
+}
+

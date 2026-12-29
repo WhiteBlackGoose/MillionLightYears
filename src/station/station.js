@@ -61,11 +61,14 @@ export class Station {
     for (const w of WINDOWS) { const kit = this.kitAt(w.p.clone().addScaledVector(w.n, -.4)); kit.bin.put(windowFrame(w, -.22, SKIN + .12), new M4(), PAL.dark); this.panes.push(windowPane(w)); }
     // Collars where a tunnel leaves the room it is joined to.
     for (const v of VOLS) if (v.kind === 'tunnel') for (const e of [0, 1]) {
-      const at = s => v.a.clone().addScaledVector(v.t, e ? v.L - s : s); let s = 0; for (; s < 8; s += .05) { const p = at(s); if (Math.min(...VOLS.filter(o => o !== v).map(o => volDist(o, p.x, p.y, p.z))) > .1) break; }
-      if (s >= 8) continue; const P = at(s - .02), S = new THREE.Shape(section(v.w + .34, v.h + .3, v.c + .2).map(q => new THREE.Vector2(...q))); S.holes.push(new THREE.Path(section(v.w - .06, v.h - .02, v.c).map(q => new THREE.Vector2(...q))));
+      // A room's round wall is left sooner at the corners of the tunnel than
+      // in its middle: the collar spans all of that.
+      const near = VOLS.filter(o => o !== v), leaves = (u, w) => { for (let s = 0; s < 8; s += .05) { const p = v.a.clone().addScaledVector(v.t, e ? v.L - s : s).addScaledVector(v.side, u).addScaledVector(v.up, w); if (Math.min(...near.map(o => volDist(o, p.x, p.y, p.z))) > .02) return s; } return 8; };
+      const out = [[0, 0], ...section(v.w, v.h, v.c), [v.w, 0], [-v.w, 0], [0, v.h], [0, -v.h]].map(q => leaves(...q)), s0 = Math.min(...out), s1 = Math.max(...out); if (s1 >= 8) continue;
+      const P = v.a.clone().addScaledVector(v.t, e ? v.L - (s0 + s1) / 2 : (s0 + s1) / 2), deep = s1 - s0 + .3, S = new THREE.Shape(section(v.w + .34, v.h + .3, v.c + .2).map(q => new THREE.Vector2(...q))); S.holes.push(new THREE.Path(section(v.w - .06, v.h - .02, v.c).map(q => new THREE.Vector2(...q))));
       const m = new M4().makeBasis(v.side, v.up, V().crossVectors(v.side, v.up)).setPosition(P), kit = this.kits[v.id];
-      kit.bin.put(new THREE.ExtrudeGeometry(S, { depth: .34, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }).translate(0, 0, -.17), m, 0x4a515d);
-      for (const k of [-1, 1]) kit.bin.put(new THREE.BoxGeometry(.05, v.h * 1.3, .4).translate(k * (v.w + .02), 0, 0), m, 0x9fdcff, 1.1);
+      kit.bin.put(new THREE.ExtrudeGeometry(S, { depth: deep, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }).translate(0, 0, -deep / 2), m, 0x4a515d);
+      for (const k of [-1, 1]) kit.bin.put(new THREE.BoxGeometry(.05, v.h * 1.3, deep + .08).translate(k * (v.w + .02), 0, 0), m, 0x9fdcff, 1.1);
     }
   }
   // Walls with a doorway between neighbouring ring rooms.
@@ -95,7 +98,7 @@ export class Station {
       const box = new THREE.Box3(); for (let i = 0; i < b.p.length; i += 3) box.expandByPoint(P.set(b.p[i], b.p[i + 1], b.p[i + 2]));
       const near = lamps.filter(l => box.distanceToPoint(l.p) < l.r * 1.7), cache = new Map();
       const vols = VOLS.filter(v => { const c = V(); box.getCenter(c); return v.kind === 'ring' || volDist(v, c.x, c.y, c.z) < box.min.distanceTo(box.max) / 2 + 2; });
-      for (let i = 0; i < n; i++) { const j = i * 3; if (b.k[i * 4] > .3) { lit.fill(1, j, j + 3); continue; }
+      for (let i = 0; i < n; i++) { if (i % 4500 === 4499) yield; const j = i * 3; if (b.k[i * 4] > .3) { lit.fill(1, j, j + 3); continue; }
         const key = `${b.p[j].toFixed(2)},${b.p[j + 1].toFixed(2)},${b.p[j + 2].toFixed(2)},${b.n[j].toFixed(1)},${b.n[j + 1].toFixed(1)},${b.n[j + 2].toFixed(1)}`, old = cache.get(key); if (old !== undefined) { for (let q = 0; q < 3; q++) { lit[j + q] = lit[old + q]; dir[j + q] = dir[old + q]; } continue; } cache.set(key, j);
         P.set(b.p[j], b.p[j + 1], b.p[j + 2]); N.set(b.n[j], b.n[j + 1], b.n[j + 2]); let r = .055, g = .06, bl = .07; sum.set(0, 0, 0);
         for (const l of near) { d.copy(l.p).sub(P); const q = d.length(); if (q > l.r * 1.7) continue; d.divideScalar(q || 1); const f = l.k * Math.max(0, 1 - (q / (l.r * 1.7)) ** 2) ** 2 / (1 + (q / l.r) ** 2 * 2.2), w = f * (Math.max(0, d.dot(N)) * .82 + .2 + .07 * N.y); r += l.c.r * w; g += l.c.g * w; bl += l.c.b * w; sum.addScaledVector(d, f); }

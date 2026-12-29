@@ -848,7 +848,7 @@ function autoGo() { if(cave || walk.diving) return false; if (!target || hole ||
   if (P.state === 'landed') { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; audio.boom(.3, 800); }
   if (P.state !== 'fly') return false; leaving = null; head = null; steerT = -1; hold = null; startGlide(); toast('Autopilot: ' + target.name); return true; }
 function takeOff() { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; const u = upAt(nb, P.pos); P.drift.copy(u).multiplyScalar(9); P.thr = .25; lockCourse(); leaving = { b: nb, t: 0, short: true }; audio.boom(.3, 800); toast('Lift off'); }
-const transit = new TransitHolo();
+const transit = new TransitHolo(); let roomsWait = 0;
 ship.interior = new Station(); ship.group.add(ship.interior.group);
 // The rooms are built once, behind the first step inside, or while the ship
 // idles in space (about a second, never in the middle of anything).
@@ -1445,6 +1445,8 @@ function camera(dt, move) {
   // light on the ship
   const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); let sI = 3, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .12 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .15; if (P.pos.length() > 2000 * AU) sI = .6; } sunL.intensity = sI;
   gunsight.classList.toggle('on', !!inside && inside.gun != null);
+  // The rooms take shape between frames, so that the first step inside is instant.
+  if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 4 && !ship.interior.built) ship.interior.prepare(4);
   cabinLamp.visible=!!inside && inside.gun==null;
   if(inside){
     cabinLamp.position.set(0,1.1,.6).applyQuaternion(ship.interior.group.quaternion).applyQuaternion(camQ);

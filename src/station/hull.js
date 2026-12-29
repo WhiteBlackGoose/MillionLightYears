@@ -1,12 +1,106 @@
-// Placeholder: the bare skin.
-import * as THREE from 'three';
-import { VOLS, SKIN, SCALE } from './plan.js';
-import { skin } from './walls.js';
-const k = 13 / SCALE; export const LIFT = { zd: 44 / SCALE, door: 12.6 / SCALE, pad: { x: .34 * k, y: .16 * k, out: 1.24 * k }, y: -(12.6 / SCALE + 1.08 * k), r: .105 * k, seg: 6, cap: .2 * k, cr: .084 * k, plinth: .1575 * k, ramp: .3 * k, house: { x: .17 * k, y: .13 * k, h: .24 * k, door: .085 * k } };
+import { landing } from './hull/landing.js';
+import { propulsion } from './hull/drive.js';
+import { artillery } from './hull/guns.js';
+import { keel } from './hull/keel.js';
+import { habitats } from './hull/rings.js';
+import { collector } from './hull/solar.js';
+import * as T from 'three';
+import { SCALE } from './plan.js';
+import { LIFT as oldLift, outerLift, titanium, finish, fields } from '../craft.js';
+import { V, Yard, paint, shade } from './hull/yard.js';
+import { envelope } from './hull/envelope.js';
+
+const k=13/SCALE;
+const resize=o=>Object.fromEntries(Object.entries(o).map(([a,b])=>[a,typeof b==='number'?b*k:resize(b)]));
+const door=12.6/SCALE;
+export const LIFT={...resize(oldLift),zd:44/SCALE,door,seg:oldLift.seg,y:-door+k*(oldLift.y+oldLift.door)};
+
+function dockLift(body) {
+  const root=new T.Group();
+  root.position.set(0,oldLift.door*k-door,LIFT.zd-oldLift.zd*k);
+  root.scale.setScalar(k); body.add(root);
+  const lift=outerLift(root,{metal:titanium(),light:finish(.24,.24,{emissive:0x63cfff,emissiveIntensity:2})});
+  // Shorter vestibule behind the sill to meet the cylindrical dock skin.
+  root.traverse(m=>{
+    if(m.name!=='Airlock') return;
+    const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const y=p.getY(i);
+      if(y>-.79) p.setY(i,-.79+(y+.79)*.42);
+    }
+  });
+  const update=({out=0,len=3.94-LIFT.zd,car=0,door=0,moving=false,drop=0,cab=0})=>{
+    lift(out,len/k,car,door,moving,drop/k,cab);
+    // Keep the folded head outside the pressure vessel during extension.
+    const head=root.getObjectByName('Lift head').parent;
+    head.position.y=Math.min(head.position.y,-oldLift.door-oldLift.pad.y);
+  };
+  update({});
+  return update;
+}
+
 export function buildShip() {
-  const g = new THREE.Group(), P = [], N = [];
-  for (const v of VOLS) skin(v, SKIN, false, (a, b, c) => { for (const q of [a, b, c]) { P.push(q.p.x, q.p.z, -q.p.y); N.push(q.n.x, q.n.z, -q.n.y); } }, { grow: .13 });
-  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3).applyMatrix4(new THREE.Matrix4().makeScale(1 / SCALE, 1 / SCALE, 1 / SCALE))); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.add(new THREE.Mesh(G, new THREE.MeshStandardMaterial({ color: '#c8ccd2', roughness: .5, metalness: .4 }))); g.scale.setScalar(SCALE);
-  return { group: g, body: g, tips: [new THREE.Vector3(), new THREE.Vector3()], glow: { value: new THREE.Vector3(1, .7, .4) }, thrust: { value: 0 }, legCount: 0, legs: [], setLift() {}, kick() {}, setArray() {}, arrays: () => Array.from({ length: 6 }, () => ({ on: true, out: 1, exposure: .5, area: 800 })), animate() {}, setInside() {} };
+  const group=new T.Group(), body=new T.Group(), plan=new T.Group();
+  group.scale.setScalar(SCALE); group.add(body); body.add(plan);
+  plan.rotation.x=-Math.PI/2; plan.scale.setScalar(1/SCALE);
+  const glow={value:V(1,.68,.35)}, thrust={value:0}, mat=paint(thrust);
+  const panes=envelope(plan,mat);
+  const b=Yard.sized(240000), solar=collector(plan,b,mat);
+  habitats(b);
+  keel(b);
+  const guns=artillery(plan,b,mat);
+  b.mesh(plan,mat,'Primary structure');
+  const stern=Yard.sized(280000);
+  const drive=propulsion(plan,stern,glow);
+  const gear=landing(body,stern,mat);
+  stern.mesh(plan,mat,'Propulsion deck');
+  shade(plan);
+  const {halo,shield,shock}=fields(body,glow);
+  halo.position.z=3.12; halo.scale.setScalar(.68);
+  shield.position.z=-.91;
+  const ease=(v,t,dt,k)=>T.MathUtils.lerp(v,t,1-Math.exp(-dt*k));
+  let last=-1;
+  const setLift=dockLift(body);
+  const st={spread:1,gear:0,spin:0,pow:0,lift:0,open:-.28,ch:0};
+  const ship={
+    group,body,glow,thrust,st,setLift,
+    legs:gear.legs,legCount:gear.legCount,footAt:gear.footAt,
+    setInside(v) {ship.inside=v; panes.visible=!v;},
+    turrets:guns.turrets,
+    setArray:solar.setArray,arrays:solar.arrays,
+    tips:drive.tips,flame:drive.flame,
+    kick() { shock.reduce((a,b)=>a.t>b.t?a:b).t=0; },
+    animate(dt,a) {
+      const acc=a.acc||V(), bank=a.bank??0, g=Math.floor(a.g??-1);
+      const power=Math.max(0,-acc.z), rate=(bank-(st.bk??bank))/Math.max(.004,dt);
+      st.bk=bank;
+      const landed=a.state==="landed"||a.state==="walk";
+      st.gear=ease(st.gear,landed||a.final?1:0,dt,landed?4.7:2.2);
+      st.spread=ease(st.spread,landed?.12:st.ch>.5?.66:1,dt,2.6);
+      gear.step(dt,st.gear,a.legs);
+      if(last>=0&&g>last&&g>=2) ship.kick();
+      last=g;
+      st.pow=ease(st.pow,power,dt,power>st.pow?5:2);
+      st.ch=ease(st.ch,power>.3?1:0,dt,2.5);
+      st.spin+=dt*(.12+st.pow*16);
+      st.open=ease(st.open,power>.01?.05+.25*power:-.28,dt,5);
+      thrust.value=ease(thrust.value,st.pow,dt,4);
+      solar.step(dt,a.sun); guns.step(dt); drive.step(dt,acc,rate);
+      halo.material.uniforms.uI.value=st.pow*1.5;
+      halo.visible=st.pow>.01;
+      const effect=shield.material.uniforms.uI;
+      effect.value=ease(effect.value,(a.rel??0)*(.4+st.pow*.6),dt,3);
+      shield.visible=effect.value>.01;
+      for(const s of shock) {
+        s.t+=dt; s.m.visible=s.t<1.1;
+        if(!s.m.visible) continue;
+        const t=s.t/1.1;
+        s.m.scale.set(2+t*22,2+t*22,1+t*3);
+        s.m.position.z=2+t*9;
+        s.m.material.uniforms.uK.value=(1-t)**2*3.5;
+      }
+    }
+  };
+  ship.animate(0,{acc:V(),g:-1});
+  return ship;
 }

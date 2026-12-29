@@ -13,7 +13,7 @@ const white = 0xe6e5dc, pearl = 0xb4bfca, orange = 0xf05a23, charcoal = 0x303b49
 const carbon = 0x101822, steel = 0x8293a5, silver = 0xe1e6e9, gold = 0xe8a447;
 const copper = 0xbe693e, oxide = 0x675469, ice = 0x83dcff;
 
-function finish(metalness, roughness, options = {}) {
+export function finish(metalness, roughness, options = {}) {
   return new THREE.MeshStandardMaterial({ metalness, roughness, vertexColors: true, ...options });
 }
 
@@ -44,7 +44,7 @@ function armour() {
 }
 
 // Fine machining marks on titanium, with the grain along the stock.
-function titanium() {
+export function titanium() {
   const mat = finish(.76, .33, { side: THREE.DoubleSide });
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying float vGrain;\n' + shader.vertexShader.replace(
@@ -640,7 +640,7 @@ const LH_UNITS = 3.94;
 // pad: the platform's half width, the landing's half depth around the shaft
 // and the whole reach from the door (units).
 export const LIFT = (() => { const zd = -Y0 / SCALE, door = .8, r = .105, house = { x: .17, y: .13, h: .24, door: .085 }, pad = { x: .34, y: .16, out: 1.24 }; return { zd, door, pad, y: -(door + pad.out - pad.y), r, seg: 6, cap: .2, cr: r * .8, plinth: r * 1.5, ramp: .3, house }; })();
-function outerLift(body, { metal, light }) {
+export function outerLift(body, { metal, light }) {
   const L = LIFT, root = pivot(body, V(0, 0, L.zd)), dz = -.25, D = -L.door, V2 = (x, y) => new THREE.Vector2(x, y);
   // A lit vestibule outside the pressure hull: side walls, ceiling panel
   // and the inner door, so the open airlock reads as a room.
@@ -879,7 +879,7 @@ const viewVertex = /* glsl */`
     gl_Position = projectionMatrix * p;
   }`;
 
-function exhaust(parent, at, radius, glow, quad = false) {
+export function exhaust(parent, at, radius, glow, quad = false) {
   const jets = [];
   for (const x of quad ? signs : [0]) for (const y of quad ? signs : [0])
     jets.push(new THREE.ConeGeometry(radius, 1, 16, 1, true).rotateX(PI / 2)
@@ -1018,7 +1018,7 @@ function luminous(glow, intensity) {
   });
 }
 
-function fields(body, glow) {
+export function fields(body, glow) {
   const halo = mesh(body, new THREE.PlaneGeometry(3, 3), new THREE.ShaderMaterial({
     ...add, side: THREE.DoubleSide, forceSinglePass: true,
     uniforms: { uG: glow, uTime: clock, uI: { value: 0 } },
