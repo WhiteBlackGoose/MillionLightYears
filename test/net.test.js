@@ -9,7 +9,7 @@ import { Gate } from '../src/multi.js';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 const me = o => ({ c: 1, k: 'in', p: [0, 1, 2], q: [0, 0, 0, 1], v: [0, 0, 0], s: 0, f: 0, ...o });
-const ship = o => ({ c: 1, T: 5, y: 'h|a', r: 'Rock', t: true, s: 'fly', p: [1, 2, 3], q: [0, 0, 0, 1], D: [0, 0, -1], ...o });
+const ship = o => ({ c: 1, T: 5, y: 'h|a', r: 'Rock', turn: true, s: 'fly', p: [1, 2, 3], q: [0, 0, 0, 1], D: [0, 0, -1], ...o });
 
 test('names: sixteen characters, no markup, nothing invisible', () => {
   assert.equal(cleanName('  Bo <b>x</b>  '), 'Bo bx/b'); assert.equal(cleanName('a'.repeat(40)).length, 16); assert.equal(cleanName('a\u202eb\u0000c\u200bd'), 'abcd');
@@ -75,6 +75,7 @@ test('two connections: who is here, who flies, and who may say what', { skip: ty
   const server = http.createServer(), R = relay(server); await new Promise(r => server.listen(0, '127.0.0.1', r)); const url = `ws://127.0.0.1:${server.address().port}/lan/ws`, once = (n, t) => new Promise(r => { const off = n.on(t, (d, f) => { off(); r([d, f]); }); });
   const a = new Net(url), b = new Net(url), o = cleanOutfit({ suit: 'pulse' }); let p = once(a, 'welcome'); a.start({ id: 'host1', name: 'Anna', outfit: o, host: true }); await p; assert.ok(a.isHost);
   p = Promise.all([once(b, 'welcome'), once(a, 'join')]); b.start({ id: 'guest1', name: 'Bo', outfit: o, host: false }); const [, [j]] = await p; assert.equal(j.name, 'Bo'); assert.equal(b.isHost, false); assert.equal(b.host, 'host1'); assert.equal(b.peers.get('host1').outfit.suit, 'pulse');
+  for (const turn of [false, true]) { p = once(b, 'ship'); a.send('ship', ship({ turn })); assert.equal(cleanShip((await p)[0]).t, turn, 'the frame survives the way'); }
   p = once(b, 'shot'); a.send('shot', { x: 3 }); const [m, from] = await p; assert.equal(m.x, 3); assert.equal(from, 'host1');
   let fake = 0; a.on('ship', () => fake++); a.on('leave', () => fake++); b.send('ship', {}); b.raw({ t: 'leave', id: 'guest1' }); p = once(a, 'after'); b.send('after', {}, 'host1'); await p; assert.equal(fake, 0); // only the host moves the ship
   p = once(b, 'host'); a.stop(); assert.deepEqual((await p)[0], null); p = once(b, 'welcome'); R.drop('guest1'); await p; assert.ok(b.open); b.stop(); server.closeAllConnections(); await new Promise(r => { setTimeout(r, 50); server.close(); });

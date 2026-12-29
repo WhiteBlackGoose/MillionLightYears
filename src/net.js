@@ -46,11 +46,11 @@ export function cleanMe(m) {
 export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384 };
 export const STATES = ['fly', 'descend', 'landed'];
 // The ship as the host has it. y: which system; r: the body it goes with,
-// null in open space; t: in that body's turning frame.
+// null in open space; turn: in that body's turning frame (t is the message's type).
 export function cleanShip(m) {
   if (!num(m?.c) || !num(m.T, 1e25) || !nums(m.p, 3, 1e24) || !quat(m.q) || !STATES.includes(m.s) || !text(m.y, 200) || !(m.r === null || text(m.r))) return null;
   const v = (a, lim) => nums(a, 3, lim) ? [...a] : [0, 0, 0], n = (x, lim, d = 0) => num(x, lim) ? x : d;
-  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.t && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null };
+  const o = { c: m.c, T: m.T, p: [...m.p], q: [...m.q], s: m.s, y: m.y, r: m.r, t: !!m.turn && m.r !== null, w: Math.max(0, n(m.w, 1e60)), D: v(m.D, 2), a: v(m.a, 10), e: v(m.e, 1e8), ea: n(m.ea, 1e12), bk: n(m.bk, 10), W: Math.max(1, n(m.W, 1e30, 1)), hp: n(m.hp, 100, 100), st: n(m.st, 1e25), ct: n(m.ct, 1e25), x: num(m.x, 63) ? m.x | 0 : 0, L: null };
   if (o.s === 'landed') { const L = m.L; if (!L || L.body !== m.r || !nums(L.ship, 3, 1e9) || !quat(L.orientation) || !num(L.clearance, 1e4) || !num(L.lift, 1e4)) return null; o.L = { body: L.body, ship: [...L.ship], orientation: [...L.orientation], clearance: L.clearance, lift: L.lift }; }
   return o;
 }
