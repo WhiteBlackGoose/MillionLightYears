@@ -53,7 +53,7 @@ import { groundBlast } from './craft.js';
 import { buildShip, LIFT } from './station/hull.js';
 import { Station } from './station/station.js';
 import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, nearestStop } from './station/plan.js';
-import { stepBody, newBody } from './station/body.js';
+import { stepBody, newBody, clearance } from './station/body.js';
 import { cabinView, startRide, stepRide, rideView, TransitHolo } from './station/aboard.js';
 import { turnNose } from './attitude.js';
 import { phone, withoutKeys } from './device.js';
@@ -182,7 +182,12 @@ function restoreMotion(a) {
   P.ref = a.ref ? bodies.find(b => b.name === a.ref) || null : null; tracking = a.track && target?.name === a.track ? target : null; P.w = a.w; P.drift.fromArray(a.drift || [0, 0, 0]); D.fromArray(a.D); if (D.lengthSq() < .5) D.copy(F); if (P.w > LOWV && turnAngle(D, F)[1] > .012) unlock(); else if (P.w > LOWV) lockCourse();
   if (a.hold) hold = { n: a.hold.n, w: SET[a.hold.n][0], t: SET[a.hold.n][1], auto: a.hold.auto }; if (a.glide) { glide = true; gaze = false; } EN.last = kinetic(P.w); EN.eta = rapidity(P.w); EN.skip = true;
 }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify({ outfit:st.outfit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: P.pos.toArray(), q: P.q.toArray(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+// Where one stands or floats aboard. On a transit ride: where it leads.
+function savedPlace() { const I = inside || (gaze && gazeFrom?.I); if (!I) return undefined; return { p: (I.ride ? I.ride.pts[I.ride.pts.length - 1] : I.p).toArray(), q: I.q.toArray(), pitch: I.pitch, buck: I.buck, pov: walk.pov }; }
+function restorePlace(a) { const ok = v => Array.isArray(v) && v.every(Number.isFinite); if (!a || P.state === 'walk' || !ok(a.p) || !ok(a.q) || a.p.length !== 3 || a.q.length !== 4) return;
+  ship.interior.build(); const I = newBody(); I.buck = !!a.buck; const p = V().fromArray(a.p); if (!I.buck && !(clearance(p.x, p.y, p.z, 1, null) < 0)) I.buck = true; if (!I.buck) I.p.copy(p);
+  I.q.fromArray(a.q).normalize(); I.body.copy(I.q); I.pitch = THREE.MathUtils.clamp(+a.pitch || 0, -1.45, 1.45); walk.pov = !!a.pov; inside = I; setAboard(true); }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify({ outfit:st.outfit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), aboard: savedPlace(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
     landing:P.state==='landed'?P.landing:undefined,
     parked:P.state==='landed'?walk.parked:undefined,
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } })); } catch { } }
@@ -671,6 +676,7 @@ addEventListener('keydown', e => {
   if (mode === 'flight' && (e.code === 'Insert' || (e.code === 'Escape' && !$('#admin').hidden)) && !paused) { e.preventDefault(); if (!e.repeat) adminMenu(e.code === 'Insert' ? undefined : false); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState?.('AltGraph')) return; if ((e.code === 'Space' || e.code.startsWith('Arrow')) && mode !== 'title') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
   if (mode === 'flight' && inside?.survey && !paused && helpHidden() && ['KeyE', 'KeyO', 'Escape', 'KeyV'].includes(e.code)) { survey(false); return; }
+  if (mode === 'flight' && gaze && !inside && !paused && !dead && helpHidden() && ['KeyE', 'KeyC', 'KeyV', 'Escape'].includes(e.code)) { endGaze(); return; }
   if (mode === 'title' || mode === 'warp') return; if ((e.code === 'Escape' || e.code === 'KeyP') && helpHidden() && mode === 'flight') { setPause(!paused); return; } if (paused) return; if (e.key === '?' || (e.key === 'Escape' && !helpHidden())) { showHelp(helpHidden()); return; } if (!helpHidden()) return;
   if (mode === 'map') { if (e.code === 'KeyM' || e.code === 'Escape') setMode('flight'); return; } if (dead) return;
   // Transit: the mouse or the wheel picks a stop on the hologram, E goes.
@@ -708,7 +714,7 @@ addEventListener('keydown', e => {
         break;
       }
       if (glide) { glide = false; AP = null; toast('Autopilot off'); } else autoGo(); break;
-    case 'KeyC': if (P.state === 'fly' && !hole && !target.star) { gaze = !gaze; glide = false; gz = null; if (gaze) P.w = 0; } break;
+    case 'KeyC': if (P.state === 'fly' && !hole && !target.star) { gazeFrom = null; gaze = true; glide = false; gz = null; P.w = 0; hudT = 0; } break;
     case 'KeyG': if (P.state === 'descend') stopLanding('Landing cancelled'); else if (canLand()) startLanding(); else if (P.state === 'landed') takeOff(); break;
     case 'KeyE':
       if(cave) {leaveCave();break;}
@@ -891,10 +897,17 @@ function surveyView(dt) {
   cam.quaternion.setFromRotationMatrix(m4.lookAt(V(), mid.sub(camPos), U)); shipRel.copy(P.pos).sub(camPos);
 }
 function setAboard(v) { body.classList.remove('survey'); if (inside) inside.survey = null; ship.interior.hands.drop(); ship.setInside(v); ship.interior.group.visible = v; if (!v) transit.close(); }
+// The telescope: E, Esc, C or V bring one back to where one stood, and the
+// ship to where it was (the orbit view carries it along).
+let gazeFrom = null;
+function telescope() { const ref = nb || sys.main; gazeFrom = { I: inside, ref, rel: P.pos.clone().sub(ref.pos), q: P.q.clone(), w: P.w }; leaveInside(); gaze = true; glide = false; gz = null; P.w = 0; hudT = 0; }
+function endGaze() { gaze = false; gz = null; hudT = 0; const G = gazeFrom; gazeFrom = null; if (!G) return; P.pos.copy(G.ref.pos).add(G.rel); P.q.copy(G.q); P.w = G.w; camBase.copy(P.q); inside = G.I; setAboard(true); inside.mx = inside.my = 0; lockPtr(); }
 function leaveInside() { inside = null; setAboard(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); camBase.copy(P.q); }
 const freePtr = () => { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); };
 // The stop whose floor ring one stands on or floats over.
 const atStop = () => { const I = inside; if (!I || I.buck || I.ride || I.gun != null) return null; const n = nearestStop(I.p); return n.d < 1.35 ? n.id : null; };
+// On a transit ring with something to use beside it: what one faces counts.
+const atDesk = I => { const d = I.spot.p.clone().sub(I.p); if (d.length() < 1) return true; return d.setY(0).normalize().dot(V(0, 0, -1).applyQuaternion(I.q).setY(0).normalize()) > .72; };
 function transitGo(to) { transit.close(); if (startRide(inside, to)) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
 // ---------- taking, putting down and throwing loose things (station/hands.js)
 let pressAt = null, windT = 0;
@@ -907,8 +920,8 @@ ship.interior.hands.onset = () => audio.tone(210, .05, .06, 'sine', 120);
 const thing = o => 'the ' + (o.obj.userData.what || 'thing');
 function useSpot() { const I = inside; if (I.ride) return; if (transit.isOpen) { transitGo(transit.take()); return; } if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
   const s = I.spot, stop = atStop();
-  if (s && (!stop || s.p.distanceTo(I.p) < 1)) { if (s.act) { s.act(ship.interior.ctx); return; }
-    if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { leaveInside(); gaze = true; glide = false; gz = null; P.w = 0; toast('Telescope on ' + target.name + ' · C ends it'); } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
+  if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
+    if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { telescope(); toast('Telescope on ' + target.name); } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
     else if (s.id === 'hatch') { if (P.state === 'landed') stepOut(); else toast('The airlock only opens on the ground'); } else if (s.id.startsWith('turret')) { I.gun = +s.id.slice(6); I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
     return; }
   if (stop) { transit.open(stop); return; }
@@ -1576,7 +1589,7 @@ function cabinPrompt(I){
   if(I.gun!=null)return ['Space','Fire · E leaves the gun'];
   if(transit.isOpen)return ['E','Go · mouse or wheel picks'];
   const stop=atStop();
-  if(I.spot && (!stop || I.spot.p.distanceTo(I.p)<1)){
+  if(I.spot && (!stop || atDesk(I))){
     const prompts={wardrobe:'Choose a suit and helmet',map:'Open the star map',solar:'Solar arrays',gaze:'Look through the telescope',hatch:P.state==='landed'?'Step outside':'Airlock locked in flight'};
     return ['E',I.spot.id.startsWith('turret')?'Man the gun':prompts[I.spot.id]??I.spot.hint];
   }
@@ -1626,7 +1639,7 @@ function hud(dt) {
       }); } else walkT = P.state === 'walk' ? walkT : 0; }
   const b = nb, on = P.state !== 'walk' && b && (alt < Math.max(b.atm ? b.atm.top * 1.6 : 0, Math.min(b.R * .4, 150000))); $('#alt').classList.toggle('on', !!on);
   if (on) { const fA = P.state === 'walk' ? walk.pos.distanceTo(P.pos) : 0, hh = P.pos.distanceTo(b.pos) - b.R, d = b.atm ? Math.exp(-Math.max(0, hh) / b.atm.H) * b.atm.press : 0; $('#alt b').textContent = P.state === 'walk' ? dist(fA) + ' to ship' : P.state === 'landed' ? 'On the ground' : dist(Math.max(0, alt - 14)); const vs = upAt(b, P.pos).dot(D) * P.w + upAt(b, P.pos).dot(P.drift); $('#alt p').innerHTML = [P.state === 'fly' ? `${vs < 0 ? '↓' : '↑'} ${dist(Math.abs(vs))}/s` : '', `${b.name}, ${b.label.toLowerCase()}`, `Radius ${dist(b.R)}, gravity ${b.grav} g`, b.atm ? (d > 900 ? 'Crushing pressure' : d < .005 ? 'Edge of the atmosphere' : `Pressure ${d < .1 ? d.toFixed(3) : d.toFixed(2)} atm`) : 'No atmosphere', b.T !== undefined ? `${Math.round(b.T)} °C` : '', b.atm && b.kind === 'rock' && hh < b.atm.cloudH * 1.5 ? WEATHER[wx.f > .05 ? wx.k : 'clear'] : ''].filter(Boolean).join('<br>'); }
-  const l = $('#land'), t = inside ? cabinPrompt(inside) : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
+  const l = $('#land'), t = inside ? cabinPrompt(inside) : gaze ? ['E', gazeFrom ? 'Leave the telescope' : 'Leave the orbit view'] : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
   { const e = $('#energy'), r = e.classList.contains('on') ? e.getBoundingClientRect().bottom + 18 : 230; $('#sheet').style.top = Math.max(230, r) + 'px'; } $('#reticle .hull').style.strokeDasharray = `${P.hull < 99 ? P.hull / 100 : 0} 1`;
 }
 // ---------- loop
@@ -1742,7 +1755,7 @@ function frameBody(now) { fingers?.update(now);
 }
 $('#htut').onclick = () => { showHelp(false); tut.open(); }; $('#ptut').onclick = () => { setPause(false); tut.open(); }; $('#resume').onclick = () => { setPause(false); fullScreen(); }; $('#padmin').onclick = () => { setPause(false); adminMenu(true); }; $('#admin-close').innerHTML = icon('close'); $('#admin-close').onclick = () => adminMenu(false); $('#psound').onclick = () => { $('#psound').textContent = audio.mute() ? 'Sound · Off' : 'Sound · On'; }; // The game is saved, then the landing page opens afresh.
 $('#pexit').onclick = () => { saveNow(); location.reload(); }; $('#phelp').onclick = () => { setPause(false); showHelp(true); }; $('#pmap').onclick = () => { setPause(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); };
-function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); fullScreen(); if (isNew) { const seed = st.seed, outfit = st.outfit; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; spawn(at, dest); started = true; await ready(); restoreMotion(at); if (dest && dest.how !== 'far') await settle(dest); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); if (phone) $('#banner p').textContent = withoutKeys($('#banner p').textContent); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
+function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); fullScreen(); if (isNew) { const seed = st.seed, outfit = st.outfit; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; spawn(at, dest); started = true; await ready(); restoreMotion(at); restorePlace(at?.aboard); if (dest && dest.how !== 'far') await settle(dest); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); if (phone) $('#banner p').textContent = withoutKeys($('#banner p').textContent); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
 // Solar arrays: total output, and a switch for each of the six arrays
 // (port and starboard, fore to aft) and for all of them.
 const solarHolo = new SolarHolo($('#sol-grid'), { set: (k, on) => { ship.setArray(k, on); solarT = 0; }, all: on => { ship.setArray(-1, on); solarT = 0; } });
@@ -1780,7 +1793,7 @@ function touchState() {
     const p = cabinPrompt(I), can = p && p[0] === 'E' ? B(p[1] === 'Transit' ? 'open' : 'hand', p[1], 'KeyE') : p && p[0] === 'U' ? B('seat', 'Sit down', 'KeyU') : null;
     const hand = ship.interior.hands, grab = hand.held ? B('down', hand.spot ? 'Put down' : 'Let go', '', { run: handAct }) : hand.aimed ? B('hand', 'Take ' + thing(hand.aimed).slice(4), '', { run: handAct }) : null, use = can && !/^(Take|Put down|Let go)/.test(p[1]) ? can : null;
     return { kind: 'cabin', stick: true, sprint: true, main: [grab, use].filter(Boolean), holds: [...(I.free ? [H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')] : []), ...(hand.held ? [H('throw', 'Throw', 'throw', v => { if (v) windT = performance.now(); else if (windT) throwIt(); })] : [])], tray: [view, out, B('seat', 'Pilot seat', '', { run: () => $('#visit-seat').click() }), B('person', 'Wardrobe', '', { run: () => $('#visit-wardrobe').click() })], top: MENU }; }
-  if (gaze) return { kind: 'gaze', main: [B('stop', 'Stop orbiting', 'KeyC')], top: MENU };
+  if (gaze) return { kind: 'gaze', main: [B('back', gazeFrom ? 'Leave telescope' : 'Stop orbiting', 'KeyE')], top: MENU };
   if (P.state === 'descend') return { kind: 'land', main: [B('close', 'Cancel landing', 'KeyG')], top: MENU };
   if (P.state === 'landed') return { kind: 'landed', main: [B('person', 'Step out', 'KeyB'), B('up', 'Take off', 'KeyG')], tray: [B('enter', 'Go inside', 'KeyE'), B('orbit', 'Leave planet', 'KeyL'), B('sun', 'Solar arrays', 'KeyO')], top: MENU };
   if (P.state === 'walk') { const near = footDist() < 46, main = [], lamp = B('lamp', 'Light', 'KeyL'), view = B('eye', walk.pov ? 'From behind' : 'First person', 'KeyV');
