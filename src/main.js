@@ -51,6 +51,7 @@ import { bakeDetail } from './detail.js';
 import { noise } from './height.js';
 import { groundBlast } from './craft.js';
 import { buildShip, LIFT } from './station/hull.js';
+import { rich, isRich } from './station/surface.js';
 import { Station } from './station/station.js';
 import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, LOCK, nearestStop } from './station/plan.js';
 import { liftTime, smooth, unsmooth } from './station/motion.js';
@@ -887,7 +888,7 @@ function autoGo() { if(cave || walk.diving) return false; if (!target || hole ||
   if (P.state !== 'fly') return false; leaving = null; head = null; steerT = -1; hold = null; startGlide(); toast('Autopilot: ' + target.name); return true; }
 function takeOff() { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; const u = upAt(nb, P.pos); P.drift.copy(u).multiplyScalar(9); P.thr = .25; lockCourse(); leaving = { b: nb, t: 0, short: true }; audio.boom(.3, 800); toast('Lift off'); }
 const transit = new TransitHolo(); let roomsWait = 0;
-ship.interior = new Station(); ship.group.add(ship.interior.group);
+if (phone) rich(false); ship.interior = new Station({ rich: !phone }); ship.group.add(ship.interior.group);
 // The rooms are built once, behind the first step inside, or while the ship
 // idles in space (about a second, never in the middle of anything).
 function goInside(at) { if (gaze || dead || hole || warp) return; cancelFreeLook(); ship.interior.build(); inside = newBody(); if (at === 'hatch') { inside.buck = false; inside.p.set(0, -44 + 1.05, -8.6); inside.q.setFromAxisAngle(V(0, 1, 0), Math.PI); } if (P.state === 'walk') P.state = 'landed'; setAboard(true); look.on = false; look.yaw = look.pitch = 0; steerT = -1; if(!paused)lockPtr(); toast(inside.buck ? 'In the pilot capsule. Look around, U unbuckles, E back to the outside view' : 'Dock. A ring of light on the floor calls a transit car'); }
@@ -1688,7 +1689,7 @@ let last=performance.now(), avg=16, meterTime=0, meterFrames=0;
 const quality=new Quality(), gpuTimer=new GpuTimer(renderer.getContext());
 // A reduced render scale lowers the canvas resolution itself (the browser
 // scales it up), so post-processing never runs above the rendered size.
-function applyQuality() { const q = quality.settings, pr = Math.min(devicePixelRatio, 1.5) * q.scale; if (Math.abs(renderer.getPixelRatio() - pr) > 1e-3) { renderer.setPixelRatio(pr); resize(); } post.configure({ ...q, scale: 1 }); post.u.uSharp.value = Math.min(.9, Math.max(0, (devicePixelRatio / pr - 1) * .5)); }
+function applyQuality() { rich(!phone && quality.mode !== 'Performance'); const q = quality.settings, pr = Math.min(devicePixelRatio, 1.5) * q.scale; if (Math.abs(renderer.getPixelRatio() - pr) > 1e-3) { renderer.setPixelRatio(pr); resize(); } post.configure({ ...q, scale: 1 }); post.u.uSharp.value = Math.min(.9, Math.max(0, (devicePixelRatio / pr - 1) * .5)); }
 // Shader variants compiled off the critical moment (see Terrain.update).
 { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); for (const [k, n] of [['normal', 3], ['aux', 4], ['morph', 4], ['tile', 3], ['heat', 1]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n));
   Terrain.warm = m => { const sc = new THREE.Scene(), me = new THREE.Mesh(geo, m); me.frustumCulled = false; sc.add(me); try { renderer.compile(sc, cam); } catch {} };
@@ -1775,6 +1776,7 @@ function frameBody(now) { fingers?.update(now);
     if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); } else { simulate(dt); laserStep(dt); botsStep(dt); hud(dt); } }
     if(recording) profile.rendering();
     mist.prepare(renderer, post.rt);
+    if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here);
     if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
     perf?.frame(raw, gpuTimer.ms);
     if(recording) profile.end(raw,post.scale,nb?.terrain?.drawn||0,

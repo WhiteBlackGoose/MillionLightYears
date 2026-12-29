@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { polar } from '../plan.js';
 import { clock } from '../../glsl.js';
+import { join, grain, hullHead, hullBody } from '../surface.js';
 
 export const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 export const tau = Math.PI*2, deg = tau/360, both = [-1,1];
@@ -16,9 +17,9 @@ export const TILE=1, METAL=2, LAMP=3, BLINK=4, CELL=5, HOT=6, GLASS=7, CORE=8;
 // (the rooms behind them are there then); further off they only glow.
 export const CLEAR = { from: 26, to: 38 };
 export function paint(thrust, clear) {
-  const mat = new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45});
+  const mat = join(new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45}));
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uThrust = thrust;
+    shader.uniforms.uThrust = thrust; shader.uniforms.uGrain = { value: grain().a };
     shader.uniforms.uSeconds = clock; if (clear) shader.uniforms.uClearPane = clear;
     shader.vertexShader = 'attribute float finishId; varying vec3 vSurface;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = vec3(uv,finishId);');
@@ -31,6 +32,10 @@ export function paint(thrust, clear) {
       vec2 q=(1.-smoothstep(vec2(w),vec2(w)+a*.8,d))*min(vec2(1.),w*2./a);
       return max(q.x,q.y);
     }
+
+#ifdef RICH
+${hullHead.replace('faceDirection', '1.')}
+#endif
     `+shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       vec2 st=vSurface.xy;
       float kind=floor(vSurface.z+.5),shine=.33,rough=.44,glow=.033;
@@ -69,8 +74,12 @@ export function paint(thrust, clear) {
         ${clear ? `diffuseColor.a=1.-uClearPane*(1.-smoothstep(${CLEAR.from}.,${CLEAR.to}.,length(vViewPosition)));if(diffuseColor.a<.01)discard;` : ''}
       }
       else if(kind==8.){diffuseColor.rgb*=.067+min(uThrust*2.,1.);glow=6.*uThrust;}
+#ifdef RICH
+${hullBody}
+#endif
     `).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');
   };
   if (clear) { mat.transparent = true; mat.customProgramCacheKey = () => 'pane'; }

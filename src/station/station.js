@@ -12,31 +12,51 @@ import { Hands } from './hands.js';
 import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
+import { shader as surface, grain, edges, materialOf, Mirror, join, LAYER } from './surface.js';
 import { furnish } from './rooms/index.js';
 const M4 = THREE.Matrix4, D = Math.PI / 180;
 
-const vertex = /* glsl */`attribute vec3 col,lit,dir;attribute vec4 kind;varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;
-void main(){vP=position;vN=normal;vC=col;vL=lit;vD=dir;vK=kind;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const vertex = /* glsl */`attribute vec3 col,lit,dir;attribute vec4 kind;
+#ifdef RICH
+attribute vec3 edge;varying vec3 vE;
+#endif
+varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;
+void main(){vP=position;vN=normal;vC=col*col;vL=lit;vD=dir;vK=kind;
+#ifdef RICH
+vE=edge;
+#endif
+gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const fragment = /* glsl */`varying vec3 vP,vN,vC,vL,vD;varying vec4 vK;uniform vec3 uEye,uSunD,uSunC;uniform float uTime,uAlarm,uDim;
 float h2(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.3);return fract((p.x+p.y)*p.x);}
 float seam(vec2 p,vec2 s,float w){vec2 f=abs(fract(p/s)-.5)*s;vec2 e=s*.5-f;float d=min(e.x,e.y),a=fwidth(d)+1e-4;return (1.-smoothstep(w,w+a*1.5,d))*clamp(w/a*1.4,0.,1.);}
+#ifdef RICH
+${surface}
+#endif
 void main(){vec3 N=normalize(vN),E=normalize(uEye-vP);vec3 al=vC;float gl=.42;
- if(vK.y>.5){vec2 p=vK.zw;
+ if(vK.y>.5&&vK.y<4.){vec2 p=vK.zw;
   if(vK.y<1.5){vec2 s=vec2(1.05,1.9),id=floor(p/s);float r=h2(id);al*=.9+.16*r;al=mix(al,al*vec3(.86,.93,1.04),step(.78,r));al*=1.-.62*seam(p,s,.012);al*=1.-.2*seam(p+vec2(.2,.35),s*vec2(.5,.333),.006);
    vec2 q=(fract(p/s)-.5)*s;float b=max(abs(q.x)-.36,abs(abs(q.y)-.62)-.13);al*=1.-.25*(1.-smoothstep(0.,.012,abs(b)))*step(.4,r);}
   else if(vK.y<2.5){al*=1.-.5*seam(p,vec2(1.2),.014);vec2 q=p*14.;float w=fwidth(q.x)+fwidth(q.y);float d=smoothstep(.36,.2,length(fract(q)-.5));al*=1.-.3*mix(d,.25,smoothstep(.4,1.2,w));gl=.6;}
   else{al*=.95;al*=1.-.5*seam(p,vec2(1.6,.8),.012);}
  }
+
+#ifdef RICH
+ vec3 c=surface(al,N,E,vK.y,1.)*uDim;
+#else
  vec3 c=al*vL*uDim;vec3 L=normalize(vD+1e-4);float k=length(vD);vec3 Hv=normalize(L+E);float sp=pow(max(dot(N,Hv),0.),48.)*.55+pow(max(dot(N,Hv),0.),9.)*.09;c+=vL*sp*k*gl*uDim;
  float fr=pow(1.-max(dot(N,E),0.),4.);c+=vL*fr*.09;
+#endif
  c+=al*uSunC*max(dot(N,uSunD),0.)*.05;
  if(vK.x>0.)c=mix(c,vC*(.35+vK.x),clamp(vK.x*3.,0.,1.));
  c+=vec3(.6,.05,.02)*uAlarm*(.5+.5*sin(uTime*5.))*.15;gl_FragColor=vec4(c,1.);}`;
 
 export class Station {
-  constructor() {
+  // rich: materials, rounded edges and reflections (surface.js); not on phones.
+  constructor({ rich = true } = {}) {
+    this.rich = rich;
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 } };
+    if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: V() } }); this.mirror = new Mirror(this.u); }
     this.solids = new Solids(); this.spots = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
@@ -44,7 +64,7 @@ export class Station {
   prepare(ms) { if (this.built) return; const t0 = performance.now(), W = this.work ||= this.steps(); do { if (W.next().done) { this.built = true; this.work = null; break; } } while (performance.now() - t0 < ms); this.ms = (this.ms || 0) + performance.now() - t0; }
   build() { this.prepare(1e9); }
   *steps() {
-    this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment });
+    this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }); if (this.rich) join(this.material);
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
     yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
     yield* this.bake(); this.hatches(); this.transit(); this.seat(); this.lock.build(this.kits.dock); tagLD(this.group);
@@ -108,8 +128,10 @@ export class Station {
         for (const l of near) { d.copy(l.p).sub(P); const q = d.length(); if (q > l.r * 1.7) continue; d.divideScalar(q || 1); const f = l.k * Math.max(0, 1 - (q / (l.r * 1.7)) ** 2) ** 2 / (1 + (q / l.r) ** 2 * 2.2), w = f * (Math.max(0, d.dot(N)) * .82 + .2 + .07 * N.y); r += l.c.r * w; g += l.c.g * w; bl += l.c.b * w; sum.addScaledVector(d, f); }
         let open = 1e9; const x = P.x + N.x * .7, y = P.y + N.y * .7, z = P.z + N.z * .7; for (const v of vols) open = Math.min(open, volDist(v, x, y, z)); let ao = THREE.MathUtils.clamp(-open / .7, 0, 1); let s = 1; for (const o of this.solids.near(x, y, z)) s = Math.min(s, Math.max(0, o.dist(x, y, z) / .6)); ao = (.42 + .58 * ao) * (.5 + .5 * s);
         lit[j] = r * ao; lit[j + 1] = g * ao; lit[j + 2] = bl * ao; const S = Math.min(1, sum.length()); sum.normalize().multiplyScalar(S * ao); dir[j] = sum.x; dir[j + 1] = sum.y; dir[j + 2] = sum.z; }
-      const G = new THREE.BufferGeometry(), set = (name, a, s) => G.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); set('position', b.p, 3); set('normal', b.n, 3); set('col', b.c, 3); set('kind', b.k, 4); set('lit', lit, 3); set('dir', dir, 3);
-      const m = new THREE.Mesh(G, this.material); m.name = k.id; k.group.add(m); G.computeBoundingSphere(); k.ball = G.boundingSphere.clone(); k.mesh = m; k.bin = null; tagLD(k.group); this.group.add(k.group); yield; }
+      const G = new THREE.BufferGeometry(), set = (name, a, s) => G.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); const small = (name, a, A, k, f = x => x) => { const q = new A(n * 4); for (let i = 0, j = 0, m = 0; i < n; i++, m++) for (let c = 0; c < 3; c++) q[m++] = f(a[j++]) * k; G.setAttribute(name, new THREE.BufferAttribute(q, 4, true)); }, half = (name, a) => { const q = new Uint16Array(n * 4); for (let i = 0, j = 0, m = 0; i < n; i++, m++) for (let c = 0; c < 3; c++) q[m++] = THREE.DataUtils.toHalfFloat(a[j++]); G.setAttribute(name, new THREE.Float16BufferAttribute(q, 4)); };
+      // Packed: 56 bytes a corner. Colours as square roots, for the dark ones.
+      set('position', b.p, 3); small('normal', b.n, Int8Array, 127, Math.fround); small('col', b.c, Uint8ClampedArray, 255, Math.sqrt); yield; if (this.rich) { half('edge', yield* edges(b.p, b.n)); yield; for (let i = 0; i < n; i++) if (!b.k[i * 4 + 1] && !b.k[i * 4]) b.k[i * 4 + 1] = materialOf(b.c[i * 3], b.c[i * 3 + 1], b.c[i * 3 + 2]); } set('kind', b.k, 4); half('lit', lit); small('dir', dir, Int8Array, 127);
+      const m = new THREE.Mesh(G, this.material); m.name = k.id; if (this.rich) m.layers.enable(LAYER); k.group.add(m); G.computeBoundingSphere(); k.ball = G.boundingSphere.clone(); k.mesh = m; k.bin = null; tagLD(k.group); this.group.add(k.group); yield; }
     this.tris = tris;
     const pane = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vO,vN;void main(){vO=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vO,vN;uniform vec3 uEye;void main(){float f=1.-abs(dot(normalize(vN),normalize(uEye-vO)));gl_FragColor=vec4(.55,.75,.95,.025+.4*f*f*f);}' });
     const pos = [], nor = []; for (const g of this.panes) { const q = g.toNonIndexed(); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); this.glass = new THREE.Mesh(G, pane); this.glass.renderOrder = 3; this.group.add(this.glass); this.panes = null;
