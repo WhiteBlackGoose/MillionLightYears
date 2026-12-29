@@ -10,7 +10,7 @@ const random=()=>V().randomDirection();
 // Keep the whole effect in rotating planet coordinates. Upload only
 // camera-relative positions to avoid precision loss on large planets.
 export function roverEffects(scene,audio){
-  let debris=null,botHit=null; // botHit(b,from,to): a craft or turret on the shot's way (hostiles.js) // fast rock fragments thrown by each hit (laser.js spray)
+  let debris=null,botHit=null,botSplash=null; // botHit(b,from,to): a craft or turret on the shot's way (hostiles.js) // fast rock fragments thrown by each hit (laser.js spray)
   const max=2400,geo=new T.BufferGeometry();
   const attr=(name,n)=>{
     const a=new T.BufferAttribute(new Float32Array(max*n),n).setUsage(T.DynamicDrawUsage);
@@ -237,7 +237,7 @@ export function roverEffects(scene,audio){
           hit=traceProps(props,old,segment.normalize(),length);
           if(hit){s.p.copy(old).addScaledVector(segment,hit.distance);break;}
         }
-        if(botHit){const bh=botHit(b,old,s.p,s.hand,s.ghost);if(bh){s.p.copy(bh.p);hit='bot';break;}}
+        if(botHit){const bh=botHit(b,old,s.p,s.hand,s.ghost);if(bh){s.p.copy(bh.p);s.struck=bh.bot;hit='bot';break;}}
         if(groundGap(b,s.p)<=.035){hit='ground';break;}
         probe.copy(s.p).applyQuaternion(q);
         if(contacts.shipOnly(probe,.22)){hit='ship';break;}
@@ -248,6 +248,7 @@ export function roverEffects(scene,audio){
         }
       }
       if(hit || s.age>=lifetime){
+        botSplash?.(b,s.p,s.hand?'blast':'rover',{ghost:s.ghost,skip:s.struck});
         impact(s,hit,props);shots.splice(i,1);continue;
       }
       const model=models[i];
@@ -279,6 +280,6 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  const api={update,clear,lob,fired:null,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
+  const api={update,clear,lob,fired:null,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;},set botSplash(f){botSplash=f;}};
   return api;
 }

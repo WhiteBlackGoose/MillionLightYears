@@ -1,6 +1,7 @@
 // Playing together: one ship, flown by whoever sits in the pilot's capsule
 // (helm.js), moved by the host's machine. The host sends the ship, everyone sends their own body. What
 // needs the insides of the game comes in as `game` (main.js).
+import { FACE, cleanTally } from './combat/tally.js';
 import { Net, Track, serverInfo, cleanMe, cleanShip, cleanName, cleanOutfit, cleanId, cleanPlace, remember, worldFor, trimWorld, scrub, lerp, slerp, LATE, SHIP, FLAG } from './net.js';
 import { Seat, Held, cleanOrder, cleanHelm } from './helm.js';
 import { Crewmates } from './crewmates.js';
@@ -50,7 +51,7 @@ export class Multi {
   forget() { keep(sessionStorage, ROLE, null); }
   wire() {
     const { net, game } = this;
-    net.on('join', p => { if (this.live) game.toast(`${p.name} joined`); this.show(); }); net.on('peer', () => this.show());
+    net.on('join', p => { if (this.live) game.toast(`${p.name} joined`); this.show(); }); net.on('peer', () => this.show()); net.on('tally', (m, id) => { const p = net.peers.get(id), n = cleanTally(m); if (!p || n === null) return; const first = p.downed === undefined; p.downed = n; if (first) this.send('tally', { n: this.game.downed() }); this.show(); });
     net.on('leave', p => { if (this.live) game.toast(`${p.name} left`); this.crew.forget(p.id); this.show(); });
     net.on('down', () => { this.show(); if (this.live) game.toast('Connection lost · trying again'); });
     net.on('me', (m, id) => { const p = net.peers.get(id), s = cleanMe(m); if (!s) return; (p.track ||= new Track()).push(s, performance.now()); game.tick(); });
@@ -134,8 +135,8 @@ export class Multi {
     const was = document.activeElement?.closest?.('#crew .nick') ? document.activeElement : null; // being typed in: keep it
     el.replaceChildren(); const row = document.createElement('div'); row.className = 'addr';
     for (const ip of hosts.slice(0, 3)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.title = 'Copy the address'; b.setAttribute('aria-label', `Copy http://${ip}:${i.port}`); const t = document.createElement('span'); t.innerHTML = '<b></b><i></i>'; t.children[0].textContent = ip; t.children[1].textContent = ':' + i.port; b.append(t); b.insertAdjacentHTML('beforeend', icon('copy')); b.onclick = async () => { const ok = await copy(`http://${ip}:${i.port}`); b.classList.toggle('done', ok); b.querySelector('.ico').outerHTML = icon(ok ? 'check' : 'close'); setTimeout(() => { b.classList.remove('done'); const s = b.querySelector('.ico'); if (s) s.outerHTML = icon('copy'); }, 1400); }; row.append(b); }
-    const who = document.createElement('ul'); const add = (name, flies, me) => { const li = document.createElement('li'); li.innerHTML = icon(flies ? 'ship' : 'person'); li.append(me ? was || this.nick() : name); if (me) li.className = 'me'; if (flies) li.title = 'Flies the ship'; who.append(li); };
-    add(this.me.name || 'Crew', !this.passenger, true); for (const p of this.peers.values()) add(p.name, p.id === this.pilot, false); el.append(row, who); if (this.net && !this.net.open) el.classList.add('off'); else el.classList.remove('off');
+    const who = document.createElement('ul'); const add = (name, flies, me, n) => { const li = document.createElement('li'); li.innerHTML = icon(flies ? 'ship' : 'person'); li.append(me ? was || this.nick() : name); if (me) li.className = 'me'; if (flies) li.title = 'Flies the ship'; if (n) { const b = document.createElement('b'); b.className = 'downs'; b.title = 'Enemies downed'; b.innerHTML = FACE.hover; b.append(n); li.append(b); } who.append(li); };
+    add(this.me.name || 'Crew', !this.passenger, true, this.game.downed()); for (const p of this.peers.values()) add(p.name, p.id === this.pilot, false, p.downed); el.append(row, who); if (this.net && !this.net.open) el.classList.add('off'); else el.classList.remove('off');
     if (was) { this.keeping = true; was.focus({ preventScroll: true }); this.keeping = false; }
   }
   // One's own name in the list is a field: type, Enter, and everybody sees it.

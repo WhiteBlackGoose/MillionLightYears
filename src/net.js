@@ -44,7 +44,7 @@ export function cleanMe(m) {
   if (walk) { o.b = m.b; if (num(m.l, 1) && m.l >= 0) o.l = m.l; } if (quat(m.h)) o.h = [...m.h];
   if (!walk && nums(m.a, 4, 3) && [0, 1, 2, 3].includes(m.a[0]) && m.a.every(v => v >= 0) && m.a.slice(1).every(v => v <= 1)) o.a = [...m.a]; return o;
 }
-export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384, aim: 32768, blast: 65536 };
+export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384, aim: 32768, blast: 65536, mend: 131072 };
 export const STATES = ['fly', 'descend', 'landed'];
 // The ship as the host has it. y: which system; r: the body it goes with,
 // null in open space; turn: in that body's turning frame (t is the message's type).

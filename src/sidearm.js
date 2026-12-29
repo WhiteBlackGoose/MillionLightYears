@@ -11,7 +11,7 @@ export class Sidearm {
   get charge() { return this.kind === 'laser' ? 1 - this.warm : this.kind ? 1 - this.cool[this.kind] / WEAPONS[this.kind].every : 1; }
   // able: hands free for it. Returns the kind that fires now, or null.
   step(dt, able, fire) {
-    this.beam = false; if (!this.lit) this.warm = Math.max(0, this.warm - dt / WEAPONS.laser.rest); this.lit = false; if (this.tired && this.warm < .35) this.tired = false;
+    this.beam = false; if (!this.lit) this.warm = Math.max(0, this.warm - dt / WEAPONS.laser.rest); this.lit = false; if (this.tired && !this.warm) this.tired = false;
     if (able && fire && !this.pick) this.pick = 1; // the trigger with bare hands draws the pistol
     const want = able && this.pick ? this.name : null;
     for (const k in this.cool) this.cool[k] = Math.max(0, this.cool[k] - dt);

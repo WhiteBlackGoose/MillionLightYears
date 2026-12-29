@@ -8,9 +8,13 @@ export const WEAPONS = {
   nose: { dmg: 11, every: 1 / 9, speed: 4500, range: 9000, col: [1.2, 6, 10], w: .42, len: 44 }, // the pilot's own fixed guns
   rover: { dmg: 44, every: .48 },
   pistol: { dmg: 13, every: .24, speed: 1900, range: 1400, col: [2, 10, 6], w: .06, len: 40 }, // precise and quick
-  // The hand laser: the weakest by the second, but it never stops: a bite every tenth, 6 s until it is hot.
-  laser: { dmg: 3, every: .1, range: 260, col: [11, .9, 3.4], w: .017, hot: 6, rest: 3.5 },
+  // The hand laser: the weakest by the second, but it never stops: a bite every tenth, 10 s until it is hot, then 1 s of rest.
+  laser: { dmg: 3, every: .1, range: 260, col: [11, .9, 3.4], w: .022, hot: 10, rest: 1 },
   blast: { dmg: 34, every: 1.15 }, // a plasma charge like the rover's, thrown by hand
 };
+// What bursts also hurts whoever is near it (radius in m), and cracks armour:
+// a walker is made to be fought with it.
+export const BURST = { blast: 9, rover: 12, armour: { crab: 2.3, turret: 1.6 } };
+export const burstDamage = (dmg, d, R) => d >= R ? 0 : dmg * .85 * (1 - d / R) ** .7;
 export const perSecond = k => WEAPONS[k].dmg / WEAPONS[k].every;
 export const POWER = ['missile', 'turret', 'rover', 'blast', 'pistol', 'laser'];

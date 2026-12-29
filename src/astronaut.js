@@ -1,6 +1,7 @@
 import {SwimCycle} from './swimming.js';
 import {outfit} from './outfits.js';
 import {makeBlaster} from './blaster.js';
+import {makeTool} from './extinguisher.js';
 import { exhaust, makeWake } from './exhaust.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -746,8 +747,9 @@ function aimRig(hips,chest,head,[left,right],holster) {
   function pose(dt,aim,pov,walking) {
     const on=aim?.on??0, heavy=aim?.kind==='blast';
     if(on>0 && !cache.has(aim.kind)) {
-      cache.set(aim.kind,makeBlaster(aim.kind));
-      if(!heavy) cradle=holster();
+      const tool=aim.kind==='foam' || aim.kind==='weld';
+      cache.set(aim.kind,tool?makeTool(aim.kind):makeBlaster(aim.kind));
+      if(!heavy && !tool) cradle??=holster();
     }
     const gun=cache.get(aim?.kind);
     if(active!==gun) {
@@ -757,7 +759,7 @@ function aimRig(hips,chest,head,[left,right],holster) {
       kick=velocity=0;
       if(!gun) return;
       gun.group.userData.gun=true; chest.add(gun.group);
-      if(!heavy) right.thigh.add(cradle);
+      if(cradle && !heavy && aim.kind!=='foam' && aim.kind!=='weld') right.thigh.add(cradle);
     }
     const {position,quaternion}=gun.group;
     const take=smoothstep(on,0,.24), lift=smoothstep(on,.24,1);

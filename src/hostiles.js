@@ -18,7 +18,7 @@ import * as T from 'three';
 import { buildBot } from './bot-models.js';
 import { faceDir, dirFace } from './height.js';
 import { groundHit } from './combat/ground-hit.js';
-import { WEAPONS } from './combat/weapons.js';
+import { WEAPONS, BURST, burstDamage } from './combat/weapons.js';
 import { THREAT, OPEN_SPACE } from './combat/threat.js';
 import { boltView } from './combat/bolts.js';
 
@@ -597,7 +597,8 @@ export function hostiles(scene, audio, laser) {
       // Right before the eye a bolt is slim: its halo must not flash across the view.
       t2.copy(rel).addScaledVector(vv, -len / (sp || 1)); boltsV.put(t2, rel, s.col, s.w * near1(Math.min(d, t2.length())));
     }
-    for (const [who, B] of beams) { if (now - B.t > (who === 'me' ? .04 : .2) || B.b !== gBody) { beams.delete(who); continue; } const at = q => V().copy(q).applyQuaternion(B.b.spinQ).add(B.b.pos).sub(camPos), f = .85 + .15 * Math.sin(now * 70); boltsV.put(at(B.a), at(B.p), LASER.col, LASER.w * f, f); }
+    // One's own beam: drawn in every picture it was held in, however long that picture took. White inside, coloured around.
+    for (const [who, B] of beams) { if (B.b !== gBody || (who === 'me' ? !B.held : now - B.t > .3)) { beams.delete(who); continue; } B.held = false; const at = q => V().copy(q).applyQuaternion(B.b.spinQ).add(B.b.pos).sub(camPos), f = .94 + .06 * Math.sin(now * 40), a = at(B.a), z = at(B.p); boltsV.put(a, z, LASER.col, LASER.w * f, 1); boltsV.put(a, z, [9, 7.5, 8.5], LASER.w * .3, 1); }
     // The line of a lancer that is aiming: thin at first, bright just before it fires.
     for (const m of bots) if (m.charge > 0 && m.aimP && m.b) { const at = q => V().copy(q).applyQuaternion(m.b.spinQ).add(m.b.pos).sub(camPos), a = at(muzzle(m, V())), z = at(m.aimP), k = 1 - m.charge / CHARGE; boltsV.put(a, z, m.cls.gun.col, .006 + .012 * k * k, .12 + .7 * k * k); }
     for (let i = streaks.length - 1; i >= 0; i--) { const s = streaks[i], k = 1 - s.t / STREAK; if (k <= 0 || s.dom === 'g' && s.b !== gBody) { streaks.splice(i, 1); continue; } s.t += c.dt; if (s.v) { s.a.addScaledVector(s.v, c.dt); s.p.addScaledVector(s.v, c.dt); }
@@ -746,9 +747,18 @@ export function hostiles(scene, audio, laser) {
     for (const o of [...bots]) { const d = worldOf(o, V()).distanceTo(h.p), R = o.dom === 's' ? WEAPONS.missile.blast : WEAPONS.missile.blastGround; if (d < R && !ghost) damage(o, WEAPONS.missile.dmg * (1 - d / R) ** .8, true, null); }
     const d = h.p.distanceTo(camPos); audio.boom(Math.min(1, 300 / (1 + d / 50)), 160);
   }
+  // A charge or a missile has burst at p (the body's frame) on b: everybody near is hurt and thrown back. skip: who was hit squarely.
+  function splash(b, p, kind, { ghost = false, skip = null } = {}) {
+    if (b !== gBody) return 0; const w = WEAPONS[kind], R = kind === 'missile' ? w.blastGround : BURST[kind]; let n = 0;
+    for (const m of [...bots]) { const q = m.dom === 'g' ? m.b === b && m.p : m.o; if (!q || m === skip || !m.alive) continue; const d = Math.max(0, q.distanceTo(p) - (m.R || 1.5) * .7), a = burstDamage(w.dmg * (kind === 'missile' ? 1 : BURST.armour[m.kind] || 1), d, R); if (!(a > 0)) continue; n++;
+      if (m.dom === 'g' && m.kind !== 'turret') m.v.addScaledVector(t2.copy(q).sub(p).normalize(), (m.kind === 'crab' ? 1.5 : 12) * (1 - d / R)); if (!ghost) damage(m, a, true, null); }
+    return n;
+  }
+  // The same for a ship's missile that struck the ground (world point).
+  const missileGround = (b, pw, ghost) => splash(b, V().copy(pw).sub(b.pos).applyQuaternion(b.terrain.qi), 'missile', { ghost });
   // Rover shots (rover-fx.js), in the body's frame.
   function roverHit(b, a, p, hand = false, ghost = false) {
-    for (const m of bots) { const q = m.dom === 'g' ? m.b === b && m.p : b === gBody && m.o; if (!q) continue; const [d, t] = segDist(t0.copy(a).sub(q), t1.copy(p).sub(q)); if (d < Math.max(1.8, (m.R || 2) + .5)) { const at = a.clone().lerp(p, t); if (!ghost) damage(m, WEAPONS[hand ? 'blast' : 'rover'].dmg, true, m.dom === 'g' ? at : null); return { p: at }; } }
+    for (const m of bots) { const q = m.dom === 'g' ? m.b === b && m.p : b === gBody && m.o; if (!q) continue; const [d, t] = segDist(t0.copy(a).sub(q), t1.copy(p).sub(q)); if (d < Math.max(1.8, (m.R || 2) + .5)) { const at = a.clone().lerp(p, t); if (!ghost) damage(m, WEAPONS[hand ? 'blast' : 'rover'].dmg * (BURST.armour[m.kind] || 1), true, m.dom === 'g' ? at : null); return { p: at, bot: m }; } }
     return null;
   }
   // The hand laser: a steady beam, felt in small bites. c.beam: { p, end, dmg } in the body's frame (dmg 0: somebody else's).
@@ -756,9 +766,9 @@ export function hostiles(scene, audio, laser) {
   function beam(b, from, to, dt, who = 'me') {
     let end = to.clone(), best = 2, on = null; if (b !== gBody) return end; const tG = groundHit(b, from, to, true); if (tG >= 0) end = from.clone().lerp(to, tG);
     for (const m of bots) { const q = m.dom === 'g' ? m.b === b && m.p : m.o; if (!q || !m.alive) continue; const [d, t] = segDist(t0.copy(from).sub(q), t1.copy(end).sub(q)); if (d < Math.max(.9, m.R || 1.5) && t < best) { best = t; on = m; } }
-    if (on) end = from.clone().lerp(end, best); const B = beams.get(who) || { bite: 0, tell: 0 }; Object.assign(B, { b, a: from.clone(), p: end, t: now }); beams.set(who, B);
+    if (on) end = from.clone().lerp(end, best); const B = beams.get(who) || { bite: 0, tell: 0 }; Object.assign(B, { b, a: from.clone(), p: end, t: now, held: true }); beams.set(who, B);
     if (who !== 'me') return end; B.bite += dt; if ((B.tell -= dt) <= 0) { B.tell = .1; if (share || follow) out.push({ t: 'beam', b: b.name, p: arr(from), e: arr(end) }); }
-    if (B.bite >= LASER.every) { B.bite %= LASER.every; const n = V().copy(from).sub(end).normalize(); sparkAt('g', b, end.clone().addScaledVector(n, .08), on ? 12 : 4, LASER.col, on ? .5 : .3, n); if (on) damage(on, LASER.dmg, true, null); }
+    if (B.bite >= LASER.every) { const bites = Math.floor(B.bite / LASER.every + 1e-6); B.bite -= bites * LASER.every; const n = V().copy(from).sub(end).normalize(); sparkAt('g', b, end.clone().addScaledVector(n, .08), on ? 12 : 4, LASER.col, on ? .5 : .3, n); if (on) damage(on, LASER.dmg * bites, true, null); }
     return end;
   }
   // The player is hit: ship hull is main.js's; the suit is kept here.
@@ -791,5 +801,5 @@ export function hostiles(scene, audio, laser) {
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };
   const counts = () => ({ shots: stats.shots || 0, now: +now.toFixed(2), bots: bots.length, far: groups.filter(g => g.far).length, bolts: bolts.length, streaks: streaks.length });
-  return { set probe(f) { probe = f; }, update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, roverHit, beam, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
+  return { set probe(f) { probe = f; }, update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, missileGround, splash, roverHit, beam, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
 }

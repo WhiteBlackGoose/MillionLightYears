@@ -45,16 +45,26 @@ export function wounds({ ship, laser, audio, HOST, place }) {
     u.uDim.value = dim; u.uAlarm.value = alarm; if (!fire) u.uFire.value.w = 0; }
   const sparksAt = (p, n, k, hot) => { const at = V(p.x, p.z, -p.y), m = V(n.x, n.z, -n.y); fx.burst(frame, k, (i, o) => { o.p.copy(at); o.v.randomDirection().addScaledVector(m, 1.1).multiplyScalar(rnd(.6, 3.2)); o.t = 0; o.life = rnd(.2, .7); o.size = rnd(.012, .03); o.heat = hot; o.drag = .8; }); };
 
+  // Foam from p (station metres) along `to`, d long.
+  function stream(p, to, d) { const life = .3 + d / 32, drag = 1.6, k = drag / (1 - Math.exp(-drag * life)); for (let i = 0; i < 3; i++) { const m = to.clone().add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(.03 + d * .045)).multiplyScalar(k); fx.puff(frame, V(p.x, p.z, -p.y), V(m.x, m.z, -m.y), life * rnd(.85, 1.1), .05, [.93, .97, 1], { fall: false, grow: 5 + d * .9, drag, kind: 1, a: .62, delay: i * .016 }); } }
+  // A crewmate at work: from the nozzle, relative to the eye, along dir (world axes).
+  function mateSpray(m, dir, weld) { qi.copy(q).invert(); const p = toStation(m.clone().sub(ship.group.position), qi), t = toStation(dir.clone(), qi); if (weld) sparksAt(p.addScaledVector(t, .1), t, 3, 1); else stream(p, t.multiplyScalar(5), 5); }
   // c: { dt, I (who is aboard), hold (E held), on (HUD shown), cam, up (away from the ground, world, or null), air 0..1, inRoom }
   function step(c) {
     if (HOST.on && warm > 0) { if (warm-- === 4) { warmers = [new Blaze(), new Blaze(true)]; ship.plan.add(...warmers); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(9, 3)); g.setAttribute('at', new T.Float32BufferAttribute(9, 3)); const m = new T.Mesh(g, scorchMat()); m.frustumCulled = false; ship.plan.add(m); warmers.push(m); } else if (!warm) { for (const m of warmers) m.removeFromParent(); warmers = null; } }
     working = near = null; if (!D.any && !vis.size && !healed.length) { if (shown !== -1) { shown = -1; el.className = ''; dots.replaceChildren(); st.setMood(null); } return 0; }
     const { dt, I } = c, inside = !!I, busy = inside && !I.buck && !I.ride && !I.eva && I.gun == null && !I.survey; D.calm = !HOST.on; D.step(dt);
     // Mending.
-    const id = busy ? D.near(I.p) : null; near = id;
-    if (id && c.hold) { const was = D.state(id); D.work(id, dt); working = id; const now = D.state(id), v = vis.get(id); if ((workT -= dt) < 0 && v) { workT = was === 'burning' ? .05 : .09;
-        if (was === 'burning') { const from = V(I.p.x, I.p.y + .15, I.p.z), to = v.foot.clone().sub(from).add(V(rnd(-.3, .3), rnd(0, .7), rnd(-.3, .3))); fx.puff(frame, V(from.x, from.z, -from.y), V(to.x, to.z, -to.y).multiplyScalar(2.3), .55, .1, [.9, .95, 1], { fall: false, grow: 3.5, drag: 1.4, kind: 1, a: .55 }); if (Math.random() < .35) audio.boom(.035, 3200); }
-        else { const p = v.wall.clone(); p.y = I.p.y - .1; p.addScaledVector(v.n, .05); sparksAt(p, v.n, 5, 1); fx.puff(frame, V(p.x, p.z, -p.y), ZERO, .08, .16, [9, 14, 22], { fall: false, grow: .2, drag: 0 }); if (Math.random() < .5) audio.tone(rnd(90, 150), .06, .03, 'sawtooth', 70); } }
+    // Outside (c.foot: from the ship's middle to the person, world axes; or afloat) with the jet, at what one looks at.
+    qi.copy(q).invert(); const afoot = !busy && (c.foot || I?.eva && !I.ride) ? (c.foot ? toStation(c.foot.clone(), qi) : I.p) : null;
+    const id = busy ? D.near(I.p) : afoot ? D.nearOut(afoot, toStation(ship.group.position.clone().negate(), qi), toStation(V(0, 0, -1).applyQuaternion(c.cam.quaternion), qi)) : null; near = id;
+    if (id && c.hold) { const was = D.state(id); D.work(id, dt); working = id; const now = D.state(id), v = vis.get(id); if (v) { v.doing = was === 'burning' ? 'foam' : 'weld'; v.afoot = !!afoot; v.eyeY = I ? I.p.y - .1 : 0; } if ((workT -= dt) < 0 && v) { workT = was === 'burning' ? .05 : .09;
+        const m = c.nozzle?.(), jet = m ? toStation(m.sub(ship.group.position), qi) : null, hole = v.wall.clone().addScaledVector(v.n, .05).setY(I && !afoot ? I.p.y - .1 : 0);
+        if (jet) { // out of the tool in the hands: a dense stream, and white steam where it lands
+          const goal = afoot ? v.out.clone() : was === 'burning' ? v.foot.clone().add(V(rnd(-.25, .25), rnd(.1, .7), rnd(-.25, .25))) : hole, to = goal.clone().sub(jet), d = to.length();
+          if (was === 'burning') { stream(jet, to, d); const p = goal.addScaledVector(afoot ? v.outN : v.n, .1); fx.puff(frame, V(p.x, p.z, -p.y), V(rnd(-.5, .5), rnd(.5, 1.6), rnd(-.5, .5)), rnd(.7, 1.3), .25, [.85, .88, .9], { fall: false, grow: afoot ? 7 : 3.5, drag: 1, kind: 1, a: .4, delay: Math.min(.5, d / 40) }); if (Math.random() < .5) audio.boom(.035, 3200); }
+          else { sparksAt(goal, afoot ? v.outN : v.n, 8, 1); fx.puff(frame, V(goal.x, goal.z, -goal.y), ZERO, .08, afoot ? .3 : .16, [9, 14, 22], { fall: false, grow: .2, drag: 0 }); if (d > 1) for (let k = 0; k < 3; k++) { const p = jet.clone().addScaledVector(to, Math.random()); fx.puff(frame, V(p.x, p.z, -p.y), ZERO, .07, .03, [2, 6, 13], { fall: false, grow: 1, drag: 0 }); } if (Math.random() < .5) audio.tone(rnd(90, 150), .06, .03, 'sawtooth', 70); } }
+      }
       if (now !== was) { audio.tone(was === 'burning' ? 440 : 520, .16, .08, 'sine', was === 'burning' ? 560 : 780); if (now === 'ok') healed.push({ id, t: 1.6 }); } }
     // What there is to see.
     qi.copy(q).invert(); const up = c.up ? toStation(a0.copy(c.up), qi) : null; let burning = false;
@@ -73,15 +83,17 @@ export function wounds({ ship, laser, audio, HOST, place }) {
     el.classList.toggle('show', !!c.on);
     let me = dots.querySelector('.me'); if (inside && !I.eva) { if (!me) { me = document.createElementNS(NS, 'circle'); me.setAttribute('class', 'me'); me.setAttribute('r', 4); dots.append(me); } const [x, y] = flat(I.p); me.setAttribute('cx', x.toFixed(1)); me.setAttribute('cy', y.toFixed(1)); } else me?.remove();
     // Marks in the room, or at the edge of the picture: the way to go.
-    const seen = c.on && busy, L = seen ? [...D.bad].map(k => ({ k, w: D.w.get(k) })).sort((a, b) => a0.set(...a.w.at).distanceTo(I.p) - a0.set(...b.w.at).distanceTo(I.p)).slice(0, 2).map(o => o.k) : [], cq = c.cam.quaternion, tan = Math.tan(c.cam.fov * Math.PI / 360);
-    for (const v of vis.values()) { if (!L.includes(v.id)) { v.mark.className = ''; continue; } const w = D.w.get(v.id), d = a0.set(...w.at).distanceTo(I.p), p = toWorld(b0.copy(v.wall).setY(w.at[1] + .2), q).add(ship.group.position).applyQuaternion(qi.copy(cq).invert());
+    const seen = c.on && (busy || afoot), who = afoot || I?.p, spot = w => afoot ? w.out : w.at, L = seen ? [...D.bad].filter(k => spot(D.w.get(k))).map(k => ({ k, w: D.w.get(k) })).sort((a, b) => a0.set(...spot(a.w)).distanceTo(who) - a0.set(...spot(b.w)).distanceTo(who)).slice(0, 2).map(o => o.k) : [], cq = c.cam.quaternion, tan = Math.tan(c.cam.fov * Math.PI / 360);
+    for (const v of vis.values()) { if (!L.includes(v.id)) { v.mark.className = ''; continue; } const w = D.w.get(v.id), d = a0.set(...spot(w)).distanceTo(who), p = toWorld(afoot ? b0.copy(v.out) : b0.copy(v.wall).setY(w.at[1] + .2), q).add(ship.group.position).applyQuaternion(qi.copy(cq).invert());
       let x = p.x / (tan * c.cam.aspect), y = p.y / tan, z = -p.z; const off = z <= .05 || Math.abs(x) > z * .9 || y > z * .82 || y < z * -.45; if (off) { const k = Math.max(Math.abs(x) / .9, y > 0 ? y / .82 : -y / .45, 1e-3); x /= k; y /= k; } else { x /= z; y /= z; }
       const f = w.fire > 0 ? 'flame' : 'wrench'; if (v.ic !== f) { v.ic = f; v.mark.firstChild.nextSibling.innerHTML = icon(f); } const cls = `on ${f}${v.id === id ? ' near' : ''}${working === v.id ? ' work' : ''}`; if (v.mark.className !== cls) v.mark.className = cls;
-      v.mark.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; const t = d > 3 ? Math.round(d) + ' m' : ''; if (v.mark.lastChild.textContent !== t) v.mark.lastChild.textContent = t; v.mark.querySelector('.prog path').style.strokeDasharray = `${D.progress(v.id).toFixed(3)} 2`; }
+      v.mark.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; const t = afoot && v.id === id ? 'E' : d > 3 ? Math.round(d) + ' m' : ''; if (v.mark.lastChild.textContent !== t) v.mark.lastChild.textContent = t; v.mark.querySelector('.prog path').style.strokeDasharray = `${D.progress(v.id).toFixed(3)} 2`; }
     // What the fire costs whoever stands in it.
     return inside && !I.buck && !I.eva && (!I.ride || I.ride.climb) ? D.scald(I.p) * dt : 0;
   }
   let warmers = null, near = null;
-  return { damage: D, strike: strikeShip, shipPoint, hit, step, get near() { return near; }, get working() { return working; }, get bad() { return D.bad; }, state: id => D.state(id), at: p => D.state(roomAt(p).id),
+  return { mateSpray, damage: D, strike: strikeShip, shipPoint, hit, step, get near() { return near; }, get working() { return working; },
+    // What is being worked at, relative to the eye in world axes, and with what.
+    get task() { const v = working && vis.get(working); if (!v) return null; const out = v.afoot; return { kind: v.doing, at: toWorld(out ? v.out.clone() : v.doing === 'foam' ? v.foot.clone().setY(v.foot.y + .4) : v.wall.clone().setY(v.eyeY), q).add(ship.group.position) }; }, get bad() { return D.bad; }, state: id => D.state(id), at: p => D.state(roomAt(p).id),
     save: () => D.any ? D.exportState() : undefined, load(o) { for (const v of [...vis.values()]) drop(v); D.importState(o); D.take(); had = D.bad.size + D.burning; }, reset() { for (const v of [...vis.values()]) drop(v); if (D.any) D.reset(); had = 0; } };
 }

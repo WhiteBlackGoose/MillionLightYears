@@ -58,6 +58,10 @@ export class ShipDamage {
   progress(id) { const s = this.w.get(id); return !s ? 1 : s.fire > 0 ? 1 - s.fire : s.hp / RULES.full; }
   // The place to mend within reach of p.
   near(p, r = 1.9) { let best = null, d = r; for (const [id, s] of this.w) { if (!s.hurt) continue; const q = Math.hypot(p.x - s.at[0], p.y - s.at[1], p.z - s.at[2]); if (q < d) { d = q; best = id; } } return best; }
+  // The same from outside: p is the person, eye and dir the look. The jet
+  // reaches far, for mending one has to come closer. Only from its own side.
+  nearOut(p, eye, dir, jet = 45, weld = 14) { let best = null, c = .94; for (const [id, s] of this.w) { if (!s.hurt || !s.out) continue; const x = s.out[0], y = s.out[1], z = s.out[2], d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d > (s.fire > 0 ? jet : weld) || s.n && (p.x - x) * s.n[0] + (p.y - y) * s.n[1] + (p.z - z) * s.n[2] < -2) continue;
+    const a = x - eye.x, b = y - eye.y, e = z - eye.z, k = (a * dir.x + b * dir.y + e * dir.z) / Math.max(1e-6, Math.hypot(a, b, e)); if (k > c) { c = k; best = id; } } return best; }
   // What the fire costs a person at p every second.
   scald(p) { if (!this.w.size) return 0; const s = this.w.get(sectionAt(p)); if (!s || !(s.fire > 0)) return 0; const d = Math.hypot(p.x - s.at[0], p.y - s.at[1], p.z - s.at[2]); return RULES.scald * s.fire * Math.max(.22, Math.min(1, 1.35 - d / 7)); }
   exportState() { return { v: 1, w: [...this.w].map(([id, s]) => ({ id, hp: +s.hp.toFixed(1), fire: +s.fire.toFixed(3), hurt: +s.hurt, t: Math.round(s.t), alone: Math.round(s.alone), at: s.at, out: s.out, n: s.n })) }; }

@@ -557,6 +557,7 @@ export function shipLaser(scene, audio, env) {
         if (hit) {
           if (m.kind === 'splitter' && isRock(hit.b) && hit.b.terrain) splitter(hit.b, m.dir, ctx, hit.p);
           else deposit(hit.b, hit.p, MISSILE, 'missile', { ...ctx, dir: m.dir });
+          if (hit.b?.terrain) ctx.onGroundHit?.(hit.b, hit.p, !!m.ghost);
           const d = hit.p.distanceTo(camPos);
           audio.boom(Math.min(1, 300 / (1 + d / 50)), 160); audio.boom(Math.min(.8, 200 / (1 + d / 50)), 600);
         }
