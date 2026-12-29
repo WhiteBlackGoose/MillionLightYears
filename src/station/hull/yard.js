@@ -94,6 +94,13 @@ function colour(c) {
   if (!tint.has(c)) tint.set(c,new T.Color(c));
   return tint.get(c);
 }
+// Sides for something round of radius r, so that its outline stays within 9 mm
+// of a true circle (thin struts: as they are). A multiple of n: corners that meet other parts stay put.
+export function sides(r,n,part=1) {
+  if(r<.13) return n;
+  const want=Math.min(72,Math.PI/Math.acos(1-.009/r))*part;
+  return n*Math.max(1,Math.ceil(want/n-.15));
+}
 const shapes = new Map();
 function cached(key,make) {
   if (!shapes.has(key)) shapes.set(key,make());
@@ -166,19 +173,22 @@ export class Yard {
     this.put(cached('box',()=>new T.BoxGeometry()),m,c,k,w,h);
   }
   ball(c,x,y,z,r,h=r,n=20,k=METAL) {
+    n=sides(Math.max(r,h),n);
     const m=this.f.clone().multiply(new T.Matrix4().makeScale(r,h,r).setPosition(x,y,z));
     this.put(cached('b'+n,()=>new T.SphereGeometry(1,n,Math.ceil(n*.6))),m,c,k,tau*r,Math.PI*h);
   }
   cyl(c,y,h,r,top=r,n=16,k=0) {
+    if(n>6) n=sides(Math.max(r,top),n); // up to six: meant to have corners
     const m=this.f.clone().multiply(new T.Matrix4().makeScale(r,h,r).setPosition(0,y,0));
     this.put(cached('c'+n+':'+top/r,()=>new T.CylinderGeometry(top/r,1,1,n)),m,c,k,tau*r,h);
   }
   rod(c,a,b,r,top=r,n=7,k=METAL) {
     const d=b.clone().sub(a), l=d.length();
+    n=sides(Math.max(r,top),Math.max(7,n));
     this.axis(a,d.divideScalar(l)).cyl(c,l*.5,l,r,top,n,k);
   }
   pipe(c,points,r,n=5) {
-    this.put(new T.TubeGeometry(new T.CatmullRomCurve3(points,false,'catmullrom',.23),points.length*2,r,n),this.f,c,METAL);
+    this.put(new T.TubeGeometry(new T.CatmullRomCurve3(points,false,'catmullrom',.23),points.length*6,r,sides(r,Math.max(7,n))),this.f,c,METAL);
   }
   // Flat or smoothly turned quad. Points wound CCW when viewed from outside.
   face(c,a,b,d,e,k=0,ns=null) {
@@ -195,6 +205,7 @@ export class Yard {
   // Clockwise closed section in (height, radius), starting up the outer wall.
   turn(c,profile,n=32,k=METAL,angle=tau) {
     const b=this.b, col=colour(c);
+    n=sides(Math.max(...profile.map(p=>p[1])),n,angle/tau);
     for(let j=0;j<profile.length;j++) {
       const [y,r]=profile[j], [Y,R]=profile[(j+1)%profile.length];
       const len=Math.hypot(Y-y,R-r), u=(Y-y)/len, v=(r-R)/len;
