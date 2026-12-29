@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { PI,H,TAU,D,signs,ink,caseBlue,steel,white,cream,brass,fire,red,cyan,blue,mint,amber,V,I,M,P,radial,sequence,B,C,O,T,ring,block,drum,beam,cable,merged,rotor,item,screen,keys,chair,consoleDesk,deck,rack } from './instruments.js';
+import { PI, H, signs, ink, caseBlue, steel, white, cream, brass, fire, red, cyan, blue, mint,
+  amber, I, M, radial, sequence, B, C, O, T, ring, block, drum, beam, merged, rotor, item, screen, consoleDesk, rack, gun, black, alloy, stud, inset, disc, pad, lamps, toggle } from './instruments.js';
+import { of, METAL, SATIN, PLASTIC, SOFT, RUBBER, CERAMIC, PAINT, POWDER } from '../surface.js';
+
+import { turned, vial, loom, strip } from './research.js';
 
 // High-voltage switchgear. Above each isolator, a climbing discharge
 // between two divergent electrodes shows which circuit just opened.
@@ -11,29 +15,39 @@ export function power(k) {
   for(let i=0;i<3;i++){
     const g=k.pol(180+(i-1)*15,6.53,0,PI);
     block(k,g,0,2.447,-.143,1.58,4.894,.61,caseBlue);
-    B(k,g,0,1.407,.176,1.436,2.53,.129,yellow);
+    B(k,g,0,1.407,.176,1.436,2.53,.129,of(POWDER,0xe3aa38));
     B(k,g,0,1.44,.259,1.219,1.74,.083,ink);
     for(let j=0;j<5;j++) B(k,g,0,.183+j*.07,.251,1.172,.04,.05,ink);
     for(const s of signs) {
+      B(k,g,s*.362,1.48,.303,.21,1.52,.045,of(PLASTIC,0x354153));
+      inset(k,g,s*.362,1.48,.331,.122,1.41,black);
       C(k,g,s*.362,1.48,.384,.071,1.316,brass);
+      for(const y of [.864,2.079])for(const x of signs)stud(k,g,s*.362+x*.111,y,.478,.02,gun);
       for(const y of [.864,2.079])B(k,g,s*.362,y,.377,.317,.263,.19,steel);
       beam(k,g,[s*.125,2.88,.261],[s*.463,4.346,.261],.052,.074,brass);
-      for(let j=0;j<3;j++)C(k,g,s*.125,2.754+j*.112,.26,.119,.078,white,0,10);
-      B(k,g,s*.609,3.664,.217,.049,1.538,.049,yellow,.66);
+      for(let j=0;j<3;j++)C(k,g,s*.125,2.754+j*.112,.26,.119,.078,of(CERAMIC,white),0,20);
+      strip(k,M(g,s*.609,3.664,.162,0,0,H),1.538,amber,.51);
     }
     const p=M(g,0,1.396,.413);
-    C(k,M(p,0,0,0,0,0,H),0,0,0,.098,1.033,caseBlue,0,10);
+    C(k,M(p,0,0,0,0,0,H),0,0,0,.098,1.033,of(METAL,0x465269),0,20);
     for(const s of signs) {
       B(k,p,s*.484,0,-.038,.106,.304,.194,white);
       C(k,M(p,s*.484,0,.071,0,H),0,0,0,.049,.097,ink,0,6);
       k.rail(M(g,s*.677,.639,.342,PI),M(g,s*.677,2.214,.342,PI),steel);
-      cable(k,g,[[s*.358,2.13,.377],[s*.358,2.409,.35],[s*.125,2.531,.258],[s*.125,2.828,.258]],.042,ink);
+      loom(k,g,[[s*.358,2.13,.377],[s*.358,2.409,.35],[s*.125,2.531,.258],[s*.125,2.828,.258]],.042,ink);
     }
     for(let j=0;j<7;j++)B(k,M(g,(j-3)*.153,2.453,.264,0,0,-.51),0,0,0,.079,.208,.051,ink);
+    lamps(k,g,0,1.992,.301,3,i,amber);
+    for(const s of signs)toggle(k,M(g,.138*s,.932,.301),s>0);
     const lever=k.live(merged(k,b=>{
       for(const s of signs)B(b,I,s*.341,0,.175,.094,.133,.432,steel);
-      B(b,I,0,0,.396,.942,.184,.153,fire);
-      B(b,I,0,0,.484,.362,.069,.03,white);
+      pad(b,I,0,0,.396,.942,.184,.153,of(SOFT,0xcd4824),.049);
+      for(const s of signs) {
+        for(let j=0;j<5;j++) B(b,I,s*(.168+.034*j),0,.473,.016,.103,.015,of(SOFT,0xa13119));
+        disc(b,I,s*.399,0,.476,.039,.028,gun);
+        stud(b,I,s*.399,0,.495,.019,alloy);
+      }
+      pad(b,I,0,0,.481,.242,.052,.036,of(PLASTIC,white),.012,true);
     }),p);
     lever.rotation.reorder('YXZ'); // about the cabinet's own axis, whichever way it faces
     lever.rotation.x=state[i]?-.96:.96;
@@ -64,11 +78,11 @@ export function power(k) {
     // Stacked ceramic feedthroughs and copper buses.
     drum(k,g,.386,.539,.772,ink);
     drum(k,g,1.24,.28,1.29,brass);
-    for(let i=0;i<6;i++) C(k,g,0,.862+i*.164,0,.46,.089,white,0,14);
-    C(k,g,0,1.795,0,.351,.126,fire);
+    for(let i=0;i<6;i++) C(k,g,0,.862+i*.164,0,.46,.089,of(CERAMIC,white),0,32);
+    C(k,g,0,1.795,0,.351,.126,of(PAINT,fire),0,28);
     for(const x of [-.192,.192]){
       const p=k.pol(s*64,6.67,0,PI);
-      C(k,p,x,2.76,0,.147,5.52,x<0?steel:brass);
+      C(k,p,x,2.76,0,.147,5.52,x<0?alloy:brass,0,20);
       for(const y of [.67,2.91,4.92])C(k,p,x,y,0,.174,.165,ink);
     }
     // Battery modules recessed under the portholes.
@@ -78,16 +92,20 @@ export function power(k) {
       for(let i=0;i<6;i++){
         const x=(i-2.5)*.406;
         B(k,p,x,.773,.318,.341,1.238,.142,i%2?steel:white);
-        B(k,p,x,1.06,.412,.192,.455,.072,ink);
-        for(let j=0;j<3;j++) B(k,p,x,.943+j*.106,.463,.112,.055,.034,(i+j)%5?mint:amber,.85);
+        B(k,p,x,1.06,.412,.212,.455,.072,of(PLASTIC,ink));
+        lamps(k,p,x,1.198,.448,3,i%4-1,i?mint:amber);
+        for(let j=0;j<6;j++)inset(k,p,x,.921+j*.035,.453,.139,.014,steel);
+        B(k,p,x,.626,.396,.264,.099,.054,gun);
+        B(k,p,x,.635,.424,.202,.048,.033,of(SOFT,black));
+        for(const y of [.316,1.343])stud(k,p,x,y,.394,.021,gun);
       }
     }
     rack(k,k.pol(s*112,6.649,1.937,PI),1.133,3.874,fire,8);
     for(let j=0;j<3;j++){
       const r=5.187+j*.204;
-      T(k,M(k.at(0,0,5.744),0,0,0,0,H,s===1?0:PI),r,.083,[ink,fire,brass][j],0,18,PI);
+      T(k,M(k.at(0,0,5.744),0,0,0,0,H,s===1?0:PI),r,.083,of(RUBBER,[ink,fire,brass][j]),0,48,PI);
       const p=k.pol(s*148,r,5.744,PI);
-      cable(k,p,[[0,0,0],[0,-.52,0],[s*1.41,-.546,-.33],[s*1.65,-1.03,-1.45]],.08,[ink,fire,brass][j]);
+      loom(k,p,[[0,0,0],[0,-.52,0],[s*1.41,-.546,-.33],[s*1.65,-1.03,-1.45]],.08,[ink,fire,brass][j]);
     }
     for(const a of [7,52,84,119,164]) B(k,k.pol(a*s,5.4,5.816),0,0,0,.179,.39,.933,steel);
   }
@@ -142,8 +160,8 @@ function surveyGlobe(k,g) {
 export function science(k) {
   const base=k.pol(193,6.135,0,PI);
   drum(k,base,.549,.787,1.098,caseBlue);
-  C(k,base,0,1.079,0,.898,.189,white);
-  ring(k,base,1.191,.659,.024,mint,.78);
+  C(k,base,0,1.079,0,.898,.189,of(CERAMIC,white),0,48);
+  ring(k,base,1.182,.659,.009,mint,.68,48);
   surveyGlobe(k,M(base,0,2.396));
   C(k,base,0,1.203,0,.081,.224,brass);
   for(const s of signs){
@@ -155,7 +173,7 @@ export function science(k) {
     k.rail(M(p,-.87,3.408,.341,PI),M(p,.87,3.408,.341,PI),brass);
     const q=k.pol(180+s*27,7.069,0,PI);
     for(const x of [-.203,.203]){
-      C(k,q,x,2.761,0,.137,5.522,x>0?white:blue,0,10);
+      C(k,q,x,2.761,0,.137,5.522,x>0?of(POWDER,white):of(PAINT,blue),0,20);
       for(let j=0;j<4;j++)B(k,q,x,.522+j*1.51,-.092,.32,.153,.68,steel);
     }
   }
@@ -164,27 +182,47 @@ export function science(k) {
   screen(k,M(base,0,.693,.784,0,-.201),.933,.442,2,mint);
   k.light(M(base,0,3.324,1.336),mint,1.11,5);
   const f=k.pol(165,6.089,0,PI);
-  drum(k,f,.693,1.113,1.386,steel);
-  C(k,f,0,1.385,0,1.227,.113,ink);
-  for(const y of [.187,1.176])ring(k,f,y,1.122,.048,blue);
+  drum(k,f,.693,1.113,1.386,of(POWDER,0x8597a4),0,56);
+  C(k,f,0,1.385,0,1.227,.113,of(SATIN,0x394659),0,56);
+  turned(k,f,[[1.23,1.35],[1.23,1.432],[1.213,1.458],[1.06,1.458],[1.048,1.439]],of(POWDER,white),56);
+  for(const y of [.187,1.176])ring(k,f,y,1.122,.048,of(PAINT,blue),0,56);
+  for(const r of [.49,.568,1.016])ring(k,f,1.444,r,.011,gun,0,48);
   for(const x of [-.86,.86])B(k,f,x,1.653,-.769,.071,.617,.092,caseBlue);
-  for(let j=2;j<=10;j++){
-    const p=radial(f,j,12,1.113,.641);
-    B(k,p,0,0,0,.23,.762,.066,caseBlue);
-    B(k,p,0,.146,.039,.096,.313,.051,mint,.8);
+  for(let j=0;j<24;j++){
+    const p=radial(f,j,24,1.164);
+    stud(k,M(p,0,1.464,0,0,-H),0,0,0,.018,gun);
+    if(j%6===3){
+      B(k,p,0,1.663,0,.091,.456,.067,steel);
+      pad(k,p,0,1.92,0,.15,.142,.135,of(PLASTIC,caseBlue),.025);
+      stud(k,p,0,1.92,.073,.023,alloy);
+    }
+    if(j<2||j>22)continue;
+    const plate=M(p,0,.644,-.058);
+    B(k,plate,0,0,0,.256,.804,.062,of(POWDER,0xc0cfd2));
+    for(let i=0;i<6;i++)inset(k,plate,0,-.294+i*.045,.036,.154,.019,black);
+    stud(k,plate,0,.336,.036,.016,gun);
+    if(j%4===0)lamps(k,plate,0,.171,.031,3,j%3);
   }
-  ring(k,f,1.94,1.164,.054,white);
+  ring(k,f,1.94,1.164,.054,of(SATIN,0x506178),0,64);
   screen(k,M(f,0,.88,1.117,0,-.17),1.052,.416,1);
   let speed=.39, angle=0, drive=0;
   rotor(k,M(f,0,1.64),b=>{
-    C(b,I,0,0,0,.327,.4,white);
-    C(b,I,0,.225,0,.212,.088,blue);
+    C(b,I,0,0,0,.327,.4,of(SATIN,0x6a8296),0,40);
+    turned(b,I,[[.337,.098],[.337,.182],[.305,.213],[.232,.213],[.232,.19]],of(POWDER,white),40);
+    C(b,I,0,.218,0,.219,.073,of(PLASTIC,caseBlue),0,32);
+    C(b,I,0,.255,0,.13,.027,alloy,0,24);
+    C(b,I,0,.273,0,.075,.038,gun,0,6);
     sequence(8,i=>{
       const g=radial(I,i,8,.742);
-      B(b,g,0,0,-.241,.097,.097,.699,steel);
       const h=M(g,0,0,.059,0,-.3);
-      C(b,h,0,0,0,.149,.38,white,0,10);
-      C(b,h,0,.198,0,.162,.09,[fire,mint,blue,amber][i%4],0,10);
+      for(const s of signs) {
+        beam(b,g,[s*.072,.061,-.462],[s*.165,-.006,.063],.066,.099,steel);
+        stud(b,M(g,s*.112,.087,-.262,0,-H),0,0,0,.02,gun);
+      }
+      for(const s of signs)C(b,M(g,s*.191,0,.059,0,0,H),0,0,0,.039,.073,alloy);
+      turned(b,M(h,0,-.046),[[.148,-.089],[.185,-.064],[.185,.018],[.196,.036],[.196,.055],[.151,.055],[.151,-.074]],of(SATIN,0x48576a),32);
+      turned(b,M(h,0,-.046),[[.183,.041],[.183,.067],[.168,.078],[.139,.078],[.139,.041]],of(RUBBER,black),28);
+      vial(b,M(h,0,-.116),.133,.364,i,true);
     });
   },(t,dt)=>{
     drive=Math.max(0,drive-dt);
@@ -202,9 +240,9 @@ export function science(k) {
     block(k,g,0,2.561,-.179,1.59,5.122,.487,caseBlue);
     for(let i=0;i<3;i++){
       const x=.461*(i-1);
-      C(k,g,x,1.879,.132,.197,3.226,white,0,12);
-      for(let j=0;j<7;j++)C(k,g,x,.494+j*.444,.132,.208,.114,[mint,blue,amber][(i+j)%3],.43,12);
-      cable(k,g,[[x,3.47,.137],[x,3.945,.132],[x+s*.671,4.536,.271],[x+s*.751,5.942,.302]],.059,steel);
+      C(k,g,x,1.879,.132,.197,3.226,of(POWDER,white),0,24);
+      for(let j=0;j<7;j++)C(k,g,x,.494+j*.444,.132,.208,.114,j===5?of(PLASTIC,[mint,blue,amber][i]):steel,0,24);
+      loom(k,g,[[x,3.47,.137],[x,3.945,.132],[x+s*.671,4.536,.271],[x+s*.751,5.942,.302]],.059,steel);
     }
     for(const a of [45,135]){
       const p=k.pol(a*s,6.98,0,PI);
@@ -212,7 +250,8 @@ export function science(k) {
       for(const x of [-.905,0,.905]){
         B(k,p,x,.792,.326,.823,1.227,.109,steel);
         B(k,p,x,1.082,.397,.287,.06,.067,ink);
-        B(k,p,x,.379,.397,.614,.062,.059,mint,.66);
+        lamps(k,p,x,.379,.381,3,x>0?-1:0);
+        B(k,p,x,1.099,.437,.241,.027,.039,of(SOFT,gun));
       }
       k.rail(M(p,-1.236,1.439,.413,PI),M(p,1.236,1.439,.413,PI),blue);
       // Slanted spectrometer displays above the glass.
@@ -224,7 +263,7 @@ export function science(k) {
     for(let i=0;i<5;i++){
       const p=k.pol(180+s*(i+.54)*10,5.676,5.599,PI);
       B(k,p,0,.142,0,.873,.573,.857,steel);
-      O(k,p,0,-.161,0,.313,.115,.31,[mint,blue,cyan,white,amber][i],.85);
+      for(const z of [-.141,.141])strip(k,M(p,0,-.145,z,0,H),.708,i%2?white:mint);
     }
   }
   item(k,'sample',k.pol(151,5.71,2.154),mint);item(k,'sample',k.pol(-131,6.922,1.731),red);
@@ -234,8 +273,8 @@ export function science(k) {
 export function defence(k) {
   const f=k.pol(180,5.311,0,PI);
   drum(k,f,.554,.749,1.108,caseBlue);
-  C(k,f,0,1.09,0,.901,.145,steel);
-  ring(k,f,1.18,.748,.031,fire,1);
+  C(k,f,0,1.09,0,.901,.145,steel,0,48);
+  ring(k,f,1.171,.748,.01,fire,.78,48);
   screen(k,M(f,0,.738,.727,0,-.224),.966,.463,0,0xff7847);
   const centre=M(f,0,2.276);
   // A miniature of the vessel, surrounded by an expanding geodesic field.
@@ -274,8 +313,15 @@ export function defence(k) {
       for(let j=0;j<4;j++) {
         const y=.583+j*.452;
         B(k,g,x,y,.245,.799,.313,.155,ink);
-        B(k,g,x-.172,y,.335,.245,.167,.077,j===0?red:amber,.42);
-        B(k,g,x+.197,y,.335,.294,.086,.07,white);
+        const panel=M(g,x,y,.323);
+        toggle(k,M(panel,-.236),j===0);
+        lamps(k,panel,.16,.069,0,3,j%3,j===0?amber:mint);
+        for(const d of signs) {
+          const key=M(panel,.16+d*.072,-.033);
+          B(k,key,0,0,.012,.123,.092,.032,gun);
+          B(k,key,0,0,.033,.1,.074,.029,of(PLASTIC,d<0?white:0xb74c32));
+          stud(k,panel,d*.355,.095,.005,.014,alloy);
+        }
       }
     }
     screen(k,M(g,0,3.523,.219),2.561,1.487,s===1?0:2);
@@ -283,22 +329,27 @@ export function defence(k) {
     for(const a of [45,135]){
       const h=k.pol(s*a,5.909,4.18,PI);
       B(k,h,0,0,0,3.36,.959,.526,ink);
-      for(let i=0;i<9;i++)B(k,h,(i-4)*.337,0,.281,.229,.634,.087,i%3===0?fire:steel,i%3===0?.81:0);
+      for(let i=0;i<9;i++){
+        const plate=M(h,(i-4)*.337,0,.281);
+        B(k,plate,0,0,0,.229,.634,.087,i%3===0?of(POWDER,0xb74022):steel);
+        for(let j=0;j<6;j++)inset(k,plate,0,.199-j*.052,.049,.169,.028,ink);
+        if(i%3===0)strip(k,M(plate,0,-.203,.044),.193,amber);
+      }
       k.light(M(h,0,-.313,.524),amber,.89,4);
     }
     const p=k.pol(180+s*15,6.151,2.353,PI);
     block(k,p,0,0,0,.682,4.706,.559,steel);
     for(let i=0;i<6;i++){
       const y=(i-2.5)*.683;
-      C(k,p,0,y,.251,.26,.599,ink,0,10);
-      C(k,p,0,y+.151,.251,.268,.108,fire,.5,10);
+      C(k,p,0,y,.251,.26,.599,of(SATIN,caseBlue),0,24);
+      C(k,p,0,y+.151,.251,.268,.108,of(POWDER,fire),0,24);
     }
-    cable(k,p,[[0,2,.212],[0,2.334,.42],[s*1.13,2.425,.472],[s*1.53,2.425,.062]],.091,brass);
+    loom(k,p,[[0,2,.212],[0,2.334,.42],[s*1.13,2.425,.472],[s*1.53,2.425,.062]],.091,brass);
   }
   for(const s of signs)for(const deg of [66,114,157,23]){
     const f=k.pol(deg*s,6.166,0,PI);
     for(const x of [-.131,.131]){
-      C(k,f,x,2.5,0,.104,5,x<0?steel:brass,0,8);
+      C(k,f,x,2.5,0,.104,5,x<0?alloy:brass,0,20);
       for(const y of [.389,1.25,2.713,4.123]) B(k,f,x,y,-.092,.247,.111,.522,caseBlue);
     }
     k.rail(M(f,0,.741,.179,PI),M(f,0,2.665,.179,PI),red);

@@ -8,6 +8,8 @@ import * as T from 'three';
 import { SCALE } from './plan.js';
 import { LIFT as oldLift, outerLift, titanium, finish, fields } from '../craft.js';
 import { V, Yard, paint, shade } from './hull/yard.js';
+import { flood } from './hull/flood-light.js';
+import { hullClose, hullIsClose } from './surface.js';
 import { floodlights } from './hull/floods.js';
 import { envelope } from './hull/envelope.js';
 
@@ -41,6 +43,7 @@ function dockLift(body) {
   return update;
 }
 
+const eye=V();
 export function buildShip() {
   const group=new T.Group(), body=new T.Group(), plan=new T.Group();
   group.scale.setScalar(SCALE); group.add(body); body.add(plan);
@@ -71,6 +74,11 @@ export function buildShip() {
     // The inner wall of the airlock porch goes when the real airlock is there.
     setInside(v,outside=false) {ship.inside=v; panes.visible=!v||outside; setLift.back.visible=!v;},
     turrets:guns.turrets,clearPanes,
+    // How close the camera is decides about the plates' relief.
+    watch(camera) {
+      const p=eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(flood.uToShip.value), r=Math.hypot(p.x,p.z), far=hullIsClose()?44:38;
+      hullClose(r<far&&p.y>-118&&p.y<150);
+    },
     setArray:solar.setArray,arrays:solar.arrays,
     tips:drive.tips,flame:drive.flame,
     kick() { shock.reduce((a,b)=>a.t>b.t?a:b).t=0; },

@@ -1789,6 +1789,7 @@ function frameBody(now) { fingers?.update(now);
     mist.prepare(renderer, post.rt);
     // Aboard, depth is kept so that hidden walls cost nothing (core.js: depthOf).
     { const near = !!(inside && !inside.eva && !inside.survey && ship.interior.built && mode === 'flight'), far = near ? FAR_ABOARD : FAR; ship.interior.aboard(near); shared.uNearD.value = +near; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); } }
+    ship.watch(cam);
     if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here);
     if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
     perf?.frame(raw, gpuTimer.ms);

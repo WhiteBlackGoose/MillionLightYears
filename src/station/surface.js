@@ -13,6 +13,10 @@ export const isRich = () => on;
 const hulls = new Set(); let within = false;
 export function hullFrom(mat) { hulls.add(mat); return mat; }
 export function hullAboard(v) { if (v === within) return; within = v; for (const m of hulls) { if (v) m.defines.ABOARD = 1; else delete m.defines.ABOARD; m.needsUpdate = true; } }
+// Plates in real relief only for whoever is close to them: the rest of the time that code only costs.
+let close = false;
+export function hullClose(v) { if (v === close) return; close = v; for (const m of hulls) { if (v) m.defines.RELIEF = 1; else delete m.defines.RELIEF; m.needsUpdate = true; } }
+export const hullIsClose = () => close;
 export const LAYER = 9; // what shows in the reflections
 
 // METAL bare and brushed; WOOD; POWDER coat; RUBBER hard, black; PAINT glossy;

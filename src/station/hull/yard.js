@@ -42,12 +42,16 @@ ${HEADLIGHTS}
 
 #ifdef RICH
 ${hullHead.replace('faceDirection', '1.')}
+#ifdef RELIEF
 ${hullRelief}
+#else
+const float gR=0.;
+#endif
 #endif
     `+shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       vec2 st=vSurface.xy,st0=st;
       float kind=floor(vSurface.z+.5),shine=.33,rough=.44,glow=.033,sunIn=1.;
-#ifdef RICH
+#if defined(RICH) && defined(RELIEF)
       vec2 sx=dFdx(st),sy=dFdy(st);vec3 ax=-dFdx(vViewPosition),ay=-dFdy(vViewPosition);
       if(kind==1.){float q=max(length(sx),length(sy));gR=1.-smoothstep(.007,.013,q);
         if(gR>0.)st=relief(st,sx,sy,ax,ay,normalize(vViewPosition),
@@ -97,10 +101,10 @@ ${hullRelief}
 ${hullBody}
 #endif
     `).replace('#include <logdepthbuf_fragment>', '#ifndef ABOARD\n#include <logdepthbuf_fragment>\n#endif')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;\n{vec3 nw=inverseTransformDirection(normal,viewMatrix);reflectedLight.directDiffuse+=diffuseColor.rgb*(floods(vPlace,nw)+headlight(vPlace,nw));}')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;\n{vec3 nw=inverseTransformDirection(normal,viewMatrix);reflectedLight.directDiffuse+=diffuseColor.rgb*floods(vPlace,nw);if(uLampOrigin.w>.5)reflectedLight.directDiffuse+=diffuseColor.rgb*headlight(vPlace,nw);}')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\nnormal=normalize(normal+gT);\n#endif')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\n#ifdef RELIEF\nnormal=normalize(normal+gT);\n#endif\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');
   };
   if (clear) { mat.transparent = true; mat.customProgramCacheKey = () => 'pane'; }
@@ -112,11 +116,11 @@ function colour(c) {
   if (!tint.has(c)) tint.set(c,new T.Color(c));
   return tint.get(c);
 }
-// Sides for something round of radius r, so that its outline stays within 9 mm
+// Sides for something round of radius r, so that its outline stays within 14 mm
 // of a true circle (thin struts: as they are). A multiple of n: corners that meet other parts stay put.
 export function sides(r,n,part=1) {
   if(r<.13) return n;
-  const want=Math.min(72,Math.PI/Math.acos(1-.009/r))*part;
+  const want=Math.min(56,Math.PI/Math.acos(1-.014/r))*part;
   return n*Math.max(1,Math.ceil(want/n-.15));
 }
 const shapes = new Map();
@@ -129,6 +133,7 @@ class Buffer {
     this.count=0; this.used=0;
     this.data=new Float32Array(size*12);
     this.index=new Uint32Array(size*4);
+    this.coarse=[]; // the same shapes from far off, by fewer of their corners
   }
   vertex(p,n,col,kind,u,v) {
     let i=this.count*12;
@@ -142,11 +147,12 @@ class Buffer {
     a[i++]=u; a[i++]=v; a[i]=kind;
     return this.count++;
   }
-  tri(a,b,c) {
+  tri(a,b,c,far=true) {
     if(this.used+3>this.index.length) {
       const idx=new Uint32Array(this.index.length*2); idx.set(this.index); this.index=idx;
     }
     this.index[this.used++]=a; this.index[this.used++]=b; this.index[this.used++]=c;
+    if(far) this.coarse.push(a,b,c);
   }
   geometry() {
     const g=new T.BufferGeometry(), data=new T.InterleavedBuffer(this.data.subarray(0,this.count*12),12);
@@ -155,6 +161,30 @@ class Buffer {
     g.setIndex(new T.BufferAttribute(this.index.slice(0,this.used),1));
     return g;
   }
+}
+
+// The triangles of the plainer shape, by the corners of the finer one: those are among them.
+function thinned(g,plain) {
+  if(!plain) return g;
+  const key=(a,i)=>['position','normal'].map(k=>[0,1,2].map(j=>Math.round(a.attributes[k].getComponent(i,j)*1e4)||0)).join(), at=new Map();
+  for(let i=0;i<g.attributes.position.count;i++) at.set(key(g,i),i);
+  const thin=Array.from(plain.index.array,i=>at.get(key(plain,i)));
+  if(!thin.includes(undefined)) g.userData.thin=thin;
+  return g;
+}
+// Both sets of triangles in one list; how far off the camera is says which is drawn.
+const eye=V(), box=new T.Box3(), back=new T.Matrix4(), PLAIN=30;
+function simplify(m,coarse) {
+  const g=m.geometry, fine=g.index.array;
+  if(coarse.length>fine.length*.85) return;
+  const all=new Uint32Array(fine.length+coarse.length); all.set(fine); all.set(coarse,fine.length);
+  g.setIndex(new T.BufferAttribute(all,1)); g.computeBoundingBox(); g.setDrawRange(0,fine.length); g.userData.fine=fine.length;
+  m.onBeforeRender=(r,s,camera)=>{
+    // Straight from the middle line of the ship: masts and booms reach further, but are thin.
+    eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(back.copy(m.matrixWorld).invert());
+    box.copy(g.boundingBox); box.min.x=Math.max(box.min.x,-22); box.max.x=Math.min(box.max.x,22); box.min.z=Math.max(box.min.z,-22); box.max.z=Math.min(box.max.z,22);
+    if(box.distanceToPoint(eye)>PLAIN) g.setDrawRange(fine.length,coarse.length); else g.setDrawRange(0,fine.length);
+  };
 }
 
 export class Yard {
@@ -171,6 +201,7 @@ export class Yard {
   mesh(parent,material,name) {
     const g=this.b.geometry();
     const m=this.b.used>60000?spatialBatch(g,material):new T.Mesh(g,material);
+    simplify(m,this.b.coarse);
     m.name=name; parent.add(m); return m;
   }
   put(g,m,c,k=0,u=1,v=1) {
@@ -181,9 +212,10 @@ export class Yard {
       norm.fromBufferAttribute(n,i).applyNormalMatrix(normal);
       this.b.vertex(tmp,norm,col,k,uv.getX(i)*u,uv.getY(i)*v);
     }
-    const idx=g.index;
+    const idx=g.index, thin=g.userData.thin;
+    if(thin) for(const i of thin) this.b.coarse.push(base+i);
     for(let i=0;i<(idx?.count??p.count);i+=3)
-      if(idx) this.b.tri(base+idx.getX(i),base+idx.getX(i+1),base+idx.getX(i+2));
+      if(idx) this.b.tri(base+idx.getX(i),base+idx.getX(i+1),base+idx.getX(i+2),!thin);
       else this.b.tri(base+i,base+i+1,base+i+2);
   }
   box(c,x,y,z,w,h,d,k=0) {
@@ -196,13 +228,14 @@ export class Yard {
     this.put(cached('b'+n,()=>new T.SphereGeometry(1,n,Math.ceil(n*.6))),m,c,k,tau*r,Math.PI*h);
   }
   cyl(c,y,h,r,top=r,n=16,k=0) {
+    const few=n;
     if(n>6) n=sides(Math.max(r,top),n); // up to six: meant to have corners
     const m=this.f.clone().multiply(new T.Matrix4().makeScale(r,h,r).setPosition(0,y,0));
-    this.put(cached('c'+n+':'+top/r,()=>new T.CylinderGeometry(top/r,1,1,n)),m,c,k,tau*r,h);
+    this.put(cached('c'+n+':'+top/r+':'+few,()=>thinned(new T.CylinderGeometry(top/r,1,1,n),n>few?new T.CylinderGeometry(top/r,1,1,few):null)),m,c,k,tau*r,h);
   }
   rod(c,a,b,r,top=r,n=7,k=METAL) {
     const d=b.clone().sub(a), l=d.length();
-    n=sides(Math.max(r,top),Math.max(7,n));
+    n=Math.max(7,n);
     this.axis(a,d.divideScalar(l)).cyl(c,l*.5,l,r,top,n,k);
   }
   pipe(c,points,r,n=5) {
@@ -222,8 +255,9 @@ export class Yard {
   }
   // Clockwise closed section in (height, radius), starting up the outer wall.
   turn(c,profile,n=32,k=METAL,angle=tau) {
-    const b=this.b, col=colour(c);
+    const b=this.b, col=colour(c), few=n;
     n=sides(Math.max(...profile.map(p=>p[1])),n,angle/tau);
+    const skip=Math.max(1,Math.round(n/few));
     for(let j=0;j<profile.length;j++) {
       const [y,r]=profile[j], [Y,R]=profile[(j+1)%profile.length];
       const len=Math.hypot(Y-y,R-r), u=(Y-y)/len, v=(r-R)/len;
@@ -232,7 +266,8 @@ export class Yard {
         norm.set(sa*u,v,ca*u).transformDirection(this.f);
         const t=b.vertex(tmp.set(sa*r,y,ca*r).applyMatrix4(this.f),norm,col,k,a*r,y);
         b.vertex(tmp.set(sa*R,Y,ca*R).applyMatrix4(this.f),norm,col,k,a*R,Y);
-        if(i) { b.tri(t-2,t,t+1); b.tri(t-2,t+1,t-1); }
+        if(i) { b.tri(t-2,t,t+1,false); b.tri(t-2,t+1,t-1,false); }
+        if(i&&i%skip===0) { const q=t-2*skip; b.coarse.push(q,t,t+1,q,t+1,q+1); }
       }
     }
     if(angle<tau) for(const s of both) {

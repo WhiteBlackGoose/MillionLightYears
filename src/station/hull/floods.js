@@ -18,7 +18,7 @@ function land(list,parts) {
   const rows=new Map();
   for(const l of list) { l.c=Math.cos(l.a); l.s=Math.sin(l.a); const k=Math.round((l.y+92)/10.6); if(!rows.has(k)) rows.set(k,[]); rows.get(k).push(l); }
   for(const {geometry:g} of parts) {
-    const p=g.attributes.position.data.array, ix=g.index?.array, n=ix?ix.length:p.length/12;
+    const p=g.attributes.position.data.array, ix=g.index?.array, n=ix?g.userData.fine??ix.length:p.length/12;
     for(let i=0;i<n;i+=3) {
       const a=(ix?ix[i]:i)*12,b=(ix?ix[i+1]:i+1)*12,c=(ix?ix[i+2]:i+2)*12;
       const lo=Math.min(p[a+1],p[b+1],p[c+1]), hi=Math.max(p[a+1],p[b+1],p[c+1]);
@@ -60,16 +60,16 @@ export function floodlights(plan,mat) {
       if(d>=REACH) continue;
       // Nothing outward past the lamp's own housing.
       const q=Math.max(d,.5), down=(dx*l.c+dz*l.s)*CELL/q; if(down<-.12) continue;
-      let light=3.6/(1+d*d*.06)*(1-(d/REACH)**2)*Math.min(1,(down+.12)*2.4);
+      let light=5.6/(1+d*d*.06)*(1-(d/REACH)**2)*Math.min(1,(down+.12)*2.4);
       for(let t=3;t<d-3.5&&light>.004;t+=CELL) { const k=t/d; if(solid[at(Math.round(cx-dx*k),Math.round(cy-dy*k),Math.round(cz-dz*k))]) light*=.45; }
       const k=(x+NX*(y+NY*z))*4, s=light*CELL/q;
       sum[k]+=dx*s; sum[k+1]+=dy*s; sum[k+2]+=dz*s; sum[k+3]+=light;
     }
   }
-  const half=new Uint16Array(sum.length);
-  for(let i=0;i<sum.length;i++) half[i]=T.DataUtils.toHalfFloat(sum[i]);
-  const t=new T.Data3DTexture(half,NX,NY,NZ);
-  t.format=T.RGBAFormat; t.type=T.HalfFloatType; t.minFilter=t.magFilter=T.LinearFilter; t.needsUpdate=true;
+  const grid=new Uint8Array(sum.length);
+  for(let i=0;i<sum.length;i++) grid[i]=127.5+127.5*Math.sign(sum[i])*Math.sqrt(Math.min(1,Math.abs(sum[i])/8))+.5;
+  const t=new T.Data3DTexture(grid,NX,NY,NZ);
+  t.format=T.RGBAFormat; t.minFilter=t.magFilter=T.LinearFilter; t.needsUpdate=true;
   flood.uFlood.value=t;
   b.mesh(plan,mat,'Floodlights');
   // From the drawn world back to the ship's own metres, whenever the ship moves.

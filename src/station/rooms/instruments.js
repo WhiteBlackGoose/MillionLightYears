@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { of, PLASTIC, SOFT, GLASSY } from '../surface.js';
 import { Bin } from '../kit.js';
 import { moving, movingMesh } from '../moving.js';
 
@@ -260,16 +261,59 @@ function readout(g,t,j,col) {
     rect(176,34+15*i,5,7,'#e1faff');
   }
 }
+// The mounting plane is the front of the panel. A single moulded bezel
+// carries several light pipes, each protruding 4.5 mm past its lip.
+export function lamps(k,f,x,y,z,n,lit=0,col=mint) {
+  cover(k,f,x,y,z+.003,n*.038+.014,.039,.014,of(PLASTIC,black));
+  for(let i=0;i<n;i++) {
+    const on=i===lit;
+    primitive(k,'lens',()=>{
+      const g=new THREE.CircleGeometry(1,8);
+      g.attributes.position.setZ(0,1);
+      g.computeVertexNormals();
+      return g;
+    },f,x+(i-(n-1)*.5)*.038,y,z+.0095,.01,.01,.005,
+      on?col:of(GLASSY,0x354352),on?.88:0);
+  }
+}
+
+// Chamfered keys share a recessed black key bed.
 export function keys(k,f,w,c=cyan) {
-  B(k,f,0,0,-.006,w,.23,.038,gun);
-  B(k,f,0,0,.014,w-.016,.208,.022,black);
+  B(k,f,0,0,-.006,w,.23,.038,of(PLASTIC,gun));
+  B(k,f,0,0,.014,w-.016,.208,.022,of(PLASTIC,black));
   const n=Math.floor(w/.087);
   for(let i=0;i<n;i++) for(let j=0;j<2;j++) {
-    const lit=(i+j*3)%5===0, x=(i+.5-n/2)*.087,y=(j-.5)*.09;
-    cover(k,f,x,y,.032,.072,.064,.026,lit?caseBlue:i%4===3?alloy:steel);
-    if(lit) cover(k,f,x,y,.044,.058,.048,.014,j?amber:c,.75);
-    else inset(k,f,x,y+.012,.051,.035,.008,i%4===3?gun:white);
+    const lit=(i+j*3)%9===0, x=(i+.5-n/2)*.087,y=(j-.5)*.09;
+    inset(k,f,x,y,.03,.076,.071,of(PLASTIC,0x303d49));
+    primitive(k,'key',()=>{
+      const g=new THREE.BoxGeometry();
+      const p=g.attributes.position;
+      for(let a=0;a<p.count;a++) if(p.getZ(a)>0) p.setXY(a,p.getX(a)*.84,p.getY(a)*.84);
+      g.setIndex(Array.from(g.index.array).filter(a=>g.attributes.normal.getZ(a)>=0));
+      g.computeVertexNormals();
+      return g;
+    },f,x,y,.037,.067,.061,.019,of(PLASTIC,lit?caseBlue:i%4===3?0xb7c3ca:0x546578),0);
+    inset(k,f,x,y+.011,.051,lit?.018:.026,.007,lit?(j?amber:c):i%4===3?gun:white,lit?.69:0);
   }
+}
+
+// Raised skirt, rubber knurl and a single pointer, seen from above.
+export function dial(k,f,angle,c) {
+  C(k,f,0,-.00475,0,.051,.0355,of(PLASTIC,black),0,16);
+  C(k,f,0,.026,0,.042,.062,of(SOFT,gun),0,16);
+  for(let i=0;i<10;i++) cover(k,radial(f,i,10,.041,.032),0,0,0,.009,.039,.011,of(SOFT,caseBlue));
+  C(k,f,0,.056,0,.038,.023,of(PLASTIC,c),0,16);
+  B(k,M(f,0,0,0,angle),0,.067,-.019,.008,.011,.029,white);
+}
+
+// Guard rails stand just above the throw of the bat.
+export function toggle(k,f,on) {
+  B(k,f,0,0,.006,.119,.162,.024,of(PLASTIC,caseBlue));
+  for(const s of signs) B(k,f,s*.049,0,.046,.013,.141,.075,gun);
+  disc(k,f,0,0,.022,.03,.021,alloy,8);
+  const pivot=M(f,0,0,.029,0,on?-.65:.65);
+  disc(k,pivot,0,0,.025,.009,.056,alloy,8);
+  disc(k,pivot,0,0,.052,.016,.029,of(SOFT,on?0xc37636:white),10);
 }
 
 // Shock-mounted flight couch. The rear service hatch and twin shoulder
@@ -330,7 +374,8 @@ export function consoleDesk(k,f,w,c=cyan,mode=0) {
   k.solid(panel,(w-.1)/2,.36,.078);
   B(k,panel,0,0,-.139,w*.65,.47,.057,caseBlue);
   B(k,panel,0,-.087,-.183,w*.48,.18,.044,steel);
-  B(k,panel,0,.123,-.183,.27,.031,.038,c,.9);
+  B(k,panel,0,.123,-.1805,.27,.031,.033,of(PLASTIC,black));
+  inset(k,M(panel,0,.123,-.202,PI),0,0,0,.227,.009,c,.6);
   B(k,f,0,.46,-.331,w*.54,.64,.06,steel);
   B(k,f,0,.57,-.367,w*.37,.27,.048,caseBlue);
   const rear=M(f,0,0,0,PI), lid=M(panel,0,0,0,PI);
@@ -351,12 +396,15 @@ export function consoleDesk(k,f,w,c=cyan,mode=0) {
     const lead=new THREE.QuadraticBezierCurve3(V(s*w*.183,1.204,.31),V(s*w*.18,1.153,.423),V(s*w*.152,1.055,.35));
     k.put(new THREE.TubeGeometry(lead,4,.019,5),rear,s<0?ink:brass);
     B(k,f,x,1.08,.199,.12,.064,.367,caseBlue);
-    C(k,f,x,1.145,.27,.047,.09,gun,0,12);
-    C(k,f,x,1.164,.27,.051,.027,s<0?c:fire,.48,12);
-    B(k,M(f,x,1.19,.27,s*.63),0,-.002,-.018,.011,.014,.042,white);
-    for(let i=0;i<3;i++)inset(k,M(f,x,1.119,.068+i*.049,0,-H),0,0,0,.072,.032,i===1?steel:ink);
+    dial(k,M(f,x,1.1225,.27),s*.63,s<0?caseBlue:0xb75232);
+    for(let i=0;i<3;i++) {
+      const key=M(f,x,1.112,.068+i*.049,0,-H);
+      cover(k,key,0,0,.002,.078,.041,.013,of(PLASTIC,black));
+      cover(k,key,0,0,.011,.064,.029,.012,of(PLASTIC,i===1?steel:gun));
+    }
   }
-  B(k,f,0,.967,.44,w*.67,.03,.03,c,.82);
+  B(k,f,0,.967,.4375,w*.67,.03,.025,of(PLASTIC,black));
+  inset(k,f,0,.967,.455,w*.67-.053,.009,c,.57);
 }
 
 
@@ -399,8 +447,8 @@ export function rack(k,f,w,h,accent=amber,n=5) {
       for(let j=0;j<6;j++)inset(k,f,(j-3.5)*w*.034,y,.282,w*.016,pitch*.48,pale?black:steel);
     }
     inset(k,f,w*.22,y+pitch*.26,.282,w*.116,.016,pale?gun:alloy);
-    cover(k,f,w*.22,y,.281,w*.188,.098,.036,pale?gun:caseBlue);
-    for(let j=0;j<3;j++) cover(k,f,w*(.166+j*.054),y,.302,Math.min(w*.033,.048),.037,.033,(i+j)%3?accent:mint,.8);
+    cover(k,f,w*.22,y,.2835,w*.188,.098,.041,of(PLASTIC,pale?gun:caseBlue));
+    lamps(k,f,w*.22,y,.304,3,i%4===3?-1:i%3,i%7?mint:amber);
     if(i%3===1){
       disc(k,f,-w*.16,y,.297,.046,.048,brass,8);
       stud(k,f,-w*.16,y,.328,.031,black);

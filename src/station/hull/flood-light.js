@@ -10,6 +10,6 @@ uniform highp sampler3D uFlood;uniform float uFloodOn;uniform mat4 uToShip;
 vec3 floods(vec3 world,vec3 n){
   vec3 p=((uToShip*vec4(world,1.)).xyz-vec3(${X0}.,${Y0}.,${Z0}.))/vec3(${NX*CELL}.,${NY*CELL}.,${NZ*CELL}.);
   if(any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.))))return vec3(0.);
-  vec4 l=texture(uFlood,p);
-  return vec3(1.,.93,.82)*uFloodOn*(max(0.,dot(l.xyz,mat3(uToShip)*n))+.16*l.w);
+  vec4 l=texture(uFlood,p)*2.-1.;l*=abs(l)*8.; // kept as signed roots: fine steps in the dark
+  return vec3(1.,.93,.82)*uFloodOn*(max(0.,dot(l.xyz,mat3(uToShip)*n))+.24*l.w);
 }`;
