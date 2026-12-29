@@ -667,8 +667,16 @@ export function makeAstronaut() {
     // First person: no helmet in front of the eye; the arms keep the same
     // pose as in the chase view (down at rest, swinging on the stride).
     head.visible=view.pov<.5;
+    // Aiming turns the chest under the eye: its collar would stand in the
+    // picture, so only the arms and the weapon stay.
+    const bare=view.pov>.5 && view.aim?.on>0;
+    if(bare!==!!torso) {
+      if(bare) { torso=chest.children.filter(o=>o.isMesh && o.visible); for(const o of torso) o.visible=false; }
+      else { for(const o of torso) o.visible=true; torso=null; }
+    }
   }
   // free: {speed, stroke, near} while floating in the cabin, else null.
+  let torso=null;
   const view={pov:0,free:null,hold:0,aim:null};
   let weapons;
   animate(0,0,false,false);
@@ -802,8 +810,8 @@ function aimRig(hips,chest,head,[left,right],holster) {
         delta.set(0,1.65-.1*lean,(-.13-.22*lean)/hips.parent.scale.z)
           .sub(hips.position).applyQuaternion(inverse.copy(hips.quaternion).invert())
           .sub(chest.position).applyQuaternion(inverse.copy(chest.quaternion).invert());
-        delta.addScaledVector(dir,heavy?.32:.57).addScaledVector(side,heavy?.155:.13)
-          .addScaledVector(up,heavy?-.222:-.213);
+        delta.addScaledVector(dir,heavy?.46:.54).addScaledVector(side,heavy?.28:.23)
+          .addScaledVector(up,heavy?-.38:-.34);
         goal.lerp(delta,pov);
       }
       // Share the reach between shoulders when the support grip would

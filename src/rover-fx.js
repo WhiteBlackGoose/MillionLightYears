@@ -94,10 +94,10 @@ export function roverEffects(scene,audio){
       const v=random().multiplyScalar(3+Math.random()*9).addScaledVector(vertical,4);
       puff(p,v,1.15+Math.random()*1.25,4+Math.random()*5,[1.25,.105,.086],2+Math.random());
     }
-    for(let i=0;i<88;i++){
-      const v=random().multiplyScalar(8+Math.random()*28).addScaledVector(vertical,5);
-      puff(p,v,.55+Math.random()*.93,.24+Math.random()*.32,[6,1.8,.22]);
-      if(i<18) for(let j=1;j<=7;j++)
+    for(let i=0;i<30;i++){
+      const v=random().multiplyScalar(5+Math.random()*13).addScaledVector(vertical,5);
+      puff(p,v,.4+Math.random()*.6,.2+Math.random()*.24,[5,1.5,.2]);
+      if(i<5) for(let j=1;j<=7;j++)
         puff(p,v.clone().multiplyScalar(1-j*.061),.31+.46*(1-j/8),.64,[3,.65,.08]);
     }
   }
@@ -139,7 +139,7 @@ export function roverEffects(scene,audio){
       } else E.excavate(body.terrain,p);
     }
     if(props?.body===body)props.ruins.impact(p,hit==='ground'?null:hit);
-    if(!liquid && debris) debris(body,p,u,3,{n:45,vmin:40,vmax:420,size:.45});
+    if(!liquid && debris) debris(body,p,u,3,{n:12,vmin:7,vmax:42,size:.34,hot:.25});
     body.recordChanges?.();
     if(gap<4 && !liquid){
       for(let j=0;j<20;j++){
@@ -155,8 +155,10 @@ export function roverEffects(scene,audio){
     body=null;
   }
   // A charge from somebody's hands: at, dir and target in the body's frame.
-  function lob(at,dir,target){
-    shots.push({p:at.clone(),dir:dir.clone(),path:beginPath(at,dir,target),age:.25,run:0,speed:0,hand:true});
+  // ghost: somebody else's, whose own game says whom it hit. rover: out of a rover's gun.
+  function lob(at,dir,target,{ghost=false,rover=false,speed=0}={}){
+    if(shots.length>=capacity)return;
+    shots.push({p:at.clone(),dir:dir.clone(),path:beginPath(at,dir,target),age:rover?0:.25,run:0,speed,hand:!rover,ghost});
     puff(at,V(),.1,1.1,[4,1.2,.15]);
     const volume=1/(1+at.distanceTo(eye)/60);
     audio.tone(240,.42,.06*volume,'triangle',58);audio.boom(.26*volume,1700);
@@ -193,7 +195,9 @@ export function roverEffects(scene,audio){
         const p=V(port*.357,.372,-1.79).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye);
         const dir=V(0,0,-1).applyQuaternion(suit.quaternion).applyQuaternion(qi);
         const target=viewPoint(b,props,camera,eye,x);
+        if(shots.length>=capacity)break;
         shots.push({p,dir,path:beginPath(p,dir,target),age:0,run:0,speed:walk.velocity.length()});
+        api.fired?.(p,dir,target,walk.velocity.length());
         if(!flashed.has(port))puff(p,V(),.1,1.3,[4,1.2,.15]);
         flashed.add(port);
       }
@@ -233,7 +237,7 @@ export function roverEffects(scene,audio){
           hit=traceProps(props,old,segment.normalize(),length);
           if(hit){s.p.copy(old).addScaledVector(segment,hit.distance);break;}
         }
-        if(botHit){const bh=botHit(b,old,s.p,s.hand);if(bh){s.p.copy(bh.p);hit='bot';break;}}
+        if(botHit){const bh=botHit(b,old,s.p,s.hand,s.ghost);if(bh){s.p.copy(bh.p);hit='bot';break;}}
         if(groundGap(b,s.p)<=.035){hit='ground';break;}
         probe.copy(s.p).applyQuaternion(q);
         if(contacts.shipOnly(probe,.22)){hit='ship';break;}
@@ -275,5 +279,6 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  return {update,clear,lob,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
+  const api={update,clear,lob,fired:null,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
+  return api;
 }

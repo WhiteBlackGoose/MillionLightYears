@@ -505,8 +505,16 @@ export function shipLaser(scene, audio, env) {
     const target = aim ? { b: aim.b, local: aim.p.clone().sub(aim.b.pos).applyQuaternion(aim.b.terrain.qi) } : null;
     const frame = ref ? { pos: ref.pos, spinQ: ID, g: 0, terrain: true } : null;
     if (kind === 'splitter') { mesh.scale.setScalar(2.2); mesh.material = splitterMat; }
+    ctx.onLaunch?.({ kind, ref, p: ctx.from.clone().sub(base), dir, target, lock });
     missiles.push({ kind, ref, frame, p: ctx.from.clone().sub(base).addScaledVector(dir, 6), v: dir.clone().multiplyScalar(1500), dir, target, lock, age: 0, mesh, trail: 0 });
     audio.boom(.45, 1800); audio.tone(220, .8, .12, 'sawtooth', 900);
+  }
+  // A missile somebody else fired: from p (off the body ref) along dir, to the
+  // same place on the same rock. ghost: whom it hurts is not decided here.
+  function echo({ kind, ref, p, dir, target, lock }) {
+    const mesh = new T.Mesh(missileGeo, kind === 'splitter' ? splitterMat : missileMat); if (kind === 'splitter') mesh.scale.setScalar(2.2); mesh.frustumCulled = false; scene.add(mesh);
+    missiles.push({ kind, ref, frame: ref ? { pos: ref.pos, spinQ: ID, g: 0, terrain: true } : null, p: p.clone().addScaledVector(dir, 6), v: dir.clone().multiplyScalar(1500), dir: dir.clone(), target, lock, age: 0, mesh, trail: 0, ghost: true });
+    audio.boom(.35, 1800);
   }
   function dropMissile(m) { const i = missiles.indexOf(m); if (i >= 0) { scene.remove(m.mesh); missiles.splice(i, 1); } }
   function stepMissiles(ctx) {
@@ -535,7 +543,7 @@ export function shipLaser(scene, audio, env) {
       if (ph && (!hit || ph.distance < hit.p.distanceTo(from))) hit = ph;
       // Craft: a proximity fuse.
       const bh = ctx.hitBots?.(from, m.dir, step + 2);
-      if (bh && (!hit || bh.t < hit.p.distanceTo(from))) { scene.remove(m.mesh); missiles.splice(i, 1); ctx.onBotHit?.(bh); continue; }
+      if (bh && (!hit || bh.t < hit.p.distanceTo(from))) { scene.remove(m.mesh); missiles.splice(i, 1); ctx.onBotHit?.(bh, !!m.ghost); continue; }
       // Exhaust spread evenly over the distance covered this frame.
       const k = Math.min(6, Math.max(2, Math.ceil(step / 120)));
       for (let j = 0; j < k; j++) {
@@ -683,5 +691,5 @@ export function shipLaser(scene, audio, env) {
 
   const counts = () => ({ ...fx.count(), shards: shards.length, rocks: rocks.length, rings: rings.length, missiles: missiles.length });
   const warm = (renderer, camera) => fx.warm(renderer, camera);
-  return { fx, flash: flashAt, warm, counts, detonate, update, clear, forget, rehome, state, missiles, rocks, spray, blast, impact, trace, dropMissile };
+  return { fx, flash: flashAt, warm, counts, detonate, update, clear, forget, rehome, state, missiles, echo, rocks, spray, blast, impact, trace, dropMissile };
 }

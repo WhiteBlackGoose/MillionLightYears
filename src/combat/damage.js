@@ -34,15 +34,16 @@ export class ShipDamage {
     if (left < RULES.catch && !(this.w.get(id).fire > 0) && this.burning < RULES.most && this.random() < RULES.chance) this.say({ t: 'fire', id, f: .3 }); }
   get burning() { let n = 0; for (const s of this.w.values()) if (s.fire > 0) n++; return n; }
   // Time passes. calm: nobody attacks any more, so fires stay where they are.
-  step(dt) { this.drift(dt); if (!this.w.size) return;
+  step(dt) { this.drift(dt); if (!this.w.size || this.follow) return;
     for (const [id, s] of [...this.w]) { if (!(s.fire > 0)) continue;
       if (s.t > RULES.burnt) { this.say({ t: 'fire', id, f: 0 }); continue; }
       if (this.calm || s.alone < RULES.alone || s.fire < RULES.hot || this.burning >= RULES.most || this.random() >= dt * RULES.spread) continue;
       const to = [...NEXT[id]].filter(k => { const q = this.w.get(k); return !q || !(q.fire > 0) && q.hp > 0; }); if (!to.length) continue;
       const k = to[Math.min(to.length - 1, this.random() * to.length | 0)]; if (!this.w.has(k)) { const p = middle(k), q = p.clone().lerp(middle(id), .3); this.say({ t: 'hit', id: k, a: RULES.full - RULES.hurt + 6, at: arr(spotFor(k, q, this.solids)), out: null, n: null }); } this.say({ t: 'fire', id: k, f: .25 }); s.alone = 0; } }
   // Somebody works on it for dt seconds: the fire first, then the damage.
-  work(id, dt) { if (this.w.has(id)) this.say({ t: 'work', id, dt: +dt.toFixed(4) }); return this.w.has(id); }
-  reset() { this.say({ t: 'reset' }); }
+  // Who only follows asks the host for it; the answer comes as an event.
+  work(id, dt) { if (this.follow) { if (this.w.has(id)) this.out.push({ t: 'work', id, dt: +dt.toFixed(4) }); return this.w.has(id); } if (this.w.has(id)) this.say({ t: 'work', id, dt: +dt.toFixed(4) }); return this.w.has(id); }
+  reset() { if (this.follow) return; this.say({ t: 'reset' }); }
 
   // ---- what every player does with it
   applyEvent(e) { const s = this.w.get(e.id); this.version++;

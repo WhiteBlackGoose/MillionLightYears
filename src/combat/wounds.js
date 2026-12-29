@@ -56,7 +56,6 @@ export function wounds({ ship, laser, audio, HOST, place }) {
         if (was === 'burning') { const from = V(I.p.x, I.p.y + .15, I.p.z), to = v.foot.clone().sub(from).add(V(rnd(-.3, .3), rnd(0, .7), rnd(-.3, .3))); fx.puff(frame, V(from.x, from.z, -from.y), V(to.x, to.z, -to.y).multiplyScalar(2.3), .55, .1, [.9, .95, 1], { fall: false, grow: 3.5, drag: 1.4, kind: 1, a: .55 }); if (Math.random() < .35) audio.boom(.035, 3200); }
         else { const p = v.wall.clone(); p.y = I.p.y - .1; p.addScaledVector(v.n, .05); sparksAt(p, v.n, 5, 1); fx.puff(frame, V(p.x, p.z, -p.y), ZERO, .08, .16, [9, 14, 22], { fall: false, grow: .2, drag: 0 }); if (Math.random() < .5) audio.tone(rnd(90, 150), .06, .03, 'sawtooth', 70); } }
       if (now !== was) { audio.tone(was === 'burning' ? 440 : 520, .16, .08, 'sine', was === 'burning' ? 560 : 780); if (now === 'ok') healed.push({ id, t: 1.6 }); } }
-    D.take(); // events for other players, once there are any
     // What there is to see.
     qi.copy(q).invert(); const up = c.up ? toStation(a0.copy(c.up), qi) : null; let burning = false;
     for (const [k, w] of D.w) { if (!w.hurt && w.hp > 92) continue; const v = view(k, w), f = w.fire; burning ||= f > 0; v.gone = 0; v.heat = Math.max(f > 0 ? .75 : w.hurt ? .3 : .06, v.heat * Math.exp(-dt * .5));
