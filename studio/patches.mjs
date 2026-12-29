@@ -48,6 +48,8 @@ const P = {
   'astronaut.js': [
     ['    if(swim.weight)swim.pose(hips,chest,head,limbs);', `    ${S}?.pose?.({hips,chest,head,limbs,group,upper,lower});\n    if(swim.weight)swim.pose(hips,chest,head,limbs);`]],
   'main.js': [
+    // The ship drawn smaller about its feet: the same as standing further off (scene: "ship").
+    ['ship.group.position.copy(shipRel);', `ship.group.position.copy(shipRel); { const k = ${S}?.o?.ship || 1; ship.group.scale.setScalar(SCALE * k); if (k !== 1 && nb?.terrain) { const u = upAt(nb, P.pos); ship.group.position.addScaledVector(u, nb.R + nb.terrain.height(u) + LEGS * k - P.pos.distanceTo(nb.pos)); } }`],
     // Entry heat as a soft cap on the nose streaming back, not a shell with a rim.
     ['float e=pow(f,3.)*smoothstep(3.,-6.,vP.z)*n;gl_FragColor=vec4(mix(vec3(1.,.25,.05),vec3(1.,.7,.4),e)*e*uI*1.8,1.);', 'float c=1.-f,z=-vP.z/7.,cap=pow(c,2.2)*smoothstep(.35,1.,z),wake=pow(c,3.)*smoothstep(-1.,.9,z)*(.75+.25*sin(atan(vP.x,vP.y)*17.+sin(vP.z*2.)*.6));gl_FragColor=vec4((vec3(1.,.42,.16)*wake*.34+mix(vec3(1.,.36,.12),vec3(1.,.86,.7),cap)*cap*1.5)*uI,1.);'],
     [`plasma.material.uniforms.uI.value += (heat - plasma`, `plasma.material.uniforms.uI.value += ((${S}?.heat ?? heat) - plasma`],
