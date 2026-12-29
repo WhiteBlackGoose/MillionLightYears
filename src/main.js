@@ -568,7 +568,11 @@ addEventListener('mousemove', e => {
   if(!e.ctrlKey)unpinLook();
   if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   if(actor?.orbit?.pinned)return;
-  if (phone) return; const x = e.clientX, y = e.clientY; if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y; const s = Math.min(innerWidth, innerHeight) * .42; mouse.x = Math.max(-1, Math.min(1, (x - innerWidth / 2) / s)); mouse.y = Math.max(-1, Math.min(1, (y - innerHeight / 2) / s)); });
+  if (phone) return; const x = e.clientX, y = e.clientY; if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
+  // Not captured (the browser may refuse for a moment): the view still follows
+  // the movement, never the place of the cursor.
+  if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx; inside.my += dy; } else { walk.yaw -= dx * .0022; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * .0022, -1.5, 1.5); } return; }
+  const s = Math.min(innerWidth, innerHeight) * .42; mouse.x = Math.max(-1, Math.min(1, (x - innerWidth / 2) / s)); mouse.y = Math.max(-1, Math.min(1, (y - innerHeight / 2) / s)); });
 document.addEventListener('mouseleave', () => { mouse.x = mouse.y = 0; });
 addEventListener('blur', () => { cancelFreeLook(); look.on = look.pinned = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
 addEventListener('mousedown', e => {
@@ -642,7 +646,12 @@ addEventListener('wheel',e=>{
   }
 },{passive:false});
 addEventListener('contextmenu', e => e.preventDefault());
-const lockPtr = () => { if (phone) return; try { $('#c').requestPointerLock()?.catch?.(() => { }); } catch { } };
+// Aboard and on foot the mouse is the view, unless a panel needs the cursor.
+const mouseLooks = () => mode === 'flight' && (P.state === 'walk' || !!inside) && !paused && !dead && !warp && helpHidden() && $('#admin').hidden && !tut.on && !wardrobe.active && !title.on;
+let lockT = 0;
+const lockPtr = () => { if (phone) return; clearTimeout(lockT); const again = () => { clearTimeout(lockT); lockT = setTimeout(() => { if (mouseLooks() && !document.pointerLockElement && document.hasFocus()) try { $('#c').requestPointerLock()?.catch?.(() => { }); } catch { } }, 1400); }; try { $('#c').requestPointerLock()?.catch?.(again); } catch { again(); } };
+// A panel closed or the browser refused: the next key captures the mouse again.
+addEventListener('keydown', e => { if (!phone && e.code !== 'Escape' && !e.repeat) setTimeout(() => { if (mouseLooks() && !document.pointerLockElement) lockPtr(); }, 0); });
 const helpHidden = () => $('#help').hidden, showHelp = v => { if(v)cancelFreeLook(); keys.roverTap=keys.roverFire=false; $('#help').hidden = !v; if (v) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); body.classList.remove('flying'); } else if (mode === 'flight') body.classList.add('flying'); };
 $('#closehelp').onclick = () => showHelp(false);
 addEventListener('keydown', e => {
@@ -1308,10 +1317,6 @@ function camera(dt, move) {
   if (P.state === 'walk') {
     const b = nb, u = upAt(b, walk.pos);
     walk.fwd.addScaledVector(u,-walk.fwd.dot(u)).normalize();
-    if (!document.pointerLockElement && !looking(walk)) {
-      walk.yaw -= mouse.x*Math.abs(mouse.x)*dt*1.8;
-      walk.pitch = Math.max(-1.4, Math.min(1.4,-mouse.y*1.1));
-    }
     const f = walk.fwd.clone().applyAxisAngle(u,walk.yaw), right = V().crossVectors(f,u);
     const active = helpHidden();
     const axis = (plus,minus) => active ? Number(!!plus)-Number(!!minus) : 0;
@@ -1411,13 +1416,13 @@ function camera(dt, move) {
     astronaut.wake.points.visible &&= suit.visible;
   }
   else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && !CREW.frozen; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
-    if (!phone && !document.pointerLockElement && !looking(I)) { I.mx += mouse.x * Math.abs(mouse.x) * dt * 900; I.my += mouse.y * Math.abs(mouse.y) * dt * 500; }
     const fl = FELT.clone().applyQuaternion(camQ.clone().invert()), gI = V(fl.x, -fl.z, fl.y); // Aboard, only the pull toward the engines is felt (the cabin's dampers take
     // braking and turns): one falls to a floor or floats, never to a wall.
     { const pull = Math.max(0, -gI.y); I.weight = pull > (I.weight ? .35 : .9); gI.set(0, I.weight ? -Math.min(pull, 14) : 0, 0); }
     if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
     const mv = ok && !I.ride && !transit.isOpen && I.gun == null, look0 = I.gun == null && !transit.isOpen;
     const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0) : 0, run: keys.ShiftLeft, dyaw: look0 ? -I.mx * .0022 : 0, dpitch: look0 ? -I.my * .0022 : 0 };
+    if (look0) I.mx = I.my = 0; // used up: the view stops when the mouse does
     if (mv && fingers) { inp.f ||= fingers.stick.y; inp.r ||= fingers.stick.x; }
     const was = I.room; I.g = gI.length();
     if (I.ride) { const p0 = I.p.clone(); stepBody(I, gI, { ...inp, f: 0, r: 0, u: 0 }, dt, inn.iris, inn.solids); I.p.copy(p0); if (stepRide(I, dt)) { audio.tone(330, .2, .07, 'sine', 330); I.boom = undefined; } }
@@ -1844,7 +1849,7 @@ function adminMenu(open = $('#admin').hidden) {
   const e = $('#admin');
   e.hidden = !open;
   adminT = performance.now();
-  if (!open) { document.activeElement?.blur?.(); return; }
+  if (!open) { document.activeElement?.blur?.(); if (mouseLooks()) lockPtr(); return; }
   document.exitPointerLock?.();
   const L = e.querySelector('div');
   L.textContent = '';
