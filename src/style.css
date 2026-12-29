@@ -466,7 +466,7 @@ body.nohud #solar{display:none}
 
 /* the visor: suit and surroundings, drawn as light on glass */
 #visor{position:absolute;right:20px;top:14px;opacity:0;transition:opacity .4s;color:#dff6ff;pointer-events:none;transform:perspective(900px) rotateY(-9deg) rotateX(3deg);transform-origin:100% 0;filter:drop-shadow(0 0 5px #38c9ff55) drop-shadow(0 1px 2px #000b)}
-#visor.on{opacity:1}#visor .hub{display:flex;align-items:flex-start}
+#visor.on{opacity:1}#visor .hub{display:flex;align-items:flex-start;padding:4px 0 6px 26px;background:radial-gradient(closest-side,#04101cb0,#04101c70 62%,#04101c00)}
 #visor svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
 #visor .vit{width:216px}#visor .env{width:300px;display:none}#visor .env.on{display:block}
 #visor text{fill:#eefaff;stroke:none;font:600 12px var(--mono);text-anchor:middle;letter-spacing:.02em}#visor .therm text{text-anchor:start;font-size:14px}

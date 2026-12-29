@@ -3,7 +3,8 @@ import * as T from 'three';
 import { HUBS, LOCK } from '../plan.js';
 import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh, Moving } from '../moving.js';
-import { GLASSY } from '../surface.js';
+import { GLASSY, RUBBER, CLOTH, of } from '../surface.js';
+import { extractor } from './research.js';
 import { suits, helmets } from '../../outfits.js';
 
 const PI = Math.PI, H = PI / 2, TAU = 2 * PI, { sin, cos } = Math;
@@ -192,18 +193,8 @@ function keypad(k,m,x,y,z,c){
     box(k,m,X,Y,z+.047,.05,.042,.02,i===3?c:j?W:silver,i===3?.9:0);
   }
 }
-function fan(k,m,r,c){
-  barrel(k,at(m,0,0,0,0,H),0,0,0,r,.12,gun,24);
-  barrel(k,at(m,0,0,.058,0,H),0,0,0,r*.91,.022,black,24);
-  for(let i=0;i<8;i++){
-    const a=at(m,0,0,.079,0,0,i*PI/4);
-    box(k,at(a,r*.51,0,0,0,.26,.23),0,0,0,r*.69,r*.21,.017,steel);
-    if(i%2===0)box(k,a,r*.55,0,.031,r*.76,.019,.016,gun);
-  }
-  disc(k,m,0,0,.091,r*.23,.042,c);
-  rim(k,at(m,0,0,.107),r*.76,.012,gun,0,24);
-  barrel(k,at(m,0,0,.098,0,H),0,0,0,r*.125,.042,gun,12);
-}
+// The compute room's fan, with the room's own colour on the hub.
+function fan(k,m,r,c){extractor(k,at(m,0,0,.03,0,H).multiply(new T.Matrix4().makeScale(r/.775,r/.775,r/.775)),t=>t*2.4,c);}
 function locker(k,m,w,h,c,accent){
   // Shadow gap, folded door, two pinned knuckles and a recessed finger cup.
   box(k,m,0,0,-.026,w,h,.088,ink);
@@ -888,8 +879,9 @@ habitat.gym=k=>{
   for(const s of [7.53,11.67]){
     const a=k.at(s,2.186,0);
     block(k,a,0,.305,0,3.67,.61,1.211,ink,true);
-    pad(k,a,0,.67,0,3.52,.23,1.156,blue);
-    for(let j=-1;j<2;j++)box(k,a,j*1.17,.805,0,.071,.046,1.045,lime);
+    // Three rubber cushions on the frame, a strap in each gap.
+    for(let j=-1;j<2;j++)pad(k,a,j*1.18,.67,0,1.12,.23,1.156,of(RUBBER,0x2b4a74));
+    for(const d of signs){box(k,a,d*.59,.64,0,.05,.2,1.1,black);box(k,a,d*.59,.752,0,.044,.02,1.13,of(CLOTH,lime));}
   }
   loose(k,k.at(1.134,2.1,1.35),.131,bottle(lime));
   loose(k,k.at(9.706,1.879,1.25),.132,bottle(blue));

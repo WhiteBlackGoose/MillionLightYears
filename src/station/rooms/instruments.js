@@ -142,7 +142,7 @@ export function merged(k,build,mat=moving) {
   return new THREE.Mesh(g,mat);
 }
 export function rotor(k,f,build,speed,mat=moving) {
-  const obj = merged(k,build,mat), q = new THREE.Quaternion().setFromRotationMatrix(f);
+  const obj = merged(k,build,mat), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(f));
   return k.live(obj,f,(dt,t)=>obj.quaternion.setFromAxisAngle(V(0,1),speed(t,dt)).premultiply(q));
 }
 

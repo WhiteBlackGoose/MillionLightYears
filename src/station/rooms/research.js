@@ -52,7 +52,7 @@ function impellerBlade(rows,cols) {
 }
 const blades=[impellerBlade(3,2),impellerBlade(9,5)];
 
-function extractor(k,f,spin) {
+export function extractor(k,f,spin,hub) {
   const big=!!spin,n=big?48:32,face=M(f,0,0,0,0,-H);
   k.put(new THREE.CircleGeometry(.744,n),M(face,0,0,-.0065),seal);
   const wall=[[.775,-.078],[.775,.113],[.749,.144],[.709,.144],[.69,.122],[.69,-.02]];
@@ -60,7 +60,7 @@ function extractor(k,f,spin) {
   const impeller=b=>{
     for(let i=0;i<8;i++) b.put(blades[1],M(I,0,0,0,i*TAU/8),of(METAL,0x7094b7));
     C(b,I,0,.046,0,.163,.119,graphite,0,24);
-    b.cyl(M(I,0,.108),.151,.119,.039,of(SATIN,0x597188),0,24);
+    b.cyl(M(I,0,.108),.151,.119,.039,of(SATIN,hub??0x597188),0,24);
     C(b,I,0,.129,0,.067,.028,stainless,0,16);
     C(b,I,0,.144,0,.032,.016,gun,0,6);
   };
