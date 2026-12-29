@@ -11,7 +11,7 @@
 // }
 import * as T from 'three';
 
-export const KINDS = ['dart', 'wasp', 'manta', 'brute', 'hauler', 'turret', 'hover'];
+export const KINDS = ['dart', 'wasp', 'manta', 'brute', 'hauler', 'turret', 'hover', 'mite', 'lancer', 'crab'];
 
 const sides = [-1, 1], tau = 2 * Math.PI;
 const black = 0x121921, rubber = 0x252b34, iron = 0x424957, steel = 0x83909c;
@@ -696,7 +696,42 @@ function hover(m) {
   m.root.add(starboard);
 }
 
-const builders = { dart, wasp, manta, brute, hauler, turret, hover };
+// A flying mine the size of a football: comes in swarms and bursts on whom it reaches.
+function mite(m) {
+  const { hull: h, glow } = m; m.emission = 0xff2a10;
+  h.shell(black, [-.3,.12,.12], [-.16,.27,.25], [.16,.29,.26], [.3,.17,.15]);
+  h.shell(red, [-.2,.1,.05,.24], [.02,.2,.07,.25], [.2,.1,.04,.22]);
+  glow.drum(ivory,0,0,.31,.12,.06,'z',10); glow.box(ivory,0,0,-.31,.14,.05,.03);
+  for (let i=0; i<6; i++) { const a = i*tau/6, c = Math.cos(a), s = Math.sin(a); h.rod(steel,[.24*c,.22*s,0],[.52*c,.48*s,-.1],.022,4); h.rod(gold,[.45*c,.42*s,-.075],[.56*c,.52*s,-.115],.026,4); }
+  for (const s of sides) { h.drum(iron,s*.36,.03,-.06,.13,.08,'y',10); glow.drum(ivory,s*.36,-.03,-.06,.08,.02,'y',8); }
+}
+
+// One very long barrel with an eye: stays far off and takes its time to aim.
+function lancer(m) {
+  const { hull: h, glow } = m; m.emission = 0xff1840;
+  h.shell(black, [-1.3,.2,.2], [-.7,.4,.34], [.35,.34,.3], [.9,.16,.17]);
+  h.shell(ivory, [-1.1,.18,.12,.24], [-.5,.36,.17,.28], [.45,.22,.1,.27]);
+  gun(m,h,0,0,.7,3.1,.075,iron);
+  for (let i=0; i<4; i++) glow.drum(ivory,0,0,1.15+i*.42,.135,.05,'z',12);
+  h.drum(iron,0,.42,.3,.13,.62,'z',12); glow.drum(ivory,0,.42,.63,.1,.03,'z',12); h.box(iron,0,.33,.2,.1,.14,.3);
+  for (const s of sides) { h.rod(iron,[s*.3,.05,-.5],[s*1.15,.34,-.75],.07); h.turn(s*1.2,.36,-.75,'y',18,[[-.14,.2,iron],[-.14,.36,black],[.1,.38,ivory],[.15,.3,red],[.15,.18,black]]); glow.drum(ivory,s*1.2,.2,-.75,.2,.03,'y',12); h.rod(steel,[s*.18,-.2,-.4],[s*.3,-.75,-.2],.04); }
+}
+
+// A walker on four legs, twin guns under a thick shell. Its origin is 1.7 m up.
+function crab(m) {
+  const { hull: h, glow } = m; m.emission = 0xffa020;
+  h.shell(iron, [-1.25,.6,.35], [-.6,1,.5], [.7,.95,.48], [1.3,.5,.3]);
+  h.shell(gold, [-1.15,.5,.16,.45], [-.4,.92,.26,.52], [.6,.84,.22,.5], [1.2,.36,.1,.36]);
+  h.shell(black, [-.7,.35,.12,.76], [.35,.4,.14,.74]);
+  h.box(black,0,.1,1.28,.8,.3,.12); glow.box(ivory,0,.13,1.36,.6,.08,.04);
+  for (const s of sides) { h.shell(iron, [-.1,.2,.2,-.38,s*.5], [.9,.22,.22,-.38,s*.5]); gun(m,h,s*.5,-.38,.8,2.1,.11,steel); glow.box(ivory,s*1,.1,0,.05,.08,.7); }
+  const leg = new Batch();
+  leg.drum(steel,0,0,0,.2,.34,'y',10); leg.rod(iron,[0,0,0],[.95,.62,0],.13); leg.drum(black,.95,.62,0,.18,.3,'z',10); leg.rod(gold,[.3,.28,0],[.78,.6,0],.15); leg.rod(steel,[.95,.62,0],[1.75,-1.45,0],.095); leg.rod(iron,[1.1,.25,0],[1.5,-.8,0],.13); leg.drum(rubber,1.77,-1.58,0,.2,.2,'y',8);
+  let first = null, n = 0;
+  for (const x of sides) for (const z of sides) { const l = first ? first.clone() : (first = leg.bake(m.root,'leg0')); l.name = 'leg' + n++; l.position.set(x*.72,-.05,z*.7); l.rotation.y = x > 0 ? -z*.62 : Math.PI + z*.62; if (l !== first) m.root.add(l); }
+}
+
+const builders = { dart, wasp, manta, brute, hauler, turret, hover, mite, lancer, crab };
 
 // Maximum distance from the *attachment origin*. Include the entire pitch
 // arc above the turret bearing. Yaw about the vertical preserves this bound.
@@ -761,7 +796,10 @@ export function buildBot(kind) {
   const strobe = root.getObjectByName('strobe'), lights = root.getObjectByName('lights');
   const port = root.getObjectByName('port fan'), starboard = root.getObjectByName('starboard fan');
 
+  const legs = [0,1,2,3].map(i => root.getObjectByName('leg' + i)).filter(Boolean), stand = legs.map(l => l.rotation.y);
+
   function update(t, s) {
+    legs.forEach((l, i) => { const a = (s.stride || 0) * 2.1 + (i === 0 || i === 3 ? 0 : Math.PI), d = Math.cos(a) * (s.stride ? 1 : 0), side = i < 2 ? -1 : 1; l.rotation.set(0, stand[i] + side * .26 * Math.sin(a), .22 * Math.max(0, d), 'YXZ'); });
     const { thrust = 0, boost = 0, damage = 0, alert = 0 } = s;
     const phase = t % 1.4;
     const fault = damage > .5 && Math.sin(t*37) + Math.sin(t*71) > 2.35 - damage*2;
@@ -774,7 +812,8 @@ export function buildBot(kind) {
       starboard.rotation.y = -port.rotation.y;
       power = (phase < .16 ? 3 : .94) + alert*3.1;
     }
-    material.emissiveIntensity = fault ? .018 : power;
+    if (s.hit > 0) power += 26 * s.hit; // struck: it lights up
+    material.emissiveIntensity = fault && !(s.hit > 0) ? .018 : power;
   }
 
   return { root, radius: model.radius, muzzles, engines, head, barrel, update };

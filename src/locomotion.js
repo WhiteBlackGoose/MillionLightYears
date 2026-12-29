@@ -5,6 +5,8 @@ const grip = Math.cos(40*Math.PI/180)-1e-5;
 
 const floorAt=(body,dir,r)=>body.terrain.floor ? body.terrain.floor(dir,r) : body.terrain.height(dir);
 
+// A plain jump is left alone; what is faster than that is braked (injury starts at 8 m/s).
+const BRAKE=22, softly=g=>Math.min(6.3,Math.max(5.2,Math.sqrt(2.4*g)*1.06));
 export function advanceSuit(walk, body, props, dt, direction, lift, boost, heading) {
   if(walk.rover) return advanceRover(walk,body,props,dt,direction,boost,heading);
   walk.impact=0;
@@ -54,8 +56,20 @@ export function advanceSuit(walk, body, props, dt, direction, lift, boost, headi
   const limit=boost ? 33 : 20;
   const thrust=lift>0 ? Math.max(0,Math.min(vertical,gravity+(limit-walk.vy)/dt)) :
     lift<0 ? Math.min(0,Math.max(vertical,gravity+(-limit-walk.vy)/dt)) : 0;
-  jets.addScaledVector(up,thrust);
-  walk.vy=Math.max(-48,walk.vy+(thrust-gravity)*dt);
+  // The last reserve, kept for this alone: before the feet touch down it
+  // brakes any fall by itself, also with the pack empty.
+  let thrust1=thrust; walk.brake=0; const SOFT=softly(gravity);
+  if(walk.pack && !walk.grounded && walk.vy<-SOFT) {
+    const v=-walk.vy, reach=(v*v-SOFT*SOFT)/(2*BRAKE)+v*dt*2+.6;
+    let high=pos.length()-body.R-floorAt(body,up,pos.length()-1.2)-1.75;
+    if(props.collide) for(let d=1.4;d<Math.min(reach,high);d+=1.1) if(props.collide(pos.clone().addScaledVector(up,-1.435-d),.32,.04)) { high=d-1.1; break; }
+    if(high<reach) {
+      const most=Math.sqrt(SOFT*SOFT+2*BRAKE*Math.max(0,high-v*dt));
+      if(v>most) { walk.brake=Math.min(260,(v-most)/dt+gravity-Math.min(0,thrust)); thrust1=Math.max(thrust,0)+walk.brake; }
+    }
+  }
+  jets.addScaledVector(up,Math.min(60,thrust1));
+  walk.vy=Math.max(-48,walk.vy+(thrust1-gravity)*dt);
   const inbound=walk.vy;
   const move=velocity.clone().addScaledVector(up,walk.vy);
   // Even at maximum descent, never cross a surface between samples.

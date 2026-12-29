@@ -23,7 +23,7 @@ import { Quality, GpuTimer } from './graphics.js';
 import { suitControls, usePack } from './surface-controls.js';
 import { shipContacts } from './contact.js';
 import { makeRover, homeCourse } from './rover.js';
-import {parkRover,mountRover,parkedPose,parkedContacts,parkingDistance,boardingRange,loadParking} from './parking.js';
+import {parkRover,mountRover,parkedPose,readPose,parkedContacts,parkingDistance,boardingRange,loadParking} from './parking.js';
 import { saveExcursion, restoreExcursion } from './surface-save.js';
 import { advanceSuit } from './locomotion.js';
 import { FallWatch, fallHurt } from './fall.js';
@@ -42,7 +42,8 @@ import { clock, V, C, rng } from './glsl.js';
 import { C0, LY, AU, FAR, shared, mat, REL, dist, span, FAR_ABOARD } from './core.js';
 import { Post } from './post.js';
 import { Patient, Slots } from './patient.js';
-import { consume, EDIBLE, GARDENS, HUNGRY, PICK } from './food.js';
+import { consume, EDIBLE, GARDENS, PICK } from './food.js';
+import { GroundMap } from './ground-map.js';
 import { groundHit } from './combat/ground-hit.js';
 import { Battle } from './combat/battle.js';
 import { Sky, skyMesh } from './sky.js';
@@ -432,14 +433,14 @@ function laserStep(dt) {
   if (s.kick > .01) { flash = Math.max(flash, s.kick); flashC.set(1, .78, .55); shake = Math.max(shake, s.kick * 1.4); }
 }
 // ---------- what one carries on foot (sidearm.js): the wheel changes it, the left button fires
-const arm = new Sidearm(), handSight = document.createElement('div'); let handShot = null, lastArmScroll = 0; handSight.id = 'handsight';
-handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"/><circle class="load" r="17" pathLength="1" transform="rotate(-90)"/><g class="pistol"><path d="M-27 0h7M27 0h-7M0-27v7M0 27v-7"/><circle class="dot" r="1.7"/></g><g class="blast"><path d="M-25-14v-11h11M25-14v-11h-11M-25 14v11h11M25 14v11h-11"/><circle r="6"/></g></svg>'; $('#hud').append(handSight);
+const arm = new Sidearm(), handSight = document.createElement('div'); let handShot = null, lastArmScroll = 0, armTired = false, beamT = 0; handSight.id = 'handsight';
+handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"/><circle class="load" r="17" pathLength="1" transform="rotate(-90)"/><g class="pistol"><path d="M-27 0h7M27 0h-7M0-27v7M0 27v-7"/><circle class="dot" r="1.7"/></g><g class="laser"><path d="M-25 0h12M25 0h-12"/><path d="M0-6l6 6-6 6-6-6z"/></g><g class="blast"><path d="M-25-14v-11h11M25-14v-11h-11M-25 14v11h11M25 14v11h-11"/><circle r="6"/></g></svg>'; $('#hud').append(handSight);
 const armLoad = handSight.querySelector('.load');
 // The three things the wheel goes through, as a row of small pictures.
 const armSlots = document.createElement('div'); armSlots.id = 'arms'; armSlots.setAttribute('role', 'img');
-armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>'; $('#hud').append(armSlots);
-function showArms(on) { const k = on ? 'on p' + arm.pick : ''; if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun'][arm.pick]); }
-  if (on) ['pistol', 'blast'].forEach((w, i) => { const v = (1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
+armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].concat('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h9l1.500 1.500V14H8l-1.500 5H3l1.500-5H2z"/><path d="M14 11.500h8" stroke-width="2.600"/><path d="M5 11.500h4M16 8l1.500-2M16 15l1.500 2M19.500 8.500L21 7"/></svg>').map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>'; $('#hud').append(armSlots);
+function showArms(on) { const k = on ? 'on p' + arm.pick : ''; if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun', 'laser'][arm.pick]); }
+  if (on) ['pistol', 'blast', 'laser'].forEach((w, i) => { const v = (w === 'laser' ? 1 - arm.warm : 1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
 function takeArm(i) { if (arm.pick !== i) { arm.pick = i; armSound(); } }
 function pickArm(d) { arm.turn(d); armSound(); }
 function armSound() { audio.tone(arm.pick ? 300 + arm.pick * 90 : 210, .09, .04, 'triangle', arm.pick ? 520 : 150); }
@@ -452,6 +453,8 @@ function armStep(dt, b, suit, able) {
   const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
   const goal = target.clone().applyQuaternion(q).add(b.pos), away = goal.distanceTo(chest), dir = away > 2.5 ? goal.sub(chest).normalize() : cursorDir(true, true);
   view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
+  if (arm.tired !== armTired) { armTired = arm.tired; if (armTired) audio.tone(500, .4, .06, 'sawtooth', 120); }
+  if (arm.beam) { const m = astronaut.muzzle?.(V()), from = (m ? m.add(camPos) : chest.clone().addScaledVector(dir, .75)).sub(b.pos).applyQuaternion(qi), d = target.clone().sub(from), l = d.length(); if (away > 1.2) { d.divideScalar(l || 1); bots.beam(b, from, from.clone().addScaledVector(d, Math.min(WEAPONS.laser.range, l + .4)), dt); if ((beamT -= dt) < 0) { beamT = .11; audio.tone(196 + 60 * arm.warm, .15, .035, 'sawtooth', 190 + 60 * arm.warm); audio.tone(1560, .13, .012, 'sine', 1590); } } }
   if (!shot) return;
   const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(V().crossVectors(dir, up).normalize(), .24).addScaledVector(dir, .75); }, from = muzzle(V());
   // The eye sees over a ledge that the hand is still behind: then it leaves from as far up towards the eye as it must.
@@ -486,10 +489,15 @@ function botsStep(dt) {
     const burn = harm.step({ dt, I: inside, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0) pain('Burnt by the fire aboard', burn); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; carried('The crew pulled you out'); goInside('pilot'); } }
   const walking = P.state === 'walk', free = !paused && !dead && !warp && helpHidden();
   bots.update({ dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
-    aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, walkPos: walk.pos, rover: !!walk.rover,
+    aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, reward, walkPos: walk.pos, rover: !!walk.rover,
     ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(ship.group.quaternion), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
     people: multi.host && multi.live ? crewOut() : null, hit: (a, dir, kind, h, id, by) => { if (kind !== 'ship' && id !== 'me') battle.ouch(id, a, dir, kind, by); else playerHit(a, dir, kind, h, by); }, say, toast }); handShot = null; battle.step(performance.now());
 }
+// What one brings down gives something back: its cell charges the suit and the jets, its plates patch it.
+const GAIN = { mite: .05, hover: .16, lancer: .22, crab: .5, turret: .4 }, prize = document.createElement('div'); prize.id = 'prize'; prize.setAttribute('role', 'status'); $('#hud').append(prize); let downed = 0, downT = -1e9;
+function reward(kind, name) { const g = GAIN[kind] ?? .3, s = suitOf(), t = performance.now(); downed = t - downT < 9000 ? downed + 1 : 1; downT = t;
+  s.power = Math.min(1, s.power + g); s.heal = Math.min(40, (s.heal || 0) + g * 50); if (walk.pack) { walk.pack.charge = Math.min(1, walk.pack.charge + g * 2); if (walk.pack.charge >= .25) walk.pack.locked = false; }
+  const e = document.createElement('div'); e.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><b></b>${downed > 1 ? `<em>×${downed}</em>` : ''}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="#ffc766"><path d="M13.500 2L5 13.500h5.500L9.500 22 19 9.500h-6z"/></svg><i>+${Math.round(g * 100)}</i>`; e.querySelector('b').textContent = name; prize.append(e); while (prize.children.length > 3) prize.firstChild.remove(); setTimeout(() => e.remove(), 2600); }
 // ---------- the suit (suit.js): air, power, health, and the place around it
 const visor = new SuitHud($('#hud')), suitOf = () => st.suitNow ||= newSuit(st.suit);
 let around = null;
@@ -526,10 +534,25 @@ function shipMap() {
   const mates = []; if (multi.on) for (const p of multi.peers.values()) if (p.now?.k === 'in') mates.push({ name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] } });
   return { me: inside.p, mates, hurt: [...harm.bad].map(id => ({ id, state: harm.state(id) })), foe: foeNear };
 }
+// ---------- where everybody and everything is (ground-map.js): small at the left on foot, large with M
+const areaMap = new GroundMap(document.body); let areaBig = false;
+const canArea = () => (P.state === 'walk' || P.state === 'landed') && !!nb?.terrain && !cave;
+function bigArea(v = !areaBig) { areaBig = v && canArea(); audio.tone(areaBig ? 520 : 390, .08, .035, 'triangle', areaBig ? 780 : 260); }
+function areaStep() {
+  const foot = P.state === 'walk' && !inside; if (areaBig && !canArea()) areaBig = false;
+  const on = canArea() && mode === 'flight' && !paused && !dead && !warp && helpHidden() && (areaBig || foot && !body.classList.contains('nohud')); if (on !== areaMap.on) areaMap.toggle(on); if (!on) return; areaMap.size(areaBig);
+  const b = nb, qi = b.terrain.qi, own = p => p.clone().sub(b.pos).applyQuaternion(qi), at = own(foot ? walk.pos : P.pos), pins = [];
+  pins.push({ id: 'ship', kind: 'ship', p: own(P.pos) });
+  if (walk.parked && !walk.rover) { const p = readPose(walk.parked, b)?.pos; if (p) pins.push({ id: 'rover', kind: 'rover', p: own(p) }); }
+  for (const o of others('walk')) pins.push({ id: 'p' + o.id, kind: 'person', name: o.name, p: V(o.p.x, o.p.y, o.p.z) });
+  for (const m of bots.bots) { const p = m.dom === 'g' ? m.b === b && m.p : m.o; if (p && m.alive) pins.push({ id: 'f' + m.id, foe: true, kind: 'foe', p }); }
+  const F = areaMap.F; let turn = 0; if (F) { const d = (foot ? cam.getWorldDirection(V()) : V(0, 0, -1).applyQuaternion(P.q)).applyQuaternion(qi); turn = Math.atan2(d.dot(F.e), d.dot(F.n)); }
+  pins.push({ id: 'me', kind: 'me', p: at, turn });
+  areaMap.step({ body: { name: b.name, R: b.R, sea: !!b.P.sea, lava: !!b.lava, pal: b.pal?.length ? b.pal : [V(.2, .2, .2), V(.5, .5, .5)], water: b.water || V(.05, .15, .3) }, height: (x, y, z) => b.terrain.hf(x, y, z, 2), at, pins });
+}
 function drawVisor() {
   const body = P.state === 'walk' && !inside || inside && !inside.buck && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
   if (walking && around) { const u = upAt(nb, walk.pos), f = V(0, 0, -1).applyQuaternion(cam.quaternion), n = V(0, 1, 0).addScaledVector(u, -u.y), e = n.clone().cross(u); wind = around.windTo - Math.atan2(f.dot(e), f.dot(n)); }
-  drawFood(!!body && !dead && mode === 'flight');
   visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: walk.pack?.charge ?? 1, locked: !!walk.pack?.locked, rover: walking && !!walk.rover, env: phone ? null : around, g: walking ? nb.g / 9.80665 : (inside?.g || 0) / 9.80665, wind,
     map: inside && !phone ? shipMap() : null,
     ways: walking && !cave ? props.guide(walk.pos, cam.getWorldDirection(V()), upAt(nb, walk.pos), P.pos, nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))).map(way).join('') + threatMark(nb) : '' });
@@ -542,9 +565,6 @@ const ripe = () => !!inside && !inside.ride && !inside.eva && GARDENS.has(inside
 function eat() { const o = heldFood(), s = suitOf(), now = performance.now() / 1000; if (!o) return false; const what = o.obj.userData.what, r = consume(s, o.obj.userData, now); if (!r) { toast('Empty · it fills up again'); return true; }
   if (r === 'eaten') { ship.interior.hands.drop(); ship.interior.loose.eat(o, EDIBLE[what].gone); audio.tone(190, .09, .07, 'triangle', 120); setTimeout(() => audio.tone(170, .09, .06, 'triangle', 110), 190); } else audio.tone(300, .35, .05, 'sine', 520); return true; }
 function pickRipe() { if (!ripe()) return false; const now = performance.now(); if (now < pickAt) { toast('Nothing ripe here just now'); return true; } pickAt = now + PICK.wait * 1000; const s = suitOf(); s.food = Math.min(1, s.food + PICK.fill); audio.tone(420, .07, .05, 'triangle', 260); setTimeout(() => audio.tone(180, .09, .06, 'triangle', 115), 220); toast('Fresh from the plant'); return true; }
-// The gauge at the left edge.
-const foodEl = document.createElement('div'); foodEl.id = 'food'; foodEl.setAttribute('role', 'img'); foodEl.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="bed" cx="24" cy="24" r="20"/><circle class="val" cx="24" cy="24" r="20" pathLength="1" transform="rotate(-90 24 24)"/><path class="s" d="M24 19c-2.500-3.500-10-3-10 4.500C14 30 19 35 21.500 35c1.200 0 1.500-.7 2.500-.7s1.300.7 2.500.7C29 35 34 30 34 23.500 34 16 26.500 15.500 24 19zM24 18c0-3 1-5.500 3.500-7"/></svg>'; $('#hud').append(foodEl); let foodSaid = '';
-function drawFood(on) { const f = suitOf().food, k = (on ? 'on' : '') + (f < HUNGRY ? ' low' : f < .5 ? ' mid' : ''), v = (1 - f).toFixed(2); if (k + v === foodSaid) return; foodSaid = k + v; foodEl.className = k; foodEl.style.setProperty('--v', v); foodEl.setAttribute('aria-label', `Food ${Math.round(f * 100)} %`); }
 // How dangerous it is here, 0..4 (combat/threat.js).
 const worldThreat = () => nb?.name && (P.state === 'landed' || P.state === 'walk' || alt < 1e6) ? threatOf(st.seed, nb.name) : OPEN_SPACE;
 const threatMark = b => HOST.on && b?.terrain ? threatIcon(threatOf(st.seed, b.name)) : '';
@@ -780,6 +800,7 @@ const look = { on: false, pinned: false, yaw: 0, pitch: 0, q: new THREE.Quaterni
 let wheelA=0,lastRoverScroll=-Infinity,lastSpreadScroll=-Infinity,scrollDirection=0;
 addEventListener('wheel',e=>{
   const delta=e.deltaY*(e.deltaMode?30:1);
+  if(areaBig && mode==='flight'){ areaMap.zoom(delta); return; }
   if(inside && transit.isOpen){ transit.step(delta<0?-1:1); return; }
   if(inside?.survey && mode==='flight'){ inside.survey.zoom=THREE.MathUtils.clamp(inside.survey.zoom*Math.exp(delta*.001),.35,2.5); return; }
   if(mode==='map'){
@@ -839,6 +860,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState?.('AltGraph')) return; if ((e.code === 'Space' || e.code.startsWith('Arrow')) && mode !== 'title') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
   if (mode === 'flight' && inside?.survey && !paused && helpHidden() && ['KeyE', 'KeyO', 'Escape', 'KeyV'].includes(e.code)) { survey(false); return; }
   if (mode === 'flight' && gaze && !inside && !paused && !dead && helpHidden() && ['KeyE', 'KeyC', 'KeyV', 'Escape'].includes(e.code)) { endGaze(); return; }
+  if (areaBig && mode === 'flight' && e.code === 'Escape') { bigArea(false); return; }
   if (mode === 'title' || mode === 'warp') return; if ((e.code === 'Escape' || e.code === 'KeyP') && helpHidden() && mode === 'flight') { setPause(!paused); return; } if (paused) { keys[e.code] = false; return; } if (e.key === '?' || (e.key === 'Escape' && !helpHidden())) { showHelp(helpHidden()); return; } if (!helpHidden()) return;
   if (mode === 'map') { if (e.code === 'KeyM' || e.code === 'Escape') setMode('flight'); return; } if (dead) return;
   // Transit: the mouse or the wheel picks a stop on the hologram, E goes.
@@ -847,10 +869,10 @@ addEventListener('keydown', e => {
   if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
   if (inside && lock.phase !== 'in' && !lock.led && (/^(Digit|Numpad|Bracket)/.test(e.code) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', ...(inside.buck || inside.sit ? [] : ['KeyU']), 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BH]$/.test(e.code)) toast('Close the airlock first'); return; }
-  const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg && P.state === 'walk' && !inside) { if (!walk.rover && +dg[1] >= 1 && +dg[1] <= 3) takeArm(+dg[1] - 1); return; } if (dg) { const d = +dg[1]; if (P.state === 'fly') act('gear', d < 2 ? d : gid(d, 0)); return; }
+  const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg && P.state === 'walk' && !inside) { if (!walk.rover && +dg[1] >= 1 && +dg[1] <= 4) takeArm(+dg[1] - 1); return; } if (dg) { const d = +dg[1]; if (P.state === 'fly') act('gear', d < 2 ? d : gid(d, 0)); return; }
   if (multi.passenger && !inside && P.state !== 'walk' && /^(Key[WASDX]|Arrow\w+)$/.test(e.code)) { helm(); return; }
   switch (e.code) {
-    case 'KeyM': freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); break;
+    case 'KeyM': if (canArea() && !e.shiftKey) { bigArea(); break; } areaBig = false; freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); break;
     case 'KeyT': pickTarget(); break;
     case 'Space':
       if (P.state==='walk') walk.jumpPressed=true;
@@ -1648,7 +1670,7 @@ function camera(dt, move) { ear = null;
     const {up,jets,blocked}=walk.diving||walk.swimming?swim(walk,b,contacts,motion,dt,space,down,shift):advanceSuit(walk,world,contacts,dt,motion,controls.lift,controls.boost,heading);
     if(!cave) elevRide(dt);
     if(walk.rover || walk.diving || dead || elev.ride) falls.reset();
-    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash}), falls.shown && falls.shown !== falls.felt && (falls.felt = falls.shown, falls.fresh = true);
+    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0 || walk.brake>0,impact:walk.impact,splash}), falls.shown && falls.shown !== falls.felt && (falls.felt = falls.shown, falls.fresh = true);
     if(walk.rover) {
       walk.obstructed=blocked ? (walk.obstructed||0)+dt : 0;
       if(walk.home && walk.obstructed>.45) {
@@ -1656,7 +1678,7 @@ function camera(dt, move) { ear = null;
         toast('Return route blocked · Steer around the obstacle');
       }
     }
-    if (!walk.rover) usePack(walk.pack,dt,jets,!space && !down && !shift && !motion.lengthSq());
+    if (!walk.rover && !(walk.brake > 0)) usePack(walk.pack,dt,jets,!space && !down && !shift && !motion.lengthSq());
     const suit = astronaut.group;
     // Turn toward the travel direction without snapping on a strafe or stop.
     const desired = walk.pov && !walk.rover ? 0 : walk.rover ? (motion.lengthSq() ? Math.atan2(-motion.dot(right),motion.dot(f)) : walk.turn) : walk.grounded || ((walk.swimming || walk.diving) && motion.lengthSq()) ? Math.atan2(-side,forward) : walk.flying ? 0 : walk.turn;
@@ -1876,6 +1898,7 @@ function hud(dt) {
   // The dial's 2D canvas costs GPU raster time; 30 Hz animates just as smoothly.
   dialDt += dt; if (dialDt >= .032) { drawDial(dialDt); dialDt = 0; }
   { const el = $('#turn'); let s = ''; if (P.state === 'fly' && !inside && !glide && !gaze && P.w > LOWV) { const d = steerT > .25 ? F : head || cursorDir(true), [c, n] = turnAngle(D, d), a = Math.atan2(n, c); if (a > .002) { const w = turn && !locked ? Math.min(turn.goal, afterTurn(turn.w0, ...turnAngle(turn.from, d))) : afterTurn(P.w, c, n), g = gearAt(w); s = `${(a * 57.2958).toFixed(a < .17 ? 1 : 0)}° → ${g < 1.95 ? 'cruise' : gearName(Math.floor(g + .05))}`; } } if (el.textContent !== s) el.textContent = s; el.style.transform = `translate(${(mouse.px || innerWidth / 2) + 14}px,${(mouse.py || innerHeight / 2) - 24}px)`; el.style.opacity = steerT >= 0 || head || !locked ? 1 : .55; }
+  areaMap.tick(areaBig ? 3 : 1.2);
   if ((hudT -= dt) > 0) return; hudT = .1; const [n, un] = speedText(P.w); $('#speed b').textContent = `${n} ${un}`;
   $('#speed em').textContent = `relative to ${P.ref ? P.ref.name : sys.name}`; $('#speed span').textContent = P.state === 'landed' ? 'Landed' : P.state === 'walk' ? 'On foot' : P.state === 'descend' ? 'Landing' : glide ? 'Gliding' : gaze ? 'Gazing' : P.boostT ? 'Boost' : hold && hold.n !== 1 ? `Gear ${gearName(hold.n)}` : `Throttle ${Math.round(P.thr * 100)}%`; if (glide && hold) $('#speed span').textContent = `Gliding, gear ${gearName(hold.n)}`;
   { const c = $('#clocks'); const fz = CREW.frozen; { const o = st.origin, u = uniPos(), e = $('#fromstart'); const t = o ? `${dist(Math.hypot(u.x - o[0], u.y - o[1], u.z - o[2]) * LY)} from where you started` : ''; if (e.textContent !== t) e.textContent = t; } c.classList.toggle('fz', fz); const L = st.leg || { ship: 0, crew: 0, earth: 0 }, lab = trip ? 'this journey' : P.state === 'landed' || P.state === 'walk' ? 'last flight' : 'since takeoff'; c.innerHTML = (Wshow > 1.5 ? `<div class="warp"><span>Time warp</span><b>× ${Wshow < 1e4 ? Math.round(Wshow).toLocaleString('en') : supT(sci(Wshow))}</b><em>engines at 10⁵ g</em></div>` : '') + `<div class="crew"><span>${fz ? '❄ Crew, frozen' : 'Crew'}</span><b>${date(st.epoch + st.crewT * 1000)}</b><em>${fz ? (CREW.g === Infinity ? 'tides' : gees(CREW.g * 9.80665)) + ', ' : ''}${lab} ${span(st.crewT - L.crew)}</em></div><div><span>Ship</span><b>${date(st.epoch + st.shipT * 1000)}</b><em>${lab} ${span(st.shipT - L.ship)}</em></div><div><span>Earth</span><b>${hole ? 'cut off by the horizon' : earthDate()}</b><em>${lab} ${span(st.earthT - (L.earthT ?? st.earthT))}</em></div>`; }
@@ -1896,7 +1919,7 @@ function hud(dt) {
     else if (nearHole && !dead) { const { b, d } = nearHole, x = d / b.R; const zone = x < 1.5 ? 'Inside the photon sphere: light itself orbits here' : x < 3 ? 'No stable orbit any more' : x < 6 ? 'Close to the last stable orbit' : ''; s = `<b class="o">Event horizon in ${dist(d - b.R)}</b><dl>${[['Black hole', b.name], ['Real length of the way', dist(properDist(b.R, d))], ['Clock rate here', `${dilation(b.R, d).toFixed(x < 3 ? 4 : 3)} × far away`], ['Escape speed', `${Math.sqrt(1 / x).toFixed(3)} c`], ['Stretching over 10 m', gees(tidal(b.R, d))]].map(q => `<dt>${q[0]}</dt><dd>${q[1]}</dd>`).join('')}</dl>${zone ? `<p>${zone}</p>` : ''}`; }
     el.classList.toggle('on', !!s); el.classList.toggle('in', !!hole); if (s && el.innerHTML !== s) el.innerHTML = s; document.body.classList.toggle('inhole', !!hole); }
   { const e = $('#selbar'), on = !!target && P.state === 'fly' && !inside && !hole; e.classList.toggle('on', on); if (on) { const t = target, nm = t.name, r = t.star ? starRel(t.star, V()).sub(P.pos) : t.pos.clone().sub(P.pos), rv = t.vel && !t.star ? t.vel.clone().sub(P.ref?.vel || V()).sub(D.clone().multiplyScalar(P.w)).dot(r.clone().normalize()) : null; const txt = `<b>${nm}</b><span>${dist(Math.max(0, r.length() - (t.R || 0)))}${rv !== null ? `, ${rv > 0 ? 'receding' : 'closing'} ${dist(Math.abs(rv))}/s` : ''}</span><button data-k="F" class="${glide ? 'act' : ''}"><kbd>F</kbd> Fly there</button><button data-k="K" class="${tracking === t ? 'act' : ''}"><kbd>K</kbd> Track</button><button data-k="J" class="${(t.star ? !P.ref : P.ref === t) ? 'act' : ''}"><kbd>J</kbd> ${matching ? `Matching, ${dist(matchV.length())}/s left` : 'Match velocity'}</button>`; if (e.dataset.t !== txt) { e.dataset.t = txt; e.innerHTML = txt; for (const bt of e.querySelectorAll('button')) bt.onmousedown = ev => { ev.stopPropagation(); const k = bt.dataset.k; if (k === 'F') { act(...(glide ? ['idle'] : ['auto', wayNow()])); } else act(k === 'K' ? 'track' : 'match', wayNow()); }; } } }
-  fallHud(); drawVisor();
+  fallHud(); drawVisor(); areaStep();
   { const e = $('#suit'), on = P.state === 'walk' && nb; e.classList.toggle('on', !!on); if (on) { const b = nb, u = upAt(b, walk.pos), s = u.dot(b.sunDir), el = Math.asin(Math.max(-1, Math.min(1, s))) * 57.3, hh = walk.pos.distanceTo(b.pos) - b.R, a = b.atm, pr = a ? a.press * Math.exp(-Math.max(0, hh) / a.H) : 0, Tl = (b.T ?? 0) + (s > 0 ? s * 14 : s * 22) * (a ? 1 : 5), m0 = sys.main, Ls = m0.kind === 'star' ? (m0.R / 6.957e8) ** 2 * (m0.T / 5780) ** 4 * 3.828e26 : 0, dS = b.pos.distanceTo(m0.pos), top = Ls / (4 * Math.PI * dS * dS), trn = a ? Math.exp(-(a.tau.x + a.tau.y + a.tau.z) / 3 * 2.5 * Math.exp(-Math.max(0, hh) / a.H) / (Math.max(s, 0) + .05)) : 1, fl = top * Math.max(0, s) * trn, air = AIR[b.type] || 'none', o2 = /oxygen/.test(air) && !/traces/.test(air), ok = o2 && pr > .5 && pr < 3 && Tl > -50 && Tl < 55; walkT += dt;
       const pack=walk.pack ?? {charge:1};
       const status=astronaut.wake.ports.some(p=>p.level>.1) && !pack.locked ? ' · thrust' : pack.locked ? (pack.charge<.25 ? ' · recharging' : ' · release controls') : pack.delay>0 && pack.charge<1 ? ' · cooling' : '';

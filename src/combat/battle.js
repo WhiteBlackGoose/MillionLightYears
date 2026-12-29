@@ -12,6 +12,7 @@ export function cleanEvent(e, host) {
   if (e.t === 'hurt') return id(e.id) && num(e.a, 5000) && e.a > 0 ? { t: 'hurt', id: e.id, a: e.a } : null;
   if (e.t === 'dead') return host && id(e.id) ? { t: 'dead', id: e.id } : null;
   if (e.t === 'shot') return (e.dom === 's' || e.dom === 'g') && v3(e.p) && v3(e.v, 1e6) && v3(e.col, 40) && num(e.w, 5) && num(e.len, 500) && num(e.life, 20) ? { t: 'shot', dom: e.dom, b: typeof e.b === 'string' ? e.b.slice(0, 60) : null, own: e.own ? 1 : 0, k: e.k | 0, p: e.p, v: e.v, col: e.col, w: e.w, len: e.len, life: e.life, stop: num(e.stop, 1e5) && e.stop > 0 ? e.stop : 0 } : null;
+  if (e.t === 'beam') return typeof e.b === 'string' && v3(e.p) && v3(e.e) && Math.hypot(e.p[0] - e.e[0], e.p[1] - e.e[1], e.p[2] - e.e[2]) < 400 ? { t: 'beam', b: e.b.slice(0, 60), p: e.p, e: e.e } : null;
   return null;
 }
 export const cleanWork = e => e?.t === 'work' && typeof e.id === 'string' && num(e.dt, 1) && e.dt > 0 ? { t: 'work', id: e.id, dt: e.dt } : null;
@@ -28,7 +29,7 @@ export class Battle {
     net.on('foes', (m, who) => { if (!live() || !this.net.guest || !fromHost(who)) return; game.HOST.on = !!m.on; if (typeof m.level === 'string') game.HOST.level = m.level;
       if (Array.isArray(m.s?.b)) game.bots.importState({ body: m.s.body, b: m.s.b.filter(cleanFoe).slice(0, 60) }); if (m.w && !(m.w.w?.length > 80)) game.harm.damage.importState(m.w); });
     net.on('war', (m, who) => { if (!live()) return; const host = fromHost(who), list = a => Array.isArray(a) ? a.slice(0, 80) : [];
-      for (const e of list(m.e)) { const c = cleanEvent(e, host); if (c && (c.t !== 'hurt' || this.net.host)) game.bots.applyEvent(c); }
+      for (const e of list(m.e)) { const c = cleanEvent(e, host); if (c && (c.t !== 'hurt' || this.net.host)) { if (c.t === 'beam') c.who = who; game.bots.applyEvent(c); } }
       for (const e of list(m.d)) { if (this.net.host) { const c = cleanWork(e); if (c) game.harm.damage.work(c.id, c.dt); } else if (host) { const c = cleanWound(e); if (c) game.harm.damage.applyEvent(c); } }
       for (const z of list(m.z).slice(0, 12)) game.charge(z); });
     net.on('ouch', (m, who) => { if (live() && fromHost(who) && num(m.a, 500) && m.a > 0 && KINDS.has(m.k) && v3(m.d, 2)) game.hurt(m.a, m.d, m.k, typeof m.by === 'string' ? m.by.slice(0, 30) : undefined); });

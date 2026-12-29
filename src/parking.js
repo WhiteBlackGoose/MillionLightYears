@@ -10,7 +10,7 @@ export function loadParking(data){
   return data;
 }
 
-function readPose(data,b){
+export function readPose(data,b){
   const world=a=>v().fromArray(a).applyQuaternion(b.terrain.q);
   return {pos:world(data.pos).add(b.pos),hoverUp:world(data.up),fwd:world(data.forward),
     velocity:v(),vy:data.vy,vent:data.vent,coasting:data.coasting};

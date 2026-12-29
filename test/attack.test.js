@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-const el=()=>new Proxy({style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},append(){},querySelector:()=>el()},{get:(o,k)=>k in o?o[k]:undefined,set:(o,k,v)=>(o[k]=v,true)});
+const el=()=>new Proxy({style:{setProperty(){}},dataset:{},classList:{add(){},remove(){},toggle(){}},append(){},querySelector:()=>el()},{get:(o,k)=>k in o?o[k]:undefined,set:(o,k,v)=>(o[k]=v,true)});
 globalThis.document={createElement:el,body:el()};globalThis.innerWidth=800;globalThis.innerHeight=600;
 const {hostiles,HOST,LEVELS}=await import('../src/hostiles.js');
 const {strike}=await import('../src/combat/sections.js');
@@ -66,4 +66,24 @@ test('a pistol shot ends where the sight was: on the ground, on a tree, never be
   const from=V(160,R+1.6,0),ground=V(200,Math.sqrt(R*R-200*200),0);
   for(const [t,stop] of [[ground,0],[ground,ground.distanceTo(from)+.1],[V(190,R+4,0),V(190,R+4,0).distanceTo(from)]]){c.handGun={p:from.clone(),dir:t.clone().sub(from).normalize(),stop};bots.update(c);c.handGun=null;for(let i=0;i<5;i++)bots.update(c);const e=ends.at(-1);assert.ok(e.distanceTo(t)<1,`${e.distanceTo(t)} m off`);}
   assert.equal(ends.length,3);HOST.on=true;HOST.level='normal';
+});
+
+const foot=(o={})=>game({state:'walk',inside:false,shipPos:V(0,R+90,4000),threat:0,...o});
+const alone=(g,kind)=>{Object.assign(HOST,{level:'normal',raiders:false,hunters:false,turrets:false});g.bots.update(g.c);g.bots.spawn(kind,g.c);return g.bots.bots.filter(m=>m.kind===kind);};
+const back=()=>Object.assign(HOST,{level:'normal',raiders:true,hunters:true,turrets:true});
+test('two pistol hits bring down a drone or a lancer at every level, one a mite',()=>{
+  for(const level of ['easy','normal','hard'])for(const [kind,n] of [['hover',2],['lancer',2],['mite',1]]){const g=foot();alone(g,kind);HOST.level=level;g.bots.clear();g.bots.spawn(kind,g.c);const m=g.bots.bots.find(q=>q.kind===kind);let k=0,won=null;g.c.reward=q=>won=q;
+    while(m.alive&&k<9){k++;const p=m.p.clone();g.c.handGun={p:p.clone().add(V(0,20,0)),dir:V(0,-1,0)};g.bots.update(g.c);g.c.handGun=null;for(let i=0;i<3&&m.alive;i++)g.bots.update(g.c);}assert.equal(k,n,kind+' '+level);assert.equal(won,kind);}back();
+});
+test('mites reach a person and burst; none is left',()=>{const g=foot(),l=alone(g,'mite');assert.equal(l.length,5);let by=null;const was=g.c.hit;g.c.hit=(...a)=>{by=a[5];was(...a);};g.run(60);assert.ok(g.log.suit>=3,g.log.suit+' reached');assert.equal(by,'Mite');assert.ok(l.every(m=>!m.alive));back();});
+test('a lancer hits who stands still and misses who steps aside',()=>{
+  const still=foot();alone(still,'lancer');still.run(40);assert.ok(still.log.suit>=2,'still '+still.log.suit);
+  const quick=foot(),[m]=alone(quick,'lancer');let v=0;quick.run(40,()=>{if(m.charge>0&&m.charge<.3){const s=m.p.clone().sub(quick.c.walkPos);quick.c.walkPos.addScaledVector(V(s.z,0,-s.x).normalize(),5*quick.c.dt);}});assert.ok(quick.log.suit<=still.log.suit/2,quick.log.suit+' against '+still.log.suit);back();
+});
+test('a walker keeps its feet on the ground, comes near and fires',()=>{const g=foot(),[m]=alone(g,'crab');g.run(70,()=>{if(m.alive)assert.ok(Math.abs(m.p.length()-R-1.7)<.5,String(m.p.length()-R));});assert.ok(m.p.distanceTo(g.c.walkPos)<110,String(m.p.distanceTo(g.c.walkPos)));assert.ok(g.log.suit>1,String(g.log.suit));back();});
+test('a hover drone is no longer a blur',()=>{const g=foot(),l=alone(g,'hover');let top=0;g.run(50,()=>{for(const m of l)if(m.alive)top=Math.max(top,m.v.length());});assert.ok(top<46&&top>8,String(top));back();});
+test('the hand laser: weakest, steady, ends at what it hits, seen by the others',()=>{
+  const g=foot(),[m]=alone(g,'lancer');g.bots.share(true);g.bots.take();let t=0,from=null,end=null;while(m.alive&&t<5){t+=g.c.dt;from=m.p.clone().add(V(0,30,0));end=g.bots.beam(g.c.nb,from,m.p.clone().add(V(0,-3,0)),g.c.dt);g.bots.update(g.c);}
+  assert.ok(t>.6&&t<1.6,String(t));assert.ok(end.y>m.p.y-2.9);const ev=g.bots.take().filter(e=>e.t==='beam');assert.ok(ev.length>=5&&ev.length<20,String(ev.length));
+  const w=foot();w.bots.follow(true);w.bots.update(w.c);w.bots.applyEvent(ev[0]);w.bots.update(w.c);back();
 });
