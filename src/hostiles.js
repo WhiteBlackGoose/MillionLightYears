@@ -17,6 +17,7 @@
 import * as T from 'three';
 import { buildBot } from './bot-models.js';
 import { faceDir, dirFace } from './height.js';
+import { groundHit } from './combat/ground-hit.js';
 import { WEAPONS } from './combat/weapons.js';
 import { THREAT, OPEN_SPACE } from './combat/threat.js';
 import { boltView } from './combat/bolts.js';
@@ -480,11 +481,8 @@ export function hostiles(scene, audio, laser) {
           if (l < g) { hit = true; const n = V().copy(w), at = t1.copy(w).multiplyScalar(g).add(b.pos).sub(O()); end = at.clone(); sparkAt('s', null, at, s.heavy ? 80 : 40, s.col, s.heavy ? 2 : 1, n); rockHit(b, at, s, c); break; }
         }
       } else {
-        const b = s.b, Ed = b.terrain.edits;
-        if (!hit) { const l = s.p.length(), u = t0.copy(s.p).divideScalar(l), h = Ed.height(u.x, u.y, u.z, 2); if (l < b.R + h && !(Ed.holes.length && Ed.holeDist(s.p.x, s.p.y, s.p.z) < 0)) { hit = true;
-          // Where on its way it met the ground: it flies tens of metres in a frame.
-          let lo = 0, hi = 1; for (let k = 0; k < 9; k++) { const c = (lo + hi) / 2, q = t1.copy(s.p0).lerp(s.p, c), r = q.length(); q.divideScalar(r); if (r < b.R + Ed.height(q.x, q.y, q.z, 2)) hi = c; else lo = c; }
-          end = V().copy(s.p0).lerp(s.p, hi); u.copy(end).normalize(); const n = V().copy(u); sparkAt('g', b, u.copy(end).addScaledVector(n, .2), s.heavy ? 50 : 14, s.col, s.heavy ? 4 : .8, n); if (s.heavy) laser.flash?.(b, u, s.col, 9); } }
+        const b = s.b, k = hit ? -1 : groundHit(b, s.p0, s.p, s.p0.equals(s.from));
+        if (k >= 0) { hit = true; { end = V().copy(s.p0).lerp(s.p, k); const u = V().copy(end).normalize(), n = u.clone(); sparkAt('g', b, u.copy(end).addScaledVector(n, .2), s.heavy ? 50 : 14, s.col, s.heavy ? 4 : .8, n); if (s.heavy) laser.flash?.(b, u, s.col, 9); } }
       }
       if (!hit && last) { hit = true; end = s.p.clone(); sparkAt(s.dom, s.b, end, 14, s.col, .8, V().copy(s.v).normalize().negate()); }
       if (hit) { bolts.splice(i, 1); if (end) streak(s, end); }

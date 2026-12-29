@@ -42,6 +42,7 @@ import { C0, LY, AU, FAR, shared, mat, REL, dist, span, FAR_ABOARD } from './cor
 import { Post } from './post.js';
 import { Patient, Slots } from './patient.js';
 import { consume, EDIBLE, GARDENS, HUNGRY, PICK } from './food.js';
+import { groundHit } from './combat/ground-hit.js';
 import { Battle } from './combat/battle.js';
 import { Sky, skyMesh } from './sky.js';
 import { Universe } from './universe.js';
@@ -451,7 +452,10 @@ function armStep(dt, b, suit, able) {
   const goal = target.clone().applyQuaternion(q).add(b.pos), away = goal.distanceTo(chest), dir = away > 2.5 ? goal.sub(chest).normalize() : cursorDir(true, true);
   view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
   if (!shot) return;
-  const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(V().crossVectors(dir, up).normalize(), .24).addScaledVector(dir, .75); }, from = muzzle(V()), d = away > 2.5 ? target.clone().applyQuaternion(q).add(b.pos).sub(from).normalize() : dir.clone();
+  const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(V().crossVectors(dir, up).normalize(), .24).addScaledVector(dir, .75); }, from = muzzle(V());
+  // The eye sees over a ledge that the hand is still behind: then it leaves from as far up towards the eye as it must.
+  if (away > 2.5) { const own = v => v.clone().sub(b.pos).applyQuaternion(qi), low = own(from), head = own(walk.pov ? camPos.clone().addScaledVector(up, -.06) : walk.pos.clone().addScaledVector(up, .1)), p = V(), e = V(); for (const k of [0, .35, .7, 1]) { p.copy(low).lerp(head, k); e.copy(target).sub(p); const l = e.length(); e.multiplyScalar(Math.max(0, l - .6) / l).add(p); if (groundHit(b, p, e) < 0) { if (k) from.copy(p).applyQuaternion(q).add(b.pos); break; } } }
+  const d = away > 2.5 ? target.clone().applyQuaternion(q).add(b.pos).sub(from).normalize() : dir.clone();
   shake = Math.max(shake, shot === 'blast' ? .16 : .04); audio.shot?.(shot);
   if (shot === 'pistol') handShot = { p: from, dir: d, at: muzzle, stop: away > 2.5 && target.distanceTo(eye) < 2990 ? target.clone().applyQuaternion(q).add(b.pos).distanceTo(from) + .1 : 0 };
   else { const p = from.sub(b.pos).applyQuaternion(qi), v = d.applyQuaternion(qi); salvo.lob(p, v, target); tellCharge(b, 'blast', p, v, target); }

@@ -671,7 +671,7 @@ export function makeAstronaut() {
     // picture, so only the arms and the weapon stay.
     const bare=view.pov>.5 && view.aim?.on>0;
     if(bare!==!!torso) {
-      if(bare) { torso=chest.children.filter(o=>o.isMesh && o.visible); for(const o of torso) o.visible=false; }
+      if(bare) { torso=chest.children.filter(o=>o.visible && o!==head && !limbs.some(l=>l.arm===o) && !o.userData.gun); for(const o of torso) o.visible=false; }
       else { for(const o of torso) o.visible=true; torso=null; }
     }
   }
@@ -753,7 +753,7 @@ function aimRig(hips,chest,head,[left,right],holster) {
       active=gun;
       kick=velocity=0;
       if(!gun) return;
-      chest.add(gun.group);
+      gun.group.userData.gun=true; chest.add(gun.group);
       if(!heavy) right.thigh.add(cradle);
     }
     const {position,quaternion}=gun.group;
