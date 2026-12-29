@@ -18,7 +18,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), ZERO = V(), ID = new T.Quater
 const NEAR = 22e3, DROP = 40e3, SHOW = 16e3, MAXB = 480;
 
 // ---- settings: everything off with one switch, or per kind, and how hard
-const DEF = { on: true, level: 'normal', traders: true, patrols: true, raiders: true, hunters: true, turrets: true, hover: true };
+const DEF = { on: false, level: 'normal', traders: true, patrols: true, raiders: true, hunters: true, turrets: true, hover: true };
 const KEY = 'afterlight-hostiles';
 export const HOST = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } })();
 export const saveHost = () => { try { localStorage.setItem(KEY, JSON.stringify(HOST)); } catch { } };
