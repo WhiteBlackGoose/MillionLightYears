@@ -670,8 +670,11 @@ export function makeAstronaut() {
     // Aiming turns the chest under the eye: its collar would stand in the
     // picture, so only the arms and the weapon stay.
     const bare=view.pov>.5 && view.aim?.on>0;
+    // Far overhead the forearm would come before the eye as well.
+    if(limbs.length) for(const l of limbs) if(l.elbow) l.elbow.visible=!(bare && view.aim.dir.y>(l.s>0?.93:.72));
     if(bare!==!!torso) {
-      if(bare) { torso=chest.children.filter(o=>o.visible && o!==head && !limbs.some(l=>l.arm===o) && !o.userData.gun); for(const o of torso) o.visible=false; }
+      if(bare) { torso=chest.children.filter(o=>o.visible && o!==head && !limbs.some(l=>l.arm===o) && !o.userData.gun);
+        for(const l of limbs) torso.push(...l.arm.children.filter(o=>o.visible && o!==l.elbow)); for(const o of torso) o.visible=false; }
       else { for(const o of torso) o.visible=true; torso=null; }
     }
   }
@@ -818,8 +821,11 @@ function aimRig(hips,chest,head,[left,right],holster) {
       // otherwise run past the left glove, particularly on a cross-body shot.
       support.copy(gun.grip).applyQuaternion(barrel);
       delta.copy(goal).add(support).sub(left.arm.position);
-      if(delta.length()>.699) goal.addScaledVector(delta,assist*(.699/delta.length()-1));
-      delta.subVectors(goal,right.arm.position).clampLength(.236,.696);
+      if(delta.length()>.699) goal.addScaledVector(delta,assist*(1-pov)*(.699/delta.length()-1));
+      // In first person the weapon keeps its place in the view; pulled back
+      // to what the arm can reach it would fill the picture on looking up.
+      delta.subVectors(goal,right.arm.position);
+      if(pov<.5) delta.clampLength(.236,.696);
       goal.copy(right.arm.position).add(delta)
         .addScaledVector(dir,-kick*(heavy?.069:.037)).addScaledVector(up,kick*(heavy?.026:.021));
       position.lerp(goal,lift);
