@@ -28,7 +28,7 @@ function seal(v,b,begin) {
   }
 }
 
-export function envelope(parent,material) {
+export function envelope(parent,material,glass) {
   const hull=Yard.sized(175000), panes=new Yard(), frames=Yard.sized(61000);
   for(const v of VOLS) {
     const col=new T.Color(v.kind==='drum'?S:v.kind==='ring'?D:v.kind==='ball'?W:P);
@@ -69,5 +69,5 @@ export function envelope(parent,material) {
     panes.put(pane,panes.f,tint[(i*3+Math.floor(w.p.y+180))%tint.length],GLASS);
   }
   frames.mesh(parent,material,'Window surrounds');
-  return panes.mesh(parent,material,'Cabin lights');
+  return panes.mesh(parent,glass,'Cabin lights');
 }

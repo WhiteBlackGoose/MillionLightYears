@@ -6,14 +6,14 @@ import { newBody } from '../src/station/body.js';
 import { Line, LINE, stepSpace, spaceDist, hullDist, inLock } from '../src/station/spacewalk.js';
 const V = (x, y, z) => new Vector3(x, y, z), still = { f: 0, r: 0, u: 0, roll: 0, run: false, dyaw: 0, dpitch: 0 };
 const start = () => { const I = newBody(); I.buck = false; I.p.copy(LOCK.mid); return [I, new Line(LOCK.hook, I.p)]; };
-const run = (I, L, inp, s, reel, each) => { for (let i = 0; i < s * 60; i++) { stepSpace(I, inp, 1 / 60, L, { reel }); L.step(I.p.clone(), 1 / 60, reel ? 4 : 0); each?.(i); if (reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) return i / 60; } return null; };
+const run = (I, L, inp, s, reel, each) => { for (let i = 0; i < s * 60; i++) { stepSpace(I, inp, 1 / 60, L, { reel }); L.step(I.p.clone(), 1 / 60, reel ? 9 : 0); each?.(i); if (reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) return i / 60; } return null; };
 test('there is a way from the airlock out into space', () => { for (let z = LOCK.in - .5; z > -30; z -= .1) assert.ok(spaceDist(0, -42.4, z) < -.45, 'z ' + z); assert.ok(spaceDist(3, -42.4, -10.9) > 0); assert.ok(hullDist(0, -42, -40) > 20); });
 test('straight out: the line holds softly, and the winch brings one home', () => {
   const [I, L] = start(); let far = 0, quick = 0; const v = V(0, 0, 0);
-  run(I, L, { ...still, f: 1, run: true }, 20, false, () => { far = Math.max(far, I.p.distanceTo(LOCK.hook)); quick = Math.max(quick, I.v.distanceTo(v) * 60); v.copy(I.v); });
+  run(I, L, { ...still, f: 1, run: true }, 32, false, () => { far = Math.max(far, I.p.distanceTo(LOCK.hook)); quick = Math.max(quick, I.v.distanceTo(v) * 60); v.copy(I.v); });
   assert.ok(far > LINE - 3 && far < LINE + 8, 'far ' + far); assert.ok(quick < 60, 'jerk ' + quick);
-  const t = run(I, L, still, 60, true); assert.ok(t && t < 40, 'home after ' + t); });
-for (const [name, moves] of [['behind the hull', [[{ f: 1 }, 4], [{ r: 1 }, 6], [{ f: -1 }, 9]]], ['above the ring', [[{ f: 1 }, 3], [{ u: 1, run: true }, 6], [{ f: -1 }, 8]]], ['below the engines', [[{ f: 1 }, 3], [{ u: -1 }, 5], [{ f: -1 }, 9]]]]) test('round corners and back: ' + name, () => {
+  const t = run(I, L, still, 60, true); assert.ok(t && t < 45, 'home after ' + t); });
+for (const [name, moves] of [['behind the hull', [[{ f: 1 }, 4], [{ r: 1 }, 6], [{ f: -1 }, 9]]], ['above the ring', [[{ f: 1 }, 3], [{ u: 1, run: true }, 6], [{ f: -1 }, 8]]], ['to the garden ring', [[{ f: 1 }, 3], [{ u: 1, run: true }, 7], [{ f: 1, run: true }, 4]]], ['below the engines', [[{ f: 1 }, 3], [{ u: -1 }, 5], [{ f: -1 }, 9]]]]) test('round corners and back: ' + name, () => {
   const [I, L] = start(); let deep = -9; const chk = () => { deep = Math.max(deep, spaceDist(I.p.x, I.p.y, I.p.z)); };
   for (const [m, s] of moves) run(I, L, { ...still, ...m }, s, false, chk); const at = I.p.toArray().map(x => +x.toFixed(1));
   const t = run(I, L, still, 90, true, chk); assert.ok(t !== null, `from ${at} stuck at ${I.p.toArray().map(x => x.toFixed(1))}`); assert.ok(deep < -.2, 'in the hull ' + deep);

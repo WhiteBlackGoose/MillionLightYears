@@ -12,16 +12,19 @@ export const TILE=1, METAL=2, LAMP=3, BLINK=4, CELL=5, HOT=6, GLASS=7, CORE=8;
 
 // A single material per rigid part, including its running lights. UVs are
 // in metres, except on panes (normalised). Fade seams before they alias.
-export function paint(thrust) {
+// clear: for the window panes. { value: 1 } lets one see through those nearby
+// (the rooms behind them are there then); further off they only glow.
+export const CLEAR = { from: 26, to: 38 };
+export function paint(thrust, clear) {
   const mat = new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45});
   mat.onBeforeCompile = shader => {
     shader.uniforms.uThrust = thrust;
-    shader.uniforms.uSeconds = clock;
+    shader.uniforms.uSeconds = clock; if (clear) shader.uniforms.uClearPane = clear;
     shader.vertexShader = 'attribute float finishId; varying vec3 vSurface;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = vec3(uv,finishId);');
     shader.fragmentShader = /* glsl */`
     varying vec3 vSurface;
-    uniform float uThrust,uSeconds;
+    uniform float uThrust,uSeconds;${clear ? 'uniform float uClearPane;' : ''}
     float lot(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00584))));}
     float seam(vec2 p,float w){
       vec2 a=fwidth(p)+.0001,d=abs(fract(p+.5)-.5);
@@ -63,12 +66,14 @@ export function paint(thrust) {
         float rib=seam(vec2(st.x*2.5+.25,st.y*1.4+.12),.026);
         glow=(.34+.97*top)*(1.-.45*rib)*(1.-.67*smoothstep(.72,1.,max(q.x,q.y)));
         shine=.55;rough=.16;
+        ${clear ? `diffuseColor.a=1.-uClearPane*(1.-smoothstep(${CLEAR.from}.,${CLEAR.to}.,length(vViewPosition)));if(diffuseColor.a<.01)discard;` : ''}
       }
       else if(kind==8.){diffuseColor.rgb*=.067+min(uThrust*2.,1.);glow=6.*uThrust;}
     `).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');
   };
+  if (clear) { mat.transparent = true; mat.customProgramCacheKey = () => 'pane'; }
   return mat;
 }
 

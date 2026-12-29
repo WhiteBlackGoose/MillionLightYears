@@ -33,7 +33,7 @@ export class Airlock {
     const N = 70, a = new Float32Array(N * 3); this.puffs = Array.from({ length: N }, (_, i) => ({ t: i / N, s: i % 2 ? 1 : -1, z: -10 + Math.random() * 3.6, k: Math.random() }));
     this.fogM = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 1.1, transparent: true, depthWrite: false, opacity: 0, color: 0xdcecf5 }); const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(a, 3)); this.fog = new THREE.Points(G, this.fogM); this.fog.frustumCulled = false; this.fog.visible = false; g.add(this.fog);
     // The line itself: a thin tube laid along the points of the chain.
-    const rows = 57, idx = []; for (let i = 0; i < rows - 1; i++) for (let j = 0; j < SIDES; j++) { const k = i * SIDES + j, l = i * SIDES + (j + 1) % SIDES; idx.push(k, l, k + SIDES, l, l + SIDES, k + SIDES); }
+    const rows = this.rows = new Line(V(), V(1)).p.length, idx = []; for (let i = 0; i < rows - 1; i++) for (let j = 0; j < SIDES; j++) { const k = i * SIDES + j, l = i * SIDES + (j + 1) % SIDES; idx.push(k, l, k + SIDES, l, l + SIDES, k + SIDES); }
     const L = new THREE.BufferGeometry(); L.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setIndex(idx);
     this.rope = new THREE.Mesh(L, new THREE.MeshStandardMaterial({ color: 0xff8a2a, roughness: .6, emissive: 0x7a2c00, emissiveIntensity: .7 })); this.rope.frustumCulled = false; this.rope.visible = false; this.st.group.add(this.rope); this.pose();
   }

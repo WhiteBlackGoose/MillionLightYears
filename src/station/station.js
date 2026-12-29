@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { V, clock } from '../glsl.js';
 import { nanoGlass } from '../glass-tube.js';
 import { tagLD } from '../ship.js';
-import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, PORTS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight } from './plan.js';
+import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, PORTS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight, throughWindows } from './plan.js';
 import { Solids, clearance } from './body.js';
 import { Loose } from './loose.js';
 import { Hands } from './hands.js';
@@ -152,9 +152,17 @@ export class Station {
   update(dt, ctx) {
     const t = clock.value, eye = this.u.uEye.value; this.ctx = ctx;
     const here = roomAt(eye)?.id; if (here !== this.here) { this.here = here; this.sight = inSight(here); }
-    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = ctx.outside ? k.id === 'dock' : d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
+    for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = ctx.outside ? k.id === 'dock' || !!this.seen?.has(k.id) : d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
     this.lastHeavy = ctx.heavy; this.setIris(ctx.heavy ? 0 : 1); this.loose.step(dt, ctx, t);
     this.pod.quaternion.copy(ctx.q); const e = new THREE.Euler().setFromQuaternion(ctx.q, 'YXZ'); this.gimA.rotation.set(0, e.y, 0); this.gimB.rotation.set(e.x, 0, 0);
+  }
+  // From outside: show only the rooms behind the windows near the eye. True if
+  // there are any. eye: null when the ship is far off.
+  peek(eye, dt, keep) {
+    if (!eye) { this.seen = null; return false; }
+    if (!this.seen || (this.look = (this.look || 0) - dt) <= 0) { this.look = .12; this.seen = throughWindows(eye); }
+    this.u.uEye.value.copy(eye); if (!keep) for (const k of Object.values(this.kits)) k.group.visible = this.seen.has(k.id);
+    return this.seen.size > 0;
   }
   // The thing to use within reach of a person, the nearest first.
   reach(p) { let best = null, d = 1e9; for (const s of this.spots) { const q = s.p.distanceTo(p); if (q < s.r + .4 && q < d) { d = q; best = s; } } return best; }

@@ -44,8 +44,8 @@ export function buildShip() {
   const group=new T.Group(), body=new T.Group(), plan=new T.Group();
   group.scale.setScalar(SCALE); group.add(body); body.add(plan);
   plan.rotation.x=-Math.PI/2; plan.scale.setScalar(1/SCALE);
-  const glow={value:V(1,.68,.35)}, thrust={value:0}, mat=paint(thrust);
-  const panes=envelope(plan,mat);
+  const glow={value:V(1,.68,.35)}, thrust={value:0}, mat=paint(thrust), clearPanes={value:0};
+  const panes=envelope(plan,mat,paint(thrust,clearPanes));
   const b=Yard.sized(240000), solar=collector(plan,b,mat);
   habitats(b);
   keel(b);
@@ -68,7 +68,7 @@ export function buildShip() {
     legs:gear.legs,legCount:gear.legCount,footAt:gear.footAt,
     // The inner wall of the airlock porch goes when the real airlock is there.
     setInside(v,outside=false) {ship.inside=v; panes.visible=!v||outside; setLift.back.visible=!v;},
-    turrets:guns.turrets,
+    turrets:guns.turrets,clearPanes,
     setArray:solar.setArray,arrays:solar.arrays,
     tips:drive.tips,flame:drive.flame,
     kick() { shock.reduce((a,b)=>a.t>b.t?a:b).t=0; },

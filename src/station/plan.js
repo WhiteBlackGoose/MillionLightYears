@@ -141,5 +141,10 @@ export const CAPS = V(0, 142, -.9); // the pilot's capsule
 // Which rooms open into which: walk every edge of the network and note where
 // one space gives way to the next.
 export const DOORS = (() => { const D = Object.fromEntries(ROOMS.map(r => [r.id, new Set()])), p = new Vector3(); for (const e of EDGES) { const to = NODES[e[0]].to.find(t => t.b === e[1]), A = [NODES[e[0]].p, ...to.via, NODES[e[1]].p]; let last = null; for (let j = 1; j < A.length; j++) for (let i = 0; i <= 60; i++) { const r = roomAt(p.lerpVectors(A[j - 1], A[j], i / 60))?.id; if (r && last && r !== last) { D[r].add(last); D[last].add(r); } if (r) last = r; } } return D; })();
+// The room behind each window, and those one sees through its open doors.
+export const behind = w => w.room ??= roomAt(w.p.clone().addScaledVector(w.n, -.4)).id;
+// What is to be seen through the windows from a point outside: rooms.
+export function throughWindows(eye, far = 42, deep = 24) { const S = new Set(), d = new Vector3();
+  for (const w of WINDOWS) { d.copy(eye).sub(w.p); const l = d.length(); if (l > far || d.dot(w.n) < .05) continue; const id = behind(w); S.add(id); if (l < deep) for (const q of DOORS[id] || []) S.add(q); } return S; }
 // Rooms that may be in sight from one: two doors on, and along the spine.
 export const inSight = id => { const S = new Set([id]); let edge = [id]; for (let i = 0; i < 2; i++) { const next = []; for (const a of edge) for (const b of DOORS[a] || []) if (!S.has(b)) { S.add(b); next.push(b); } edge = next; } return S; };

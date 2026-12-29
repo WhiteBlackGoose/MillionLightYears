@@ -949,7 +949,7 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   evaOut.q.copy(camQ).invert(); exterior.update(P.pos, P.pos, P.pos);
   if (E.reel && (inp.f || inp.r || inp.u) && E.t - (E.t0 || 0) > .4 && !inLock(I.p)) { E.reel = false; toast('Winch stopped'); }
   const n = Math.max(1, Math.ceil(dt / .02)), h = dt / n; let jets = null;
-  for (let i = 0; i < n; i++) { jets = stepSpace(I, i ? { ...inp, dyaw: 0, dpitch: 0 } : inp, h, lock.line, { reel: E.reel, touch: i ? null : touchHull }); lock.line.step(V(0, -.12, .16).applyQuaternion(I.body).add(I.p), h, E.reel ? 4 : 0); }
+  for (let i = 0; i < n; i++) { jets = stepSpace(I, i ? { ...inp, dyaw: 0, dpitch: 0 } : inp, h, lock.line, { reel: E.reel, touch: i ? null : touchHull }); lock.line.step(V(0, -.12, .16).applyQuaternion(I.body).add(I.p), h, E.reel ? 9 : 0); }
   E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert());
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
@@ -1507,7 +1507,7 @@ function camera(dt, move) {
     if (mv && fingers) { inp.f ||= fingers.stick.y; inp.r ||= fingers.stick.x; }
     I.pov = walk.pov;
     const was = I.room; I.g = gI.length();
-    { const now = lock.step(dt); if (now === 'open') { if (P.state === 'landed') { lock.reset(); stepOut(); return camera(dt, move); } evaBegin(I); toast('Outside on a 60 m line · F reels you in'); } }
+    { const now = lock.step(dt); if (now === 'open') { if (P.state === 'landed') { lock.reset(); stepOut(); return camera(dt, move); } evaBegin(I); toast(`Outside on a ${LINE} m line · F reels you in`); } }
     if (I.ride) { const p0 = I.p.clone(); stepBody(I, gI, { ...inp, f: 0, r: 0, u: 0 }, dt, inn.iris, inn.solids); I.p.copy(p0); if (stepRide(I, dt)) { audio.tone(330, .2, .07, 'sine', 330); I.boom = undefined; } }
     else if (I.eva) evaStep(I, inp, dt);
     else if (I.gun == null) stepBody(I, gI, inp, dt, inn.iris, inn.solids);
@@ -1553,6 +1553,9 @@ function camera(dt, move) {
   gunsight.classList.toggle('on', !!inside && inside.gun != null);
   // The rooms take shape between frames, so that the first step inside is instant.
   if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 1.5 && !ship.interior.built) ship.interior.prepare(5);
+  // Through the windows from outside: the rooms behind those nearby.
+  if (!inside || inside.eva) { const inn = ship.interior, close = inn.built && ship.group.visible && mode === 'flight' && ship.group.position.lengthSq() < 170 * 170, e = close ? ship.group.position.clone().negate().applyQuaternion(ship.group.quaternion.clone().invert()) : null;
+    const any = inn.peek(e && V(e.x, -e.z, e.y), dt, !!inside); ship.clearPanes.value = close ? 1 : 0; inn.group.visible = any || !!inside; if (inn.car && !inside) inn.car.visible = false; }
   if (!inside || inside.survey) $('#grabdot').className = '';
   cabinLamp.visible=!!inside && !inside.survey && inside.gun==null && !(inside.eva && !inLock(inside.p));
   if(inside){

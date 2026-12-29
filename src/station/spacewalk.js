@@ -3,7 +3,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { VOLS, volDist, SKIN, LOCK } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = new Quaternion(), H = .02;
-export const LINE = 60; // metres on the winch
+export const LINE = 130; // metres on the winch
 
 const slab = (v, a, b) => Math.max(a - v, v - b);
 // The airlock with its way out through the hull: negative within.
@@ -18,7 +18,7 @@ export const inLock = p => lockDist(p.x, p.y, p.z, false) < .1;
 
 // ---- the line: a chain of points that keeps its length, lies round corners,
 // and is paid out and taken in by the winch so that little of it hangs loose.
-const FRONT = V(0, LOCK.mid.y, -15.5), BITS = 56, R = .045;
+const FRONT = V(0, LOCK.mid.y, -15.5), BITS = 80, R = .045;
 export class Line {
   constructor(from, to) { this.from = from.clone(); this.p = Array.from({ length: BITS + 1 }, (_, i) => from.clone().lerp(to, i / BITS)); this.o = this.p.map(q => q.clone()); this.L = Math.max(2, from.distanceTo(to) * 1.06 + .6); this.path = this.L; this.over = 0; }
   step(end, dt, reel = 0) {
@@ -55,7 +55,7 @@ export function stepSpace(I, inp, dt, line, { reel = false, touch = null } = {})
     const y0 = LOCK.mid.y, before = Math.abs(I.p.x) < .75 && Math.abs(I.p.y - y0) < .75 && I.p.z < -11 || lockDist(I.p.x, I.p.y, I.p.z) < -.3, to = V(), d = I.p.distanceTo(FRONT);
     if (before && d < 14) to.copy(LOCK.mid).sub(I.p).clampLength(0, d < 2 || I.p.z > FRONT.z ? 1.6 : 3);
     else if (d < 11) to.copy(FRONT).sub(I.p).clampLength(.8, 2.4);
-    else { line.lead(1.4, to); const l = to.length(); if (l > 1e-3) to.multiplyScalar(MathUtils.clamp(d * .4, 2, 6) / l); }
+    else { line.lead(1.4, to); const l = to.length(); if (l > 1e-3) to.multiplyScalar(MathUtils.clamp(d * .4, 2, 9) / l); }
     const dv = to.sub(I.v), m = dv.length(); if (m > 0) I.v.addScaledVector(dv, Math.min(1, 5 * dt / m)); }
   else if (any) { const along = I.v.dot(a); if (along < top) { I.v.addScaledVector(a, Math.min(gain * dt, top - along)); jets.copy(a).multiplyScalar(gain); }
     const side = I.v.clone().addScaledVector(a, -I.v.dot(a)); I.v.addScaledVector(side, -(1 - Math.exp(-dt * .7))); }
