@@ -1,6 +1,8 @@
 // The visor: what the suit has left, and the place around it. Light drawn on
 // glass: rings and signs, only the few numbers that matter.
 import { O2_TIME, ROVER_O2, clock } from './suit.js';
+import { flat, shipPath } from './station/aboard.js';
+import { middle } from './combat/sections.js';
 const NS = Math.PI / 180, r1 = v => Math.round(v * 10) / 10;
 const pt = (cx, cy, r, deg) => [r1(cx + r * Math.sin(deg * NS)), r1(cy - r * Math.cos(deg * NS))];
 const arc = (cx, cy, r, a, b) => { const p = pt(cx, cy, r, a), q = pt(cx, cy, r, b); return `M${p}A${r} ${r} 0 ${Math.abs(b - a) > 180 ? 1 : 0} ${b > a ? 1 : 0} ${q}`; };
@@ -32,6 +34,7 @@ function vitals() {
     <g class="keys">${[['heart', 'hp'], ['air', 'o2'], ['bolt', 'pw'], ['jet', 'jet']].map(([s, k], i) => `<g class="key ${k}">${sign(s, 66 + i * 36, 219, 17)}</g>`).join('')}</g>
     <path class="feed" d="M${cx - 9} 200l9-7 9 7M${cx - 9} 207l9-7 9 7"/></svg>`;
 }
+const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const mini = (k, s, x, y) => `<g class="mini ${k}"><circle class="bed" cx="${x}" cy="${y}" r="19"/><path class="val" pathLength="100" stroke-dasharray="0 200" d="${arc(x, y, 19, -150, 150)}"/>${sign(s, x, y, 17)}<text x="${x}" y="${y + 33}"></text></g>`;
 function place() {
   return `<svg class="env" viewBox="0 0 330 236"><g class="therm"><path class="bed" d="M22 22v112"/><path class="hot" d="M22 134V78"/><path class="tick" d="M30 22h7M30 50h4M30 78h7M30 106h4M30 134h7"/><circle class="bulb" cx="22" cy="146" r="8.500"/><path class="ptr" d="M44 0l-9-5v10z"/><text x="50" y="4"></text></g>
@@ -41,11 +44,19 @@ function place() {
 }
 const neat = v => v >= 100 ? Math.round(v) + '' : v >= 10 ? v.toFixed(1) : v.toFixed(2);
 export class SuitHud {
-  constructor(parent) { this.el = document.createElement('div'); this.el.id = 'visor'; this.el.setAttribute('aria-label', 'Suit'); this.el.innerHTML = `<div class="ways"></div><div class="hub">${place()}${vitals()}</div>`; parent.append(this.el); this.q = {}; this.last = {}; }
+  constructor(parent) { this.el = document.createElement('div'); this.el.id = 'visor'; this.el.setAttribute('aria-label', 'Suit'); this.el.innerHTML = `<div class="ways"></div><div class="hub">${place()}${vitals()}</div><svg class="ship" viewBox="-122 -152 244 212"><path class="hull" d="${shipPath()}"/><g class="hurt"></g><g class="crew"></g><g class="me"><circle class="halo" r="9"/><circle r="4.200"/></g></svg>`; parent.append(this.el); this.q = {}; this.last = {}; }
   at(s) { return this.q[s] ||= this.el.querySelector(s); }
   // Only what changed touches the page.
   set(s, k, v) { const id = s + k; if (this.last[id] === v) return; this.last[id] = v; const e = this.at(s); if (k === 'text') e.textContent = v; else if (k === 'html') e.innerHTML = v; else if (k[0] === '.') e.classList.toggle(k.slice(1), v); else e.setAttribute(k, v); }
   ring(s, f) { this.set(s + ' .val', 'stroke-dasharray', `${r1(100 * Math.max(0, Math.min(1, f)))} 200`); }
+  // The ship in lines, as in the transit: oneself, the others, what is hurt.
+  // map: { me, mates: [{ p, name }], hurt: [{ id, state }], foe } in ship metres.
+  ship(map) {
+    this.set('svg.ship', '.on', !!map); if (!map) return; const at = p => flat(p).map(v => Math.round(v * 2) / 2).join(' ');
+    this.set('.me', 'transform', `translate(${at(map.me)})`); this.set('svg.ship', '.foe', !!map.foe);
+    this.set('.hurt', 'html', map.hurt.map(h => `<circle class="${h.state === 'burning' ? 'fire' : 'bad'}" r="8" transform="translate(${at(middle(h.id))})"/>`).join(''));
+    this.set('.crew', 'html', map.mates.map(m => { const [x] = flat(m.p), left = x > 40; return `<g transform="translate(${at(m.p)})"><circle r="4.200"/><text x="${left ? -9 : 9}" y="4" style="text-anchor:${left ? 'end' : 'start'}">${esc(m.name)}</text></g>`; }).join(''));
+  }
   // o: { on, suit, hp, jet, rover, env (null aboard), wind (turned with the view), ways }
   draw(o) {
     if (this.on !== !!o.on) this.el.classList.toggle('on', this.on = !!o.on); if (!o.on) return; const { suit: s, env } = o;
@@ -54,6 +65,7 @@ export class SuitHud {
     this.set('.fig', '.low', o.hp < 35); this.set('#figfill rect', 'y', String(Math.round(58 - 98 * o.hp / 100)));
     const boost = o.rover && s.rover > 0; this.set('.big', 'text', clock(boost ? s.rover * ROVER_O2 + s.o2 * O2_TIME : s.o2 * O2_TIME)); this.set('.big', '.low', s.o2 < .2);
     this.set('.feed', '.on', s.charging && (s.o2 < .995 || s.power < .995) || boost); this.set('.vit', '.heal', s.heal > 0);
+    this.ship(o.map);
     this.set('.env', '.on', !!env); this.set('.ways', 'html', o.ways || '');
     if (!env) return;
     const y = 134 - 112 * Math.max(0, Math.min(1, (env.temp + 120) / 280)); this.set('.hot', 'd', `M22 134V${Math.round(y)}`); this.set('.therm .ptr', 'transform', `translate(0 ${Math.round(y)})`); this.set('.therm text', 'y', String(Math.round(y) + 5)); this.set('.therm text', 'text', Math.round(env.temp) + '°');

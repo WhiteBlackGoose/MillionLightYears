@@ -448,10 +448,15 @@ function suitStep(dt) {
   if (s.power <= 0 && walk.torch) { walk.torch = false; toast('Batteries empty'); }
   for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
 }
+function shipMap() {
+  const mates = []; if (multi.on) for (const p of multi.peers.values()) if (p.now?.k === 'in') mates.push({ name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] } });
+  nearFoe(.016); return { me: inside.p, mates, hurt: [...harm.bad].map(id => ({ id, state: harm.state(id) })), foe: foeNear };
+}
 function drawVisor() {
   const body = P.state === 'walk' && !inside || inside && !inside.buck && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
   if (walking && around) { const u = upAt(nb, walk.pos), f = V(0, 0, -1).applyQuaternion(cam.quaternion), n = V(0, 1, 0).addScaledVector(u, -u.y), e = n.clone().cross(u); wind = around.windTo - Math.atan2(f.dot(e), f.dot(n)); }
   visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: walk.pack?.charge ?? 1, locked: !!walk.pack?.locked, rover: walking && !!walk.rover, env: phone ? null : around, g: walking ? nb.g / 9.80665 : (inside?.g || 0) / 9.80665, wind,
+    map: inside && !phone ? shipMap() : null,
     ways: walking && !cave ? props.guide(walk.pos, cam.getWorldDirection(V()), upAt(nb, walk.pos), P.pos, nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))).map(way).join('') + threatMark(nb) : '' });
 }
 const heldKit = () => { const H = ship.interior.hands; return H?.held?.obj.userData.what === 'first-aid kit' ? H.held.obj.userData : null; };
@@ -1035,11 +1040,14 @@ const gunOf = () => inside?.gun != null ? ship.turrets?.[inside.gun] : null, pla
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 function gunView(I, dt) {
   const g = ship.turrets[I.gun], a = I.aim ||= (d => ({ yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y) }))(plan(g.dir()));
-  a.yaw -= I.mx * .0016; a.pitch = THREE.MathUtils.clamp(a.pitch - I.my * .0016, -1.5, 1.5); I.mx = I.my = 0;
+  // In space there is no up: at the lower mounts the gunner hangs as the gun does, barrels below.
+  const hang = I.gun % 2 && P.state === 'fly' ? -1 : 1;
+  a.yaw -= hang * I.mx * .0016; a.pitch = THREE.MathUtils.clamp(a.pitch - hang * I.my * .0016, -1.5, 1.5); I.mx = I.my = 0;
   const want = V(-Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), -Math.cos(a.yaw) * Math.cos(a.pitch)); gunDir.set(want.x, want.z, -want.y);
   // Not wound up beyond where the gun can follow.
   const can = plan(g.aim(gunDir).clone()), over = want.angleTo(can); if (over > .25) { want.lerp(can, 1 - .25 / over).normalize(); a.yaw = Math.atan2(-want.x, -want.z); a.pitch = THREE.MathUtils.clamp(Math.asin(want.y), -1.5, 1.5); }
   gunDir.copy(g.dir()); const d = plan(gunDir.clone()), view = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), Math.atan2(-d.x, -d.z), 0, 'YXZ'));
+  if (hang < 0) view.multiply(new THREE.Quaternion(0, 0, 1, 0));
   // Well forward over the barrels, which end in the lower part of the view.
   const m = g.muzzles(), up = V().setFromMatrixColumn(g.base, 1), eye = plan(m[0].clone().add(m[1]).multiplyScalar(SCALE / 2)).addScaledVector(d, -5.6).addScaledVector(up.addScaledVector(d, -up.dot(d)).normalize(), 2.5);
   return { feet: I.p.clone(), eye, view, visible: false };

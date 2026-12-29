@@ -531,3 +531,10 @@ body.guest :is(#selbar,#host-set,#padmin,#drive){display:none}
 #gunsight.lock svg{stroke:#ff4f3a}#gunsight.lock .dot{fill:#ff4f3a}#gunsight.lock::after{content:"";position:absolute;left:26%;top:50%;width:48%;height:2px;background:#ff4f3a;transform:rotate(-45deg)}
 #lead{position:fixed;left:0;top:0;width:0;height:0;display:none;pointer-events:none;z-index:3}#lead.on{display:block}#lead::before{content:"";position:absolute;left:-8px;top:-8px;width:13px;height:13px;border:1.500px solid #ffd9a0;transform:rotate(45deg);filter:drop-shadow(0 0 3px #000)}
 @media (prefers-reduced-motion:reduce){#wounds .fire,#transit .stop.fire{animation:none}}
+
+#visor svg.ship{display:none;width:236px;margin:2px 0 0 auto;stroke:#8fdcff;stroke-width:.5;background:radial-gradient(closest-side,#04132299,#04132255 70%,#04132200)}#visor svg.ship.on{display:block}
+#visor .ship .hull{opacity:.6}#visor .ship.foe .hull{stroke:#ff6a50;animation:visor-low .5s infinite alternate}
+#visor .ship .me circle{fill:#fff;stroke:none}#visor .ship .me .halo{fill:none;stroke:#fff;stroke-width:1.4;animation:visor-me 1.6s infinite}
+#visor .ship .crew circle{fill:#ffc27a;stroke:none}#visor .ship .crew text{font-size:13px;fill:#ffd9a6}
+#visor .ship .bad{fill:#ffb03a66;stroke:#ffb03a;stroke-width:1.2}#visor .ship .fire{fill:#ff3a1a99;stroke:#ff6a40;stroke-width:1.6;animation:visor-low .35s infinite alternate}
+@keyframes visor-me{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.7)}}

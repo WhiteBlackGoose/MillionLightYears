@@ -206,7 +206,6 @@ export function hostiles(scene, audio, laser) {
     bolts.push({ dom, b, own, p: p.clone(), p0: p.clone(), v, age: 0, life: gun.range / gun.speed * 1.25, dmg: gun.dmg * dmgK, col: gun.col, w, len: gun.len || (dom === 's' ? 40 : 3), mining: gun.mining, heavy: gun.heavy });
     if (flares1.length < 24) flares1.push({ dom, b, p: p.clone(), d: dir.clone(), col: gun.col, w: w * (gun.heavy ? 2.6 : 1.7), t: 0, at });
     const f = dom === 's' ? frameOf(ref) : b;
-    fx.puff(f, p, v0, gun.heavy ? .1 : .07, w * (gun.heavy ? 11 : 8), gun.col.map(x => x * 2), { fall: false, grow: .4, drag: 0 });
     if (own && (gun.heavy || w < .1)) laser.flash?.(f, p, gun.col, gun.heavy ? 26 : .5);
     if (share) out.push({ t: 'shot', dom, own, p: dom === 's' ? arr(t3.copy(p).sub(lp)) : arr(p), v: dom === 's' ? arr(t3.copy(v).sub(vp)) : arr(v), k: gun.id || 0, col: gun.col, w, len: gun.len || 0, life: gun.range / gun.speed * 1.25 });
   }
