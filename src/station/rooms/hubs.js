@@ -35,6 +35,7 @@ export function power(k) {
       B(b,I,0,0,.396,.942,.184,.153,fire);
       B(b,I,0,0,.484,.362,.069,.03,white);
     }),p);
+    lever.rotation.reorder('YXZ'); // about the cabinet's own axis, whichever way it faces
     lever.rotation.x=state[i]?-.96:.96;
     pivots.push(M(g,0,2.952,.28));
     k.tick(dt=>lever.rotation.x+=((state[i]?-.96:.96)-lever.rotation.x)*Math.min(1,dt*14));

@@ -148,6 +148,7 @@ function core(k) {
   const lever=k.live(merged(k,b=>{
     C(b,I,0,.18,0,.045,.36,steel,0,8); B(b,I,0,.366,0,.34,.115,.118,fire);
   }),pivot);
+  lever.rotation.reorder('YXZ');
   k.tick(()=>lever.rotation.x=flush?1.1:-.39);
   k.light(M(f,0,2,1.5),plasma,.9,5);
   k.spot('flush',M(f,0,1.24,.64),1.85,'Flush particle trap',ctx=>{
