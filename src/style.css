@@ -485,3 +485,4 @@ html:not(.touch) body:not(.aboard) #wounds{left:auto;right:78px;top:calc(50% + 1
 #gunsight.lock svg{stroke:#ff4f3a}#gunsight.lock .dot{fill:#ff4f3a}#gunsight.lock::after{content:"";position:absolute;left:26%;top:50%;width:48%;height:2px;background:#ff4f3a;transform:rotate(-45deg)}
 #lead{position:fixed;left:0;top:0;width:0;height:0;display:none;pointer-events:none;z-index:3}#lead.on{display:block}#lead::before{content:"";position:absolute;left:-8px;top:-8px;width:13px;height:13px;border:1.500px solid #ffd9a0;transform:rotate(45deg);filter:drop-shadow(0 0 3px #000)}
 @media (prefers-reduced-motion:reduce){#wounds .fire,#transit .stop.fire{animation:none}}
+@media(max-height:740px){html:not(.touch) body:not(.aboard) #wounds{right:300px;top:62%}}
