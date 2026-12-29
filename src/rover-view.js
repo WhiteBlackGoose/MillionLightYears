@@ -27,9 +27,9 @@ export function groundGap(body,p){
 }
 
 // Pick the displayed landscape in the planet's stationary frame once per click.
-export function viewPoint(body,props,camera,eye,x=0){
+export function viewPoint(body,props,camera,eye,x=0,y=reticleY){
   const projection=camera.projectionMatrix.elements;
-  const dir=new Vector3(x/projection[0],reticleY/projection[5],-1)
+  const dir=new Vector3(x/projection[0],y/projection[5],-1)
     .normalize().applyQuaternion(camera.quaternion).applyQuaternion(body.terrain.qi);
   const reach=traceProps(props,eye,dir,3000)?.distance ?? 3000;
   const p=eye.clone();

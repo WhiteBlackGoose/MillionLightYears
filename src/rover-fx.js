@@ -154,6 +154,13 @@ export function roverEffects(scene,audio){
     if(body?.terrain)body.terrain.u.uImpact.value.w=0;
     body=null;
   }
+  // A charge from somebody's hands: at, dir and target in the body's frame.
+  function lob(at,dir,target){
+    shots.push({p:at.clone(),dir:dir.clone(),path:beginPath(at,dir,target),age:.25,run:0,speed:0,hand:true});
+    puff(at,V(),.1,1.1,[4,1.2,.15]);
+    const volume=1/(1+at.distanceTo(eye)/60);
+    audio.tone(240,.42,.06*volume,'triangle',58);audio.boom(.26*volume,1700);
+  }
   function update(b,walk,suit,camPos,dt,fire,contacts,props,camera){
     if(body!==b)clear();
     body=b;
@@ -226,7 +233,7 @@ export function roverEffects(scene,audio){
           hit=traceProps(props,old,segment.normalize(),length);
           if(hit){s.p.copy(old).addScaledVector(segment,hit.distance);break;}
         }
-        if(botHit){const bh=botHit(b,old,s.p);if(bh){s.p.copy(bh.p);hit='bot';break;}}
+        if(botHit){const bh=botHit(b,old,s.p,s.hand);if(bh){s.p.copy(bh.p);hit='bot';break;}}
         if(groundGap(b,s.p)<=.035){hit='ground';break;}
         probe.copy(s.p).applyQuaternion(q);
         if(contacts.shipOnly(probe,.22)){hit='ship';break;}
@@ -268,5 +275,5 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  return {update,clear,get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
+  return {update,clear,lob,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;}};
 }

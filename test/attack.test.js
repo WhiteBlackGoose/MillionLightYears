@@ -31,16 +31,16 @@ test('with the pilot on foot both the ship and the pilot are in danger',()=>{
   const g=game({state:'walk',inside:false});g.run(420);assert.ok(g.log.ship>3&&g.log.suit>3,JSON.stringify([g.log.ship,g.log.suit]));
 });
 test('every weapon hits drones on the ground and craft in space alike',()=>{
-  for(const weapon of ['turret','personal','rover','missile'])for(const type of ['hover','raider']){
-    if(type==='raider'&&weapon==='personal')continue; // their guns reach further than a hand weapon
+  for(const weapon of ['turret','pistol','rover','missile'])for(const type of ['hover','raider']){
+    if(type==='raider'&&weapon==='pistol')continue; // their guns reach further than a hand weapon
     const g=game({threat:0,state:'walk',inside:weapon==='turret'}),{c,bots}=g;Object.assign(HOST,{level:'easy'});bots.update(c);bots.spawn(type,c);
     let hurt=false;
     for(let t=0;t<120&&!hurt;t+=c.dt){
       const m=bots.bots.filter(m=>type==='hover'?m.dom==='g':m.dom==='s').sort((a,b)=>a.p.length()-b.p.length())[0],hp=m?.hp;
-      c.shipGun=c.handGun=false;c.gunFrom=undefined;
+      c.shipGun=false;c.handGun=null;c.gunFrom=undefined;
       if(m){const w=m.dom==='g'?m.p.clone():m.p.clone();
         if(weapon==='turret'){const from=c.shipPos.clone(),dir=w.clone().sub(from).normalize();c.aimDir=bots.leadMark(from,dir,WEAPONS.turret)||dir;c.shipGun=true;c.gunFrom=()=>({p:from.clone(),dir:c.aimDir.clone(),at:o=>o.copy(from)});}
-        else if(weapon==='personal'){c.aimFrom=c.walkPos.clone();const dir=w.clone().sub(c.walkPos).normalize();c.aimDir=bots.leadMark(c.walkPos,dir,WEAPONS.personal)||dir;c.handGun=true;}
+        else if(weapon==='pistol'){const dir=w.clone().sub(c.walkPos).normalize();c.aimDir=bots.leadMark(c.walkPos,dir,WEAPONS.pistol)||dir;c.handGun={p:c.walkPos.clone(),dir:c.aimDir.clone()};}
         else if(weapon==='rover'){const p=w.clone();bots.roverHit(c.nb,p.clone().add(V(0,-3,0)),p.clone().add(V(0,3,0)));}
         else bots.missileHit({p:w.clone(),bot:m});}
       bots.update(c);if(m&&(m.hp<hp||!m.alive))hurt=true;}

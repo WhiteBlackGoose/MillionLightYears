@@ -542,8 +542,8 @@ export function hostiles(scene, audio, laser) {
   }
 
   // ---- the player's guns
-  let gunCool = 0, gunSide = 1, blastCool = 0;
-  const HAND_GUN = WEAPONS.personal; WEAPONS.turret.id = 1; WEAPONS.nose.id = 2; WEAPONS.personal.id = 3;
+  let gunCool = 0, gunSide = 1;
+  const HAND_GUN = WEAPONS.pistol; WEAPONS.turret.id = 1; WEAPONS.nose.id = 2; WEAPONS.pistol.id = 3;
   // Shots go toward the cursor; onto the nearest contact close to it, with lead.
   function assist(fromW, dirW, gun, vShooter, cone) {
     let best = null, bd = cone;
@@ -555,7 +555,7 @@ export function hostiles(scene, audio, laser) {
   // Where to aim to meet the contact nearest to the line of sight, or null (for the gunner's sight).
   function leadMark(fromW, dirW, gun, cone = .3) { let near = false; for (const m of bots) { const w = worldOf(m, t0).sub(fromW), d = w.length(); if (d < gun.range && w.dot(dirW) > d * Math.cos(cone)) { near = true; break; } } return near ? assist(fromW, dirW, gun, vp, cone) : null; }
   function playerGuns(dt, c) {
-    gunCool -= dt; blastCool -= dt;
+    gunCool -= dt;
     if (c.shipGun && gunCool <= 0) {
       const SHIP_GUN = c.gunFrom ? WEAPONS.turret : WEAPONS.nose; gunCool = Math.max(SHIP_GUN.every + Math.max(gunCool, -.03), 0); gunSide = -gunSide;
       const side = t2.set(1, 0, 0).applyQuaternion(c.shipQ), fwd = t3.set(0, 0, -1).applyQuaternion(c.shipQ);
@@ -567,13 +567,10 @@ export function hostiles(scene, audio, laser) {
       else shoot('s', null, 1, V().copy(from).sub(O()), dir, vp, SHIP_GUN, 1, gun?.at);
       audio.shot?.(gun ? 'turret' : 'nose');
     }
-    if (c.handGun && gBody && blastCool <= 0) {
-      blastCool = HAND_GUN.every; const b = gBody, q = b.terrain.qi;
-      const up = t2.copy(c.walkPos).sub(b.pos).normalize(), right = t3.crossVectors(c.aimDir, up).normalize();
-      const from = c.walkPos.clone().addScaledVector(up, -.35).addScaledVector(right, .35).addScaledVector(c.aimDir, .6);
-      const dir = assist(from, c.aimDir, HAND_GUN, ZERO, .06);
-      shoot('g', b, 1, from.sub(b.pos).applyQuaternion(q), dir.applyQuaternion(q), ZERO, HAND_GUN, 1);
-      audio.shot?.('personal');
+    // c.handGun: { p: the muzzle, dir } in the world, for the frame in which it fires.
+    if (c.handGun && gBody) {
+      const b = gBody, q = b.terrain.qi, { p, dir } = c.handGun, d = assist(p, dir, HAND_GUN, ZERO, .012).applyQuaternion(q), from = p.clone().sub(b.pos).applyQuaternion(q);
+      shoot('g', b, 1, from, d, ZERO, HAND_GUN, 1, c.handGun.at); c.handGun.sent?.(from, d);
     }
   }
 
@@ -679,10 +676,12 @@ export function hostiles(scene, audio, laser) {
     const d = h.p.distanceTo(camPos); audio.boom(Math.min(1, 300 / (1 + d / 50)), 160);
   }
   // Rover shots (rover-fx.js), in the body's frame.
-  function roverHit(b, a, p) {
-    for (const m of bots) { const q = m.dom === 'g' ? m.b === b && m.p : b === gBody && m.o; if (!q) continue; const [d, t] = segDist(t0.copy(a).sub(q), t1.copy(p).sub(q)); if (d < Math.max(1.8, (m.R || 2) + .5)) { const at = a.clone().lerp(p, t); damage(m, WEAPONS.rover.dmg, true, m.dom === 'g' ? at : null); return { p: at }; } }
+  function roverHit(b, a, p, hand = false) {
+    for (const m of bots) { const q = m.dom === 'g' ? m.b === b && m.p : b === gBody && m.o; if (!q) continue; const [d, t] = segDist(t0.copy(a).sub(q), t1.copy(p).sub(q)); if (d < Math.max(1.8, (m.R || 2) + .5)) { const at = a.clone().lerp(p, t); damage(m, WEAPONS[hand ? 'blast' : 'rover'].dmg, true, m.dom === 'g' ? at : null); return { p: at }; } }
     return null;
   }
+  // A pistol shot of somebody else in the crew: seen here, and on the host's side it counts.
+  function crewShot(b, p, d, real) { if (!gBody || b !== gBody) return; shoot('g', b, real ? 1 : 2, vec(p), vec(d).normalize(), ZERO, HAND_GUN, real ? 1 : 0); }
   // The player is hit: ship hull is main.js's; the suit is kept here.
   function hurtSuit(amount) { suit.hp -= amount; suit.hitT = now; return suit.hp <= 0; }
   function suitStep(dt) { if (now - suit.hitT > 5) suit.hp = Math.min(100, suit.hp + dt * 6); }
@@ -708,5 +707,5 @@ export function hostiles(scene, audio, laser) {
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };
   const counts = () => ({ shots: stats.shots || 0, now: +now.toFixed(2), bots: bots.length, far: groups.filter(g => g.far).length, bolts: bolts.length });
-  return { update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { follow = v; clearAll(); }, share: v => { share = v; }, clear: clearAll, lockOn, hitBots, missileHit, roverHit, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); } };
+  return { update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { follow = v; clearAll(); }, share: v => { share = v; }, clear: clearAll, lockOn, hitBots, missileHit, roverHit, crewShot, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); } };
 }

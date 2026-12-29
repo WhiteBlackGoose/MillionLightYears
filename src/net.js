@@ -40,10 +40,10 @@ const text = (s, n = 60) => typeof s === 'string' && s.length > 0 && s.length <=
 export function cleanMe(m) {
   if (!num(m?.c) || !['in', 'walk', 'none'].includes(m.k)) return null; if (m.k === 'none') return { c: m.c, k: 'none' };
   const walk = m.k === 'walk'; if (!nums(m.p, 3, walk ? 1e9 : 1e3) || !quat(m.q) || !nums(m.v, 3, 1e5) || walk && !text(m.b)) return null;
-  const o = { c: m.c, k: m.k, p: [...m.p], q: [...m.q], v: [...m.v], f: num(m.f, 65535) ? m.f & 65535 : 0, s: num(m.s, 1e4) ? m.s : 0, vy: num(m.vy, 1e5) ? m.vy : 0, d: num(m.d, 1e5) ? m.d : 0, j: nums(m.j, 3, 1e3) ? [...m.j] : [0, 0, 0] };
+  const o = { c: m.c, k: m.k, p: [...m.p], q: [...m.q], v: [...m.v], f: num(m.f, 262143) ? m.f & 262143 : 0, s: num(m.s, 1e4) ? m.s : 0, vy: num(m.vy, 1e5) ? m.vy : 0, d: num(m.d, 1e5) ? m.d : 0, j: nums(m.j, 3, 1e3) ? [...m.j] : [0, 0, 0] };
   if (walk) { o.b = m.b; if (num(m.l, 1) && m.l >= 0) o.l = m.l; } if (quat(m.h)) o.h = [...m.h]; return o;
 }
-export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384 };
+export const FLAG = { seat: 1, ride: 2, eva: 4, free: 8, air: 16, rover: 32, swim: 64, dive: 128, lamp: 256, lock: 512, near: 1024, cave: 2048, gun: 4096, flying: 8192, sit: 16384, aim: 32768, blast: 65536 };
 export const STATES = ['fly', 'descend', 'landed'];
 // The ship as the host has it. y: which system; r: the body it goes with,
 // null in open space; t: in that body's turning frame.

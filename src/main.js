@@ -4,7 +4,7 @@ import {aimLights} from './headlights.js';
 import {newSuit,stepSuit,surroundings,useKit} from './suit.js';
 import {SuitHud} from './suit-hud.js';
 import {flood} from './station/hull/flood-light.js';
-import {reticleY,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
+import {reticleY,viewPoint,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
 import {forecastEvening} from './daylight.js';
 import {strutReach,anchorShip,placeAnchoredShip,validLanding} from './landing.js';
 import {roverEffects} from './rover-fx.js';
@@ -70,6 +70,7 @@ import { stepSpace, spaceView, inLock, spaceDist, LINE } from './station/spacewa
 import { stepBody, newBody, clearance } from './station/body.js';
 import { seatNear, sitDown, standUp, stepSit } from './station/sit.js';
 import { Trace } from './trace.js';
+import { Sidearm } from './sidearm.js';
 import { weight, NONE } from './station/felt.js';
 import { apart, inSeat, atGun, yields } from './station/apart.js';
 import { cabinView, startRide, stepRide, rideView, TransitHolo } from './station/aboard.js';
@@ -423,6 +424,31 @@ function laserStep(dt) {
     onImpact: (b, local, r) => { if (props.body === b && props.ruins) props.ruins.impact(local, null, r); } });
   if (s.kick > .01) { flash = Math.max(flash, s.kick); flashC.set(1, .78, .55); shake = Math.max(shake, s.kick * 1.4); }
 }
+// ---------- what one carries on foot (sidearm.js): the wheel changes it, the right button fires
+const arm = new Sidearm(), handSight = document.createElement('div'); let handShot = null, lastArmScroll = 0; handSight.id = 'handsight';
+handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"/><circle class="load" r="17" pathLength="1" transform="rotate(-90)"/><g class="pistol"><path d="M-27 0h7M27 0h-7M0-27v7M0 27v-7"/><circle class="dot" r="1.7"/></g><g class="blast"><path d="M-25-14v-11h11M25-14v-11h-11M-25 14v11h11M25 14v11h-11"/><circle r="6"/></g></svg>'; $('#hud').append(handSight);
+const armLoad = handSight.querySelector('.load');
+function pickArm(d) { arm.turn(d); audio.tone(arm.pick ? 300 + arm.pick * 90 : 210, .09, .04, 'triangle', arm.pick ? 520 : 150); }
+function armStep(dt, b, suit, able) {
+  const shot = arm.step(dt, able, !!keys.handFire), { kind } = arm, view = astronaut.view;
+  handSight.className = kind && able ? kind + ' on' + (arm.charge < 1 ? ' wait' : '') : ''; if (!kind) { view.aim = null; return; }
+  armLoad.style.strokeDashoffset = 1 - arm.charge; handSight.style.setProperty('--kick', arm.kick.toFixed(2));
+  // The hand points at what the middle of the view shows.
+  const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
+  const goal = target.clone().applyQuaternion(q).add(b.pos), away = goal.distanceTo(chest), dir = away > 2.5 ? goal.sub(chest).normalize() : cursorDir(true, true);
+  view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
+  if (!shot) return;
+  const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(V().crossVectors(dir, up).normalize(), .24).addScaledVector(dir, .75); }, from = muzzle(V()), d = away > 2.5 ? target.clone().applyQuaternion(q).add(b.pos).sub(from).normalize() : dir.clone();
+  shake = Math.max(shake, shot === 'blast' ? .16 : .04); audio.shot?.(shot);
+  const send = (p, v, t) => { if (multi.on) multi.send('zap', { k: shot, b: b.name, p: p.toArray(), d: v.toArray(), g: t?.toArray() }); };
+  if (shot === 'pistol') handShot = { p: from, dir: d, at: muzzle, sent: send };
+  else { const p = from.sub(b.pos).applyQuaternion(qi), v = d.applyQuaternion(qi); salvo.lob(p, v, target); send(p, v, target); }
+}
+// Somebody else's shot, in the frame of the ground both stand on.
+function crewZap(m) {
+  const v3 = a => Array.isArray(a) && a.length === 3 && a.every(v => Number.isFinite(v) && Math.abs(v) < 1e9) ? V().fromArray(a) : null, p = v3(m.p), d = v3(m.d), g = v3(m.g); if (!p || !d || !(d.lengthSq() > .1) || !nb?.terrain || nb.name !== m.b) return;
+  if (m.k === 'pistol') bots.crewShot(nb, p.toArray(), d.toArray(), multi.host); else if (m.k === 'blast' && g && salvo.body === nb) salvo.lob(p, d.normalize(), g);
+}
 // Hostile and neutral craft, turrets and drones (hostiles.js).
 const SHIP_R = 2.3 * SCALE;
 function botsStep(dt) {
@@ -432,8 +458,8 @@ function botsStep(dt) {
   const walking = P.state === 'walk', free = !paused && !dead && !warp && helpHidden();
   bots.update({ dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
     aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, walkPos: walk.pos, rover: !!walk.rover,
-    ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(ship.group.quaternion), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: walking && !walk.rover && !inside && free && !!keys.handFire,
-    hit: playerHit, say, toast });
+    ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(ship.group.quaternion), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
+    hit: playerHit, say, toast }); handShot = null;
 }
 // ---------- the suit (suit.js): air, power, health, and the place around it
 const visor = new SuitHud($('#hud')), suitOf = () => st.suitNow ||= newSuit(st.suit);
@@ -733,6 +759,8 @@ addEventListener('wheel',e=>{
       walk.burstMode=!walk.burstMode;
       updateRoverAim();
     }
+  }else if(P.state==='walk' && !inside && !warp && delta){ // hand, pistol, blast gun
+    e.preventDefault(); if(e.timeStamp-lastArmScroll>140) pickArm(Math.sign(delta)); lastArmScroll=e.timeStamp;
   }else if(P.state==='fly'){
     e.preventDefault();
     wheelA+=delta;
@@ -1488,8 +1516,10 @@ function camera(dt, move) {
   ship.group.quaternion.copy(P.q).multiply(dq.setFromEuler(eul.set(0, 0, P.state === 'fly' ? P.roll : 0)));
   if (P.state !== 'walk' && !evaOn() && !(inside?.free && !inside.buck) && astronaut.wake.points.visible) astronaut.wake.reset();
   rover.visible=false; hazeShell.visible=false;
+  if(P.state!=='walk' || inside || dead) { handSight.className=''; arm.step(dt,false,false); astronaut.view.aim=null; }
   crosshair.hidden=P.state!=='walk' || !walk.rover || dead || !helpHidden();
-  if(P.state!=='walk' || !walk.rover || dead) {salvo.clear();keys.roverTap=keys.roverFire=false;}
+  if(P.state!=='walk' || dead) salvo.clear();
+  if(P.state!=='walk' || !walk.rover || dead) keys.roverTap=keys.roverFire=false;
   if (P.state!=='walk') audio.propulsion(0,0);
   if(body.classList.contains('aboard')!==!!inside){
     hudT=0;
@@ -1596,7 +1626,8 @@ function camera(dt, move) {
       salvo.update(b,walk,suit,camPos,dt,active && (keys.roverTap || keys.roverFire),exterior,props,cam);
       updateRoverAim();
       keys.roverTap=false;
-    }
+    } else if(!dead && (salvo.busy || arm.kind==='blast' || multi.on)) salvo.update(b,walk,suit,camPos,dt,false,exterior,props,cam);
+    armStep(dt,b,suit,active && !dead && !walk.rover && !walk.diving && !walk.swimming);
     const pressure=b.atm ? b.atm.press*Math.exp(-Math.max(0,walk.pos.distanceTo(b.pos)-b.R)/b.atm.H) : 0;
     astronaut.wake.update(dt,suit,walk.velocity.clone().addScaledVector(up,walk.vy),pressure);
     astronaut.wake.points.visible &&= suit.visible;
@@ -1977,8 +2008,8 @@ function touchState() {
   if (P.state === 'walk') { const near = footDist() < 46, main = [], lamp = B('lamp', 'Light', 'KeyL'), view = B('eye', walk.pov ? 'From behind' : 'First person', 'KeyV');
     if (cave) main.push(B('exit', 'Leave the cave', 'KeyE')); else if (near && !walk.diving) main.push(B('enter', 'Go aboard', 'KeyE'));
     if (walk.rover) return { kind: 'rover', stick: true, sprint: true, main: [...main, B('person', 'Get off', 'KeyR')], holds: [H('jump', 'Jump', 'Space'), H('fire', 'Fire', 'KeyH')], tray: [B('burst', walk.burstMode ? 'Single shots' : 'Bursts', 'KeyQ'), lamp, view, B('home', walk.home ? 'Stop' : 'To the ship', 'KeyF')], top: MENU };
-    const wet = walk.diving || walk.swimming, holds = [H(wet ? 'up' : 'jump', wet ? 'Up' : 'Jump', 'Space'), H('fire', 'Blaster', 'blaster', v => { keys.handFire = v; })]; if (wet || walk.flying) holds.push(H('down', 'Down', 'KeyX'));
-    const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
+    const wet = walk.diving || walk.swimming, holds = [H(wet ? 'up' : 'jump', wet ? 'Up' : 'Jump', 'Space'), H('fire', 'Fire', 'blaster', v => { keys.handFire = v; })]; if (wet || walk.flying) holds.push(H('down', 'Down', 'KeyX'));
+    if (wet) holds.splice(1, 1); else main.push(B(arm.name === 'hand' ? 'hand' : arm.name === 'pistol' ? 'target' : 'burst', 'Weapon', '', { run: () => pickArm(1) })); const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
     return { kind: 'walk', stick: true, sprint: true, main, holds, tray: [...(cave ? [] : [B('rover', walk.parked && !by ? 'Call rover' : 'Rover', 'KeyR', { shift: !!walk.parked && !by })]), lamp, view, ...(near ? [B('seat', 'Pilot seat', 'KeyB')] : [])], top: MENU }; }
   const main = [];
   if (glide) main.push(B('stop', 'Stop', 'KeyF')); else if (canLand() && (site?.b === nb || alt < 40000)) main.push(site?.b === nb ? B('landed', 'Land there', 'KeyL') : B('landed', 'Land', 'KeyG'));
@@ -2012,7 +2043,7 @@ const helm = () => !multi.guest || multi.hint(); // may one fly? Only the host
 const systemKey = () => [cur.id, anchor.id].join('|');
 // Turn of body b at time t, and where it is then.
 const spunAt = (b, t) => b.spin0 ? spinAt(b, t, new THREE.Quaternion()) || b.spinQ.clone() : new THREE.Quaternion().setFromAxisAngle(b.spinAx || V(0, 1, 0), ((b.spinW || 0) * t) % TAU);
-const multi = new Multi({ scene, st, toast, saveNow, save: () => started && anchor ? JSON.parse(JSON.stringify(saveData())) : null, landing: () => P.landing && (P.state === 'landed' || P.state === 'walk') ? P.landing : null,
+const multi = new Multi({ zap: m => crewZap(m), scene, st, toast, saveNow, save: () => started && anchor ? JSON.parse(JSON.stringify(saveData())) : null, landing: () => P.landing && (P.state === 'landed' || P.state === 'walk') ? P.landing : null,
   system: () => anchor && { key: systemKey(), g: cur.id, star: { ...bare(anchor), land: anchor.land } },
   // A hidden page gets no frames; the others' messages keep its world going.
   tick() { const now = performance.now(); if (document.hidden && now - last > 60) { try { frameBody(now); } catch (e) { console.error(e); } } },
@@ -2027,7 +2058,7 @@ const multi = new Multi({ scene, st, toast, saveNow, save: () => started && anch
   me() { if (dead || warp || hole || mode !== 'flight' && mode !== 'map') return { k: 'none', p: [], q: [], v: [] }; const I = inside, lamp = walk.torch ? FLAG.lamp : 0;
     if (P.state === 'walk') { const b = nb; if (!b?.terrain) return null; const qi = b.spinQ.clone().invert(), up = upAt(b, walk.pos), g = astronaut.group.quaternion, l = p => p.applyQuaternion(qi).toArray(), f = walk.fwd.clone().applyAxisAngle(up, walk.yaw), look = f.multiplyScalar(Math.cos(walk.pitch)).addScaledVector(up, Math.sin(walk.pitch));
       return { k: 'walk', b: b.name, p: l(walk.pos.clone().sub(b.pos).addScaledVector(up, -1.75)), q: qi.clone().multiply(g).toArray(), v: l(walk.velocity.clone()), s: walk.velocity.length(), vy: walk.vy, j: multi.jets?.toArray(), h: qi.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), look, up))).normalize().toArray(), l: elev.ride ? elev.car : undefined,
-        f: (walk.grounded ? 0 : FLAG.air) | (walk.rover ? FLAG.rover : 0) | (walk.swimming ? FLAG.swim : 0) | (walk.diving ? FLAG.dive : 0) | (walk.flying ? FLAG.flying : 0) | (cave ? FLAG.cave : 0) | (walk.rover ? walk.headlights !== false ? FLAG.lamp : 0 : lamp) }; }
+        f: (walk.grounded ? 0 : FLAG.air) | (walk.rover ? FLAG.rover : 0) | (walk.swimming ? FLAG.swim : 0) | (walk.diving ? FLAG.dive : 0) | (walk.flying ? FLAG.flying : 0) | (arm.kind && arm.on > .5 ? FLAG.aim | (arm.kind === 'blast' ? FLAG.blast : 0) : 0) | (cave ? FLAG.cave : 0) | (walk.rover ? walk.headlights !== false ? FLAG.lamp : 0 : lamp) }; }
     if (!I || I.buck) return { k: 'in', p: CAPS.toArray(), q: (I ? I.body : new THREE.Quaternion()).toArray(), v: [0, 0, 0], s: 0, f: FLAG.seat };
     return { k: 'in', p: I.p.toArray(), q: I.body.toArray(), v: I.v.toArray(), s: I.ride || I.free ? 0 : Math.hypot(I.v.x, I.v.z), j: I.eva?.jets?.toArray(), h: I.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), I.pitch)).toArray(), f: (I.ride ? FLAG.ride : 0) | (I.eva ? FLAG.eva | lamp : 0) | (I.free && !I.ride ? FLAG.free : 0) | (I.near ? FLAG.near : 0) | (lock.phase !== 'in' && inLock(I.p) || I.eva ? FLAG.lock : 0) | (I.gun != null ? FLAG.gun : 0) | (I.sit ? FLAG.sit : 0) }; },
   view: () => { const inn = ship.interior; if (multi.crew.lift !== null && !elev.ride) elev.car = multi.crew.lift; return { ship: { rel: shipRel, q: ship.group.quaternion, plan: ship.group.quaternion.clone().multiply(inn.group.quaternion) }, body: nb, cam: camPos, inside: !!inside && !inside.eva && !inside.survey, rooms: inn.group.visible, seated: !!inside?.buck, view: { car: inn.car, h: innerHeight, tan: Math.tan(cam.fov * Math.PI / 360), bare: body.classList.contains('nohud') } }; },
@@ -2186,4 +2217,4 @@ if (import.meta.env.DEV && devSurface !== null) {
     goSurface(b, devSurface === 'ship' ? 'ship' : 'walk');
   },200);
 }
-if (import.meta.env.DEV) window.__g = { set photo(f) { photo = f; }, best() { quality.sample = () => false; renderer.setPixelRatio(2); resize(); post.configure({ scale: 1, samples: 8, economy: false }); post.u.uSharp.value = 0; return [post.rt.width, post.rt.height, post.rt.samples]; }, set wx(v) { wxOver = v; }, set fog(v) { fogOver = v; }, title, begin, goStar, ship, elev, D, F, bots, harm, HOST, multi, lobby, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };
+if (import.meta.env.DEV) window.__g = { felt: { FELT, PULL, ENG, GH }, arm, set photo(f) { photo = f; }, best() { quality.sample = () => false; renderer.setPixelRatio(2); resize(); post.configure({ scale: 1, samples: 8, economy: false }); post.u.uSharp.value = 0; return [post.rt.width, post.rt.height, post.rt.samples]; }, set wx(v) { wxOver = v; }, set fog(v) { fogOver = v; }, title, begin, goStar, ship, elev, D, F, bots, harm, HOST, multi, lobby, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };

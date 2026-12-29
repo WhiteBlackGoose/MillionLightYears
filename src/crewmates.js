@@ -30,6 +30,9 @@ class Mate {
   show(dt, s, view) {
     const { actor } = this, g = actor.group, rover = has(s.f, FLAG.rover), seat = has(s.f, FLAG.seat) && !s.stand, walk = s.k === 'walk'; this.shown = g.visible = true; g.position.copy(s.feet); g.quaternion.copy(s.q); this.pos.copy(s.feet); const d = s.feet.length();
     actor.view.free = has(s.f, FLAG.free) && !seat ? { speed: s.vel.length(), stroke: 0, near: has(s.f, FLAG.near) } : null;
+    { // A weapon in the hands points where the head looks.
+      const aims = walk && has(s.f, FLAG.aim), kind = has(s.f, FLAG.blast) ? 'blast' : 'pistol'; if (aims && !(this.on > 0)) this.arm = kind;
+      this.on = Math.max(0, Math.min(1, (this.on || 0) + (aims && kind === this.arm ? dt * 3.2 : -dt * 5))); actor.view.aim = this.on ? { kind: this.arm, on: this.on, dir: V(0, 0, -1).applyQuaternion(s.head).applyQuaternion(g.quaternion.clone().invert()), kick: 0, heat: 0, charge: 1 } : null; }
     // Far away a body is a few pixels: its pose then changes less often.
     if ((this.wait = (this.wait || 0) + dt) > (d > 250 ? .2 : d > 80 ? .06 : 0)) { actor.animate(Math.min(.1, this.wait), s.speed, walk && has(s.f, FLAG.air), s.jets, rover || seat || has(s.f, FLAG.sit), seat || has(s.f, FLAG.sit), walk ? { velocity: s.vel, vy: s.vy, swimming: has(s.f, FLAG.swim), diving: has(s.f, FLAG.dive) } : null); this.wait = 0; }
     if (rover && !this.rover) { this.rover = makeRover(); const L = []; this.rover.traverse(o => { if (o.isLight) L.push(o); }); for (const o of L) o.intensity = 0, o.visible = false; this.scene.add(this.rover); }
