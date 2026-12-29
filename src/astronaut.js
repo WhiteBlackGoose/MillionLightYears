@@ -609,17 +609,30 @@ export function makeAstronaut() {
         foot.rotation.set(lerp(foot.rotation.x,-.32,w),foot.rotation.y*(1-w),foot.rotation.z*(1-w));
       }
     }
+    // Something in the right hand: held out in front of the chest, higher in
+    // first person, where it has to be in view.
+    if(view.hold>.002) {
+      const {arm,elbow}=limbs.find(l=>l.s>0), w=view.hold, p=view.pov;
+      arm.rotation.x=lerp(arm.rotation.x,lerp(.62,1.02,p),w); arm.rotation.z=lerp(arm.rotation.z,lerp(.12,-.02,p),w);
+      elbow.rotation.x=lerp(elbow.rotation.x,lerp(.98,.86,p),w); elbow.rotation.z*=1-w;
+    }
     // First person: no helmet in front of the eye; the arms keep the same
     // pose as in the chase view (down at rest, swinging on the stride).
     head.visible=view.pov<.5;
   }
   // free: {speed, stroke, near} while floating in the cabin, else null.
-  const view={pov:0,free:null};
+  const view={pov:0,free:null,hold:0};
   animate(0,0,false,false);
   // The rider's eye, in the suit's own space.
   function eye(out){
     group.updateMatrixWorld(true);
     return group.worldToLocal(head.localToWorld(out.set(0,.13,-.17)));
   }
-  return {group,animate,wake,equip,view,eye};
+  // The right palm, in the space the suit stands in.
+  const right=limbs.find(l=>l.s>0).elbow;
+  function palm(out){
+    group.updateMatrixWorld(true);
+    return group.localToWorld(group.worldToLocal(right.localToWorld(out.set(-.035,-.385,.02)))).sub(group.position.clone().setFromMatrixPosition(group.matrixWorld)).add(group.position);
+  }
+  return {group,animate,wake,equip,view,eye,palm};
 }

@@ -155,7 +155,7 @@ export function arrayDeck(k) {
   const f=k.pol(s*90,0,0,PI);
   const desk=M(f,0,0,-2.16);
   consoleDesk(k,desk,2.122,col,3); chair(k,M(desk,0,0,1.21),col);
-  k.spot('solar',M(desk,0,1.24,.689),2,'Aim solar arrays',null);
+  k.spot('solar',M(desk,0,1.24,.689),2,'Solar arrays',null);
   k.light(M(f,0,2.38,-1.11),col,.98,5);
   for(const d of signs) {
     const g=M(desk,d*1.47,0,.437,-d*.71);

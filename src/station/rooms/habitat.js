@@ -75,8 +75,10 @@ function live(draw,material=mat) {
   const bin=new Bin();draw({bin},I);
   const g=new T.BufferGeometry();
   for(const [name,arr] of [['position',bin.p],['normal',bin.n],['color',bin.c]]) g.setAttribute(name,new T.Float32BufferAttribute(arr,3));
-  return new T.Mesh(g,material);
+  const mesh=new T.Mesh(g,material);mesh.userData.what=draw.what;return mesh;
 }
+// What a loose thing is called when one looks at it.
+const named=(what,draw)=>{draw.what=what;return draw;};
 function loose(k,m,r,draw,bounce=.35){return k.loose(live(draw),m,r,bounce);}
 function launch(k,ctx,obj,m,r,velocity,life=12,bounce=.45){
   const o=ctx.station.loose.add(obj,pos(m),r,bounce,k.id);
@@ -112,15 +114,15 @@ function can(k,m,x,y,z,r,h,c,cap=W){
   cyl(k,m,x,y+h*.94,z,r*.74,h*.17,cap);
   cyl(k,m,x,y+h*.52,z,r+.016,h*.27,W);
 }
-function mug(c){return (b,m)=>{
+function mug(c){return named('cup',(b,m)=>{
   cyl(b,m,0,0,0,.067,.145,c);cyl(b,m,0,.079,0,.062,.017,wood);
   rim(b,at(m,.066,0,0),.044,.013,c,0,12);
-};}
-function fruit(c){return (b,m)=>{
+});}
+function fruit(c){return named('fruit',(b,m)=>{
   orb(b,m,0,0,0,.086,.078,.086,c,0,10);
   cyl(b,m,0,.078,0,.012,.05,wood,0,6);
   orb(b,at(m,.036,.087,0,0,0,.32),0,0,0,.046,.014,.026,0x77ae42);
-};}
+});}
 function cross(k,m,x,y,z,r,c){
   for(const a of [0,H])box(k,at(m,x,y,z+a*.012,0,0,a),0,0,0,r,.31*r,.04,c,.6);
 }
@@ -174,6 +176,7 @@ function dial(k,m,x,y,z,c){
   disc(k,m,x,y,z+.05,.067,.06,c);
   box(k,m,x,y+.027,z+.093,.018,.053,.027,W,.6);
 }
+meal.what='meal';
 function meal(b,m){
   cyl(b,m,0,0,0,.112,.049,maple,0,12);
   cyl(b,m,0,.034,0,.108,.028,0xa33322);
@@ -328,11 +331,11 @@ function sofa(k,m,n,c){
   rail(k,m,0,.235,.418,n*.759,silver);
   cushion(k,at(m,.825*(n-1)*.5-.215,.966,-.008,-.25,-.28,-.35),honey);
 }
-function starBall(c){return (b,m)=>{
+function starBall(c){return named('ball',(b,m)=>{
   orb(b,m,0,0,0,.123,.123,.123,c,0,12);
   for(const a of [0,H])rim(b,at(m,0,0,0,a,0),.122,.009,W,0,16);
   rim(b,at(m,0,0,0,0,H),.122,.01,ink,0,16);
-};}
+});}
 habitat.lounge=k=>{
   const coral=0xf95577,violet=0x7963e0;
   services(k,coral,1);
@@ -434,10 +437,10 @@ habitat.lounge=k=>{
   loose(k,k.at(-5.1,1.736,1.46),.1,mug(honey));
 };
 
-function bottle(c){return (b,m)=>{
+function bottle(c){return named('bottle',(b,m)=>{
   cyl(b,m,0,-.021,0,.071,.18,c);cyl(b,m,0,.083,0,.067,.039,W,0,10,.63);
   cyl(b,m,0,.119,0,.038,.05,ink);cyl(b,m,0,0,0,.086,.057,ink);
-};}
+});}
 function dumbbell(k,m,r,c){
   disc(k,m,0,0,0,.031,.45,silver);
   for(const d of signs){
@@ -609,6 +612,7 @@ function bed(k,m,c){
     box(k,m,d*.804,.168,.384,.167,.198,.064,ink);
   }
 }
+medkit.what='first-aid kit';
 function medkit(b,m){
   pad(b,m,0,0,0,.27,.198,.128,red);
   for(const a of [0,H])box(b,at(m,0,0,.067+.01*a,0,0,a),0,0,0,.121,.04,.019,W);
@@ -706,6 +710,7 @@ habitat.medical=k=>{
 };
 
 // Personal keepsakes, also used as small loose objects.
+bear.what='teddy bear';
 function bear(b,m){
   const fur=0xc37742;
   orb(b,m,0,-.038,0,.082,.107,.068,fur);
@@ -720,11 +725,11 @@ function bear(b,m){
   orb(b,m,0,.07,.092,.017,.013,.012,ink,0,6);
   cyl(b,m,0,.025,0,.076,.033,red);
 }
-function novel(c){return (b,m)=>{
+function novel(c){return named('book',(b,m)=>{
   box(b,m,0,0,0,.195,.25,.053,c);
   box(b,m,.019,0,0,.169,.232,.037,W);
   disc(b,m,0,.03,.036,.061,.021,honey,0,10);
-};}
+});}
 function books(k,m,n){
   for(let i=0;i<n;i++){
     const c=[orange,silver,wood,teal,W,red,blue][i%7],h=.245+.123*(sin(i*4)+1);
@@ -961,7 +966,7 @@ habitat.wardrobe=k=>{
     grille(k,q,0,3.872,.736,3.841,.29,4);
     rail(k,q,0,1.145,.916,3.567,c);
   }
-  loose(k,k.at(.581,-1.412,1.615),.231,(b,f)=>helmet(b,f,helmets[2]));
+  loose(k,k.at(.581,-1.412,1.615),.231,named('helmet',(b,f)=>helmet(b,f,helmets[2])));
   loose(k,k.at(-5.671,1.651,1.701),.13,bottle(0xb98dfc));
   loose(k,k.at(7.197,1.494,1.594),.14,(b,f)=>{
     pad(b,f,0,0,0,.186,.181,.082,W);for(let i=-1;i<3;i++)cyl(b,f,(i-.5)*.043,.098,0,.02,.114,silver,0,6);
@@ -1112,6 +1117,7 @@ function wrench(k,m,c){
   box(k,m,0,.136,0,.127,.053,.046,silver);
   for(const d of signs)box(k,m,d*.051,.182,0,.031,.083,.045,silver);
 }
+bot.what='little robot';
 function bot(k,m){
   pad(k,m,0,-.027,0,.168,.151,.137,orange);
   pad(k,m,0,.092,0,.202,.141,.15,W);
@@ -1263,10 +1269,10 @@ habitat.workshop=k=>{
     k.solid(at(f,0,1.142,0),1.628,.33,.352);
     rail(k,f,0,.706,.739,3.48,brass);
   }
-  loose(k,k.at(-1.424,-1.334,1.745),.208,(b,m)=>wrench(b,m,orange));
+  loose(k,k.at(-1.424,-1.334,1.745),.208,named('wrench',(b,m)=>wrench(b,m,orange)));
   loose(k,k.at(6.042,1.94,1.694),.193,bot);
   loose(k,k.at(-6.562,-2.126,1.928),.128,bottle(blue));
-  loose(k,k.at(11.16,-1.763,2.22),.153,(b,m)=>reel(b,m,.131,red));
+  loose(k,k.at(11.16,-1.763,2.22),.153,named('cable reel',(b,m)=>reel(b,m,.131,red)));
 };
 
 function strap(k,m,x,y,w,c){
@@ -1465,8 +1471,8 @@ habitat.dock=k=>{
     launch(k,ctx,puck.clone(),at(cannon,0,1.856,2.686),.285,[0,ctx.heavy?4.16:.339,11.625],16,.721);
     ctx.tone(485,.567,.156,'triangle',68);
   });
-  loose(k,k.pol(289,7.397,1.144),.21,(b,m)=>wrench(b,m,honey));
-  loose(k,k.pol(116,6.847,2.631),.23,(b,m)=>helmet(b,m,helmets[0]));
+  loose(k,k.pol(289,7.397,1.144),.21,named('wrench',(b,m)=>wrench(b,m,honey)));
+  loose(k,k.pol(116,6.847,2.631),.23,named('helmet',(b,m)=>helmet(b,m,helmets[0])));
   loose(k,k.pol(166,8.225,1.225),.147,medkit);
   loose(k,k.pol(31,8.039,1.78),.132,bottle(orange));
 };

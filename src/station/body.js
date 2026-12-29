@@ -60,7 +60,7 @@ export function stepBody(I, grav, inp, dt, open, solids) {
     const sp = inp.run ? 7.5 : 3.6, fall = I.v.dot(up), k = 1 - Math.exp(-dt * (I.ground ? 14 : 3)), want = fw.multiplyScalar(inp.f).addScaledVector(rt, inp.r); if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(sp);
     I.v.addScaledVector(up, -fall).lerp(want, k).addScaledVector(up, fall).addScaledVector(grav, dt);
     if (inp.u > 0 && I.ground) I.v.addScaledVector(up, Math.min(4.4, 2 + gm * .24));
-    I.body.slerp(I.q, 1 - Math.exp(-dt * 14));
+    if (I.pov) I.body.copy(I.q); else I.body.slerp(I.q, 1 - Math.exp(-dt * 14));
   } else {
     // A push off whatever is in reach is strong; in mid-air only the suit's
     // cold-gas jets help. Speed is kept: momentum, a faint drag, no brakes
@@ -73,10 +73,10 @@ export function stepBody(I, grav, inp, dt, open, solids) {
     else I.v.multiplyScalar(Math.exp(-dt * (reach ? 1.5 : .28)));
     I.held = any; I.stroke = Math.max(0, I.stroke - dt * 1.6);
     // The suit follows the view, and stretches out head first along the flight.
-    const s = I.v.length(), lean = MathUtils.smoothstep(s, .8, 5) * 1.12, dir = s > .1 ? I.v.clone().divideScalar(s) : fw, w = q1.copy(I.q);
+    const s = I.v.length(), lean = I.pov ? 0 : MathUtils.smoothstep(s, .8, 5) * 1.12, dir = s > .1 ? I.v.clone().divideScalar(s) : fw, w = q1.copy(I.q);
     const lf = dir.dot(V(0, 0, -1).applyQuaternion(I.q)), ls = dir.dot(X.clone().applyQuaternion(I.q));
     w.multiply(q0.setFromAxisAngle(X, -lean * MathUtils.clamp(lf, -.35, 1))).multiply(q0.setFromAxisAngle(Z, -lean * .45 * ls));
-    I.body.slerp(w, 1 - Math.exp(-dt * 3.4)).normalize();
+    I.body.slerp(w, I.pov ? 1 : 1 - Math.exp(-dt * 3.4)).normalize();
   }
   // Never through a wall, however fast: short steps, three points of the body.
   const n = Math.max(1, Math.ceil(I.v.length() * dt / .16)), h = dt / n; I.ground = false;

@@ -117,7 +117,8 @@ export function item(k,type,f,c=amber) {
     });
     model = {mesh,radius}; portable.set(key,model);
   }
-  return k.loose(model.mesh.clone(),f,model.radius,.36);
+  const mesh = model.mesh.clone(); mesh.userData = { what: { mug: 'cup', nut: 'nut', chip: 'circuit board', driver: 'screwdriver', reel: 'cable reel', lens: 'lens', probe: 'probe', sample: 'sample', tomato: 'tomato' }[type] };
+  return k.loose(mesh,f,model.radius,.36);
 }
 
 // Panels face +Z. One shared, animated instrument atlas per room. Each

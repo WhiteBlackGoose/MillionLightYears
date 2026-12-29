@@ -92,7 +92,7 @@ export function power(k) {
   }
   const solar=k.pol(21,6.488,0,PI);
   consoleDesk(k,solar,1.83,yellow,2);
-  k.spot('solar',M(solar,0,1.205,.496),1.72,'Aim solar arrays',null);
+  k.spot('solar',M(solar,0,1.205,.496),1.72,'Solar arrays',null);
   const q=k.pol(-18,6.58,0,PI);
   rack(k,M(q,0,1.244),2.026,2.488,yellow);
   // Mirror of the two array wings on a local sun-angle indicator.

@@ -10,7 +10,9 @@ export function cabinView(I, st, dt, pov) {
   const up = Y.clone().applyQuaternion(I.body), vu = Y.clone().applyQuaternion(I.q), feet = I.p.clone().addScaledVector(up, -FEET), orbit = cameraOrbit(I, dt);
   const view = I.q.clone(); if (orbit) view.multiply(q0.setFromAxisAngle(Y, orbit.yaw));
   const lean = I.buck ? -.23 : I.free ? -.05 : -.13; view.multiply(q0.setFromAxisAngle(X, MathUtils.clamp(I.pitch + (pov && !I.buck ? 0 : lean) + (orbit?.pitch ?? 0), -1.5, 1.5)));
-  if (pov && !I.buck) { const eye = I.p.clone().addScaledVector(I.free ? vu : up, I.free ? .62 : .86).addScaledVector(V(0, 0, -1).applyQuaternion(view), .16); return { feet, eye, view, visible: false }; }
+  // First person: behind the visor of a body that is there. Looking down, the
+  // head leans out over the chest plate.
+  if (pov && !I.buck) { const f = V(0, 0, -1).applyQuaternion(I.q), down = Math.max(0, -Math.sin(I.pitch + (orbit?.pitch ?? 0))); const eye = feet.clone().addScaledVector(up, 1.65 - .1 * down).addScaledVector(f, .13 + .22 * down); return { feet, eye, view, visible: true }; }
   const target = I.p.clone().addScaledVector(vu, I.buck ? .14 : I.free ? .55 : .85), length = I.buck ? 2.45 : I.free ? 3.5 : 3.1;
   arm.set(I.buck ? .22 : .3, 0, 1).normalize().applyQuaternion(view); let reach = 0;
   for (let i = 1; i <= 30; i++) { const d = length * i / 30; probe.copy(target).addScaledVector(arm, d); if (clearance(probe.x, probe.y, probe.z, 1, st.solids, I.buck) > -.24) break; reach = d; }
