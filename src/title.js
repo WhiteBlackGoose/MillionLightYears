@@ -29,7 +29,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export class Title {
   // live: whether the galaxy behind the pictures needs drawing.
-  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onStart, places }) {
+  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onStart, onMulti, places }) {
     Object.assign(this, { el, saves, places, onStart, i: -1, t: 0, on: true, live: true, pics: new Map() });
     this.stage = $('.stage', el); this.dots = $('.dots', el); this.cap = $('.caption', el);
     // The live galaxy first, then the pictures.
@@ -48,24 +48,27 @@ export class Title {
     const menu = $('#more-menu', el), more = $('#more', el);
     const shut = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
     more.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) fill(); };
-    const act = async (f, note) => { if (this.busy) return; this.busy = true; try { if (await f() === false) note.textContent = 'Your current game could not be stored in the browser, so nothing was changed.'; } finally { this.busy = false; } };
+    const act = async (f, note) => { if (this.busy) return; this.busy = true; try { const r = await f(); if (typeof r === 'string') note.textContent = r; if (r === false) note.textContent = 'Your current game could not be stored in the browser, so nothing was changed.'; } finally { this.busy = false; } };
     this.act = act;
+    // For the multiplayer page: open the world to others first, then begin.
+    this.newOr = async (fresh, first) => { if (fresh) { const r = await onNew(); return r === false ? 'Your current game could not be stored in the browser, so nothing was changed.' : r; } const no = await first(); if (!no) onPlay(); return no; };
     const fill = async () => { const kept = await this.saves();
-      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New Universe</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><p class="note" role="status"></p>`;
-      $('.new', menu).onclick = () => act(onNew, $('.note', menu));
-      $('.from', menu).onclick = () => { shut(); this.places_(true); };
+      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New Universe</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><button class="mi multi">${icon('crew')}<b>Multiplayer</b></button><p class="note" role="status"></p>`;
+      $('.new', menu).onclick = () => { this.mp = false; act(onNew, $('.note', menu)); };
+      $('.from', menu).onclick = () => { shut(); this.mp = false; this.places_(true); };
+      $('.multi', menu).onclick = () => { shut(); onMulti(); };
       // The game Play goes on with comes first.
       for (const s of [...(save ? [{ save, now: true }] : []), ...kept]) {
         const row = document.createElement('div'); row.className = 'slot';
         row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button>${s.now ? '' : `<button class="del" aria-label="Delete this save">${icon('trash')}</button>`}`;
         $('b', row).textContent = placeOf(s.save); $('small', row).textContent = s.now ? 'Last played' : new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); $('.from', menu).after(row); continue; }
+        if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); $('.multi', menu).after(row); continue; }
         $('.mi', row).onclick = () => act(() => onLoad(s), $('.note', menu));
         const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(fill); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
-        $('.from', menu).after(row);
+        $('.multi', menu).after(row);
       }
       // Newest on top.
-      const rows = [...menu.querySelectorAll('.slot')].reverse(); $('.from', menu).after(...rows);
+      const rows = [...menu.querySelectorAll('.slot')].reverse(); $('.multi', menu).after(...rows);
     };
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
@@ -119,7 +122,7 @@ export class Title {
 
   // ---- "Start from": every kind of place there is in this galaxy
   places_(open) {
-    const box = $('#start-from', this.el); if (!open && box.hidden) return; this.picking = open; box.hidden = !open; this.el.classList.toggle('picking', open); if (!open) { $('#more', this.el).focus(); return; }
+    const box = $('#start-from', this.el); if (!open && box.hidden) return; this.picking = open; box.hidden = !open; this.el.classList.toggle('picking', open); if (!open) { this.mp = false; $('#more', this.el).focus(); return; }
     if (!this.found) this.found = findPlaces(this.places());
     this.how ??= 'far'; const how = $('.how', box), grid = $('.grid', box);
     how.innerHTML = [['far', 'orbit', 'In orbit'], ['ship', 'landed', 'Landed'], ['walk', 'person', 'On foot']].map(([k, ic, n]) => `<button data-k="${k}" title="${n}" aria-label="${n}">${icon(ic)}</button>`).join('');

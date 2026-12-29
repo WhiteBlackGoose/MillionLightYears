@@ -90,6 +90,7 @@
   <div class="reel"><p class="caption" aria-live="polite"></p><nav aria-label="Pictures from the game"><button class="prev" aria-label="Previous picture"></button><div class="dots"></div><button class="next" aria-label="Next picture"></button></nav></div>
   <div id="start-from" role="dialog" aria-label="Start from" hidden><header><h2>Start from</h2><div class="how"></div><button id="sf-close" aria-label="Back"></button></header><div class="grid"></div><p class="note" role="status"></p></div>
 </div>
+<div id="multi" role="dialog" aria-label="Multiplayer" hidden></div>
 <div id="wardrobe" role="dialog" aria-modal="true" aria-labelledby="ward-title" hidden>
   <div class="fitting-view">
     <div class="view-tools"><button id="turn-model">↻ &nbsp; Turn around</button><button id="inspect">Inspect helmet</button></div>
@@ -109,7 +110,7 @@
 <div id="grabdot"></div>
 <div id="solar" hidden><button id="sol-head" class="alt" aria-label="Solar arrays"><span></span><b></b><kbd>O</kbd></button>
   <div id="sol-grid" hidden></div></div>
-<div id="pause" hidden><div><h1>Paused</h1><button id="resume">Resume</button><button id="pmap" class="alt">Galaxy map</button><button id="phelp" class="alt">Controls</button><button id="ptut" class="alt">Tutorial</button><button id="padmin" class="alt">Situations</button><button id="psound" class="alt fingers">Sound</button><button id="pexit" class="alt">Main menu</button>
+<div id="pause" hidden><div><h1>Paused</h1><div id="crew" aria-label="Crew" hidden></div><button id="resume">Resume</button><button id="pmap" class="alt">Galaxy map</button><button id="phelp" class="alt">Controls</button><button id="ptut" class="alt">Tutorial</button><button id="padmin" class="alt">Situations</button><button id="psound" class="alt fingers">Sound</button><button id="pexit" class="alt">Main menu</button>
 <div id="cabins" hidden><button class="alt" id="visit-wardrobe">Wardrobe</button><button class="alt" id="visit-seat">Return to pilot seat</button></div>
 <section id="ship-actions" aria-label="Landed ship" hidden>
   <header><span id="ship-location"></span><span id="sun-angle"></span></header>
