@@ -305,6 +305,7 @@ function dial(k,m,x,y,z,c){
   for(let j=-3;j<=3;j++)box(k,at(m,x,y,z+.038,0,0,j*.63),0,.079,0,.007,.012,.01,W);
 }
 meal.what='meal';
+meal.what='meal';
 function meal(b,m){
   cyl(b,m,0,0,0,.112,.049,maple,0,12);
   cyl(b,m,0,.034,0,.108,.028,0xa33322);

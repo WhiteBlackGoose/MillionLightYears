@@ -40,7 +40,8 @@ import * as THREE from 'three';
 import { clock, V, C, rng } from './glsl.js';
 import { C0, LY, AU, FAR, shared, mat, REL, dist, span, FAR_ABOARD } from './core.js';
 import { Post } from './post.js';
-import { Patient } from './patient.js';
+import { Patient, Slots } from './patient.js';
+import { consume, EDIBLE, GARDENS, HUNGRY, PICK } from './food.js';
 import { Battle } from './combat/battle.js';
 import { Sky, skyMesh } from './sky.js';
 import { Universe } from './universe.js';
@@ -49,7 +50,7 @@ import { GMap } from './map.js';
 import { Stars, starName, starClass, starRadius } from './stars.js';
 import { buildSystem, materialize, dematerialize, WEATHER } from './system.js';
 import { shipLaser } from './laser.js';
-import { hostiles, HOST, saveHost, LEVELS, KINDS_UI } from './hostiles.js';
+import { hostiles, HOST, saveHost, nextLevel, LEVELS, KINDS_UI } from './hostiles.js';
 import { HoleView } from './holes.js';
 import { splitBody, spinAt, kickAt, components, pieceBodies } from './split.js';
 import { pump, Terrain } from './terrain.js';
@@ -157,7 +158,7 @@ const sunL = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereL
 // Light of the system's star at distance d, 1 where Earth would be.
 let sunNow = 3;
 const starShare = d => Math.min(1.7, Math.pow((anchor?.k === 'star' ? anchor.L : 1) * (AU / Math.max(d, 1e9)) ** 2, .3));
-const cabinLamp = new THREE.PointLight('#fff0de', 22, 13, 1.5); cabinLamp.visible = false; scene.add(cabinLamp);
+const cabinLamp = new THREE.PointLight('#fff0de', 22, 13, 1.5); cabinLamp.visible = false; cabinLamp.name = 'Cabin lamp'; scene.add(cabinLamp);
 // plasma sheath on atmospheric entry
 const plasma = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20).scale(6.6, 2.6, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: clock, uI: { value: 0 } }, vertexShader: 'varying vec3 vP,vN,vV;void main(){vP=position;vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vP,vN,vV;uniform float uTime,uI;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));float n=.6+.4*sin(vP.x*3.+uTime*31.)*sin(vP.z*2.-uTime*47.);float e=pow(f,3.)*smoothstep(3.,-6.,vP.z)*n;gl_FragColor=vec4(mix(vec3(1.,.25,.05),vec3(1.,.7,.4),e)*e*uI*1.8,1.);}' })); ship.group.add(plasma); tagLD(plasma);
 // unresolved planets and the local star's glare
@@ -494,12 +495,12 @@ function suitStep(dt) {
   const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
   const d = stepSuit(s, dt, { aboard: !out && !eva, rover: out && !!walk.rover, breathable: !!around?.breathable, temp: around?.temp, radiation: around?.radiation, lamp: !!walk.torch }, bots.suit.hp);
-  st.suit = { o2: s.o2, power: s.power, rover: s.rover };
+  st.suit = { o2: s.o2, power: s.power, rover: s.rover, food: s.food };
   if (d > 0) bots.suit.hp = Math.min(100, bots.suit.hp + d);
-  if (d < 0) pain(s.o2 <= 0 ? 'No air left' : s.power <= 0 ? 'Suit without power' : around?.radiation > 60 ? 'Radiation' : around?.temp > 45 ? 'Heat' : around?.temp < -10 ? 'Cold' : 'Suit failure', -d);
+  if (d < 0) pain(!out && !eva && s.food <= 0 ? 'Hunger' : s.o2 <= 0 ? 'No air left' : s.power <= 0 ? 'Suit without power' : around?.radiation > 60 ? 'Radiation' : around?.temp > 45 ? 'Heat' : around?.temp < -10 ? 'Cold' : 'Suit failure', -d);
   if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { carried('The crew pulled you back aboard'); if (inside?.eva) { inside.p.copy(LOCK.mid); inside.v.set(0, 0, 0); lock.reset(); evaEnd(inside); } else goInside('pilot'); } }
   if (s.power <= 0 && walk.torch) { walk.torch = false; toast('Batteries empty'); }
-  for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
+  for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low'], ['food', 'Hungry']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
 }
 // The others of the crew, in ship metres aboard or in the turning frame of the ground.
 const others = k => !multi.on ? [] : [...multi.peers.entries()].filter(([, p]) => p.now?.k === k && (k === 'in' || p.now.b === nb?.name)).map(([id, p]) => ({ id, name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] }, sit: !!(p.now.f & FLAG.sit), gun: !!(p.now.f & FLAG.gun), still: !!(p.now.f & (FLAG.ride | FLAG.seat | FLAG.rover)) }));
@@ -523,12 +524,22 @@ function shipMap() {
 function drawVisor() {
   const body = P.state === 'walk' && !inside || inside && !inside.buck && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
   if (walking && around) { const u = upAt(nb, walk.pos), f = V(0, 0, -1).applyQuaternion(cam.quaternion), n = V(0, 1, 0).addScaledVector(u, -u.y), e = n.clone().cross(u); wind = around.windTo - Math.atan2(f.dot(e), f.dot(n)); }
+  drawFood(!!body && !dead && mode === 'flight');
   visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: walk.pack?.charge ?? 1, locked: !!walk.pack?.locked, rover: walking && !!walk.rover, env: phone ? null : around, g: walking ? nb.g / 9.80665 : (inside?.g || 0) / 9.80665, wind,
     map: inside && !phone ? shipMap() : null,
     ways: walking && !cave ? props.guide(walk.pos, cam.getWorldDirection(V()), upAt(nb, walk.pos), P.pos, nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))).map(way).join('') + threatMark(nb) : '' });
 }
 const heldKit = () => { const H = ship.interior.hands; return H?.held?.obj.userData.what === 'first-aid kit' ? H.held.obj.userData : null; };
 function healUp() { const k = heldKit(); if (!k) return false; if (!useKit(suitOf(), k, performance.now() / 1000, bots.suit.hp)) return false; toast('Patching up'); audio.tone(420, .5, .08, 'sine', 840); return true; }
+// ---------- eating and drinking (food.js): what one holds, or something ripe in the gardens
+let pickAt = 0; const heldFood = () => { const o = ship.interior.hands?.held; return o && EDIBLE[o.obj.userData.what] ? o : null; };
+const ripe = () => !!inside && !inside.ride && !inside.eva && GARDENS.has(inside.room?.id) && suitOf().food < .97;
+function eat() { const o = heldFood(), s = suitOf(), now = performance.now() / 1000; if (!o) return false; const what = o.obj.userData.what, r = consume(s, o.obj.userData, now); if (!r) { toast('Empty · it fills up again'); return true; }
+  if (r === 'eaten') { ship.interior.hands.drop(); ship.interior.loose.eat(o, EDIBLE[what].gone); audio.tone(190, .09, .07, 'triangle', 120); setTimeout(() => audio.tone(170, .09, .06, 'triangle', 110), 190); } else audio.tone(300, .35, .05, 'sine', 520); return true; }
+function pickRipe() { if (!ripe()) return false; const now = performance.now(); if (now < pickAt) { toast('Nothing ripe here just now'); return true; } pickAt = now + PICK.wait * 1000; const s = suitOf(); s.food = Math.min(1, s.food + PICK.fill); audio.tone(420, .07, .05, 'triangle', 260); setTimeout(() => audio.tone(180, .09, .06, 'triangle', 115), 220); toast('Fresh from the plant'); return true; }
+// The gauge at the left edge.
+const foodEl = document.createElement('div'); foodEl.id = 'food'; foodEl.setAttribute('role', 'img'); foodEl.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="bed" cx="24" cy="24" r="20"/><circle class="val" cx="24" cy="24" r="20" pathLength="1" transform="rotate(-90 24 24)"/><path class="s" d="M24 19c-2.500-3.500-10-3-10 4.500C14 30 19 35 21.500 35c1.200 0 1.500-.7 2.500-.7s1.300.7 2.500.7C29 35 34 30 34 23.500 34 16 26.500 15.500 24 19zM24 18c0-3 1-5.500 3.500-7"/></svg>'; $('#hud').append(foodEl); let foodSaid = '';
+function drawFood(on) { const f = suitOf().food, k = (on ? 'on' : '') + (f < HUNGRY ? ' low' : f < .5 ? ' mid' : ''), v = (1 - f).toFixed(2); if (k + v === foodSaid) return; foodSaid = k + v; foodEl.className = k; foodEl.style.setProperty('--v', v); foodEl.setAttribute('aria-label', `Food ${Math.round(f * 100)} %`); }
 // How dangerous it is here, 0..4 (combat/threat.js).
 const worldThreat = () => nb?.name && (P.state === 'landed' || P.state === 'walk' || alt < 1e6) ? threatOf(st.seed, nb.name) : OPEN_SPACE;
 const threatMark = b => HOST.on && b?.terrain ? threatIcon(threatOf(st.seed, b.name)) : '';
@@ -1101,14 +1112,14 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   { const t = jets.twist || 0; E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert()); E.jets.twist = t; }
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
-function useSpot() { const I = inside; if (I.ride) return; if (healUp()) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
+function useSpot() { const I = inside; if (I.ride) return; if (healUp()) return; if (!transit.isOpen && !harm.near && eat()) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
   const s = I.spot, stop = atStop();
   if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
     if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { telescope(); toast('Telescope on ' + target.name); } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
     else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { const n = +s.id.slice(6), o = atGun(n, others('in'), roomAt); if (o) { toast(`${o.name} is at this gun`); return; } I.gun = n; I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
     return; }
   if (stop) { transit.open(stop, harm.damage.any ? harm.damage : null); return; }
-  if (handAct()) return;
+  if (handAct()) return; if (pickRipe()) return;
   toast('Nothing to use here'); }
 // ---------- manning a turret: the view from its blister, the mouse aims
 const gunsight = document.createElement('div'); gunsight.id = 'gunsight'; gunsight.innerHTML = '<svg viewBox="-50 -50 100 100"><circle r="30"/><circle r="2" class="dot"/><path d="M-46 0h12M46 0h-12M0-46v12M0 46v-12M-21-21l5 5M21-21l-5 5M-21 21l5-5M21 21l-5-5"/></svg>'; document.body.append(gunsight);
@@ -1273,7 +1284,9 @@ function gain() {}
 function die(msg) { if (dead || warp) return; harm.reset(); if (inside) leaveInside(); site = null; leaving = null; dead = 1; flashC.set(1, .9, .8); flash = 1.2; audio.boom(.9, 900); banner('Unmade', msg); ship.group.visible = false; glide = gaze = false; const near0 = nb || sys.main; setTimeout(() => { dead = 0; ship.group.visible = true; const b = bodies.includes(near0) ? near0 : sys.main, k0 = b.kind === 'star' ? 4 : b.kind === 'blackhole' || b.kind === 'quasar' ? 24 : b.kind === 'pulsar' ? 200 : 2.4; const u = b.sunDir && b.sunDir.lengthSq() ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .8) : V(.3, .25, 1).normalize(); P.pos.copy(b.pos).addScaledVector(u, Math.max(b.R * k0, safeR(b) * 1.5)); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); P.w = 0; P.drift.set(0, 0, 0); P.hull = 100; P.inv = 3; P.state = 'fly'; P.thr = .2; hold = null; EN.last = 0; EN.skip = true; trails.reset(); }, 2200); }
 function ascend() { if (warp) return; setMode('warp'); flashC.set(1, 1, 1); flash = 2; goWarp(async () => { Object.assign(st, fresh(st.n + 1), { origin: undefined, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT }); loadGalaxy(); drawSpectrum(); spawn(); await ready(); setMode('flight'); banner('Universe ' + roman(st.n), 'The light you carried becomes its first dawn.'); }, 5); }
 async function ready() { for (let i = 0; i < 200; i++) { simulate(0.0001); if (bodies.every(b => !b.terrain || b.terrain.ready)) break; await new Promise(r => setTimeout(r, 20)); } if (!phone) try { ship.interior.build(); } catch (e) { console.error(e); } // its shaders too, not at the door
-  await renderer.compileAsync(scene, cam).catch(() => { }); post.patient ||= new Patient(renderer); if (!post.patient.able) post.patient.settle(); }
+  // With the lamps as they will be, and for the picture they will be drawn in.
+  const pt = post.patient ||= new Patient(renderer, undefined, new Slots(scene)), was = renderer.getRenderTarget(), into = f => { renderer.setRenderTarget(post.rt); try { return f(); } finally { renderer.setRenderTarget(was); } };
+  into(() => pt.after(pt.before(scene, cam))); await into(() => renderer.compileAsync(scene, cam)).catch(() => { }); if (!pt.able) pt.settle(); await pt.load(scene, cam); }
 
 function scanBodies() { // materialise what is big enough to see, rank the nearest surfaces
   let best = Infinity; nb = null; nearD = Infinity; const list = [];
@@ -1828,8 +1841,10 @@ function cabinHint(I){
   if(stop)return ['E','Transit'];
   const H=ship.interior.hands;
   if(heldKit() && bots.suit.hp<99)return (heldKit().ready??0)>performance.now()/1000?['Right click','The kit is refilling · puts it down']:['E','Patch yourself up · right click puts it down'];
+  if(heldFood()){const u=H.held.obj.userData,w=u.what;return (u.ready??-1)>performance.now()/1000?['Right click','Empty, it fills up again · puts it down']:['E',(w==='cup'||w==='bottle'?'Drink':'Eat')+' · right click puts it down'];}
   if(H.held)return ['E','Let go of '+thing(H.held)+' · Hold right mouse to throw'];
   if(H.aimed)return ['E','Take '+thing(H.aimed)];
+  if(ripe() && performance.now()>pickAt)return ['E','Pick something ripe'];
   if(I.p.distanceTo(CAPS)<3.4)return ['U','Buckle in'];
   if(I.free && I.idleT<9)return ['0 g','W S push · A D roll · Space X up down · ← → sideways · Shift harder'];
   return null;
@@ -1996,8 +2011,8 @@ function frameBody(now) { fingers?.update(now);
   const on = $('#host-on'), lvl = $('#host-level'), kinds = $('#host-kinds');
   for (const [k, v] of Object.entries(LEVELS)) lvl.append(Object.assign(document.createElement('option'), { value: k, textContent: v.name }));
   for (const [k, name, how] of KINDS_UI) { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" data-k="${k}"> ${name} <small>${how}</small>`; kinds.append(l); }
-  const sync = () => { on.textContent = 'Hostiles · ' + (HOST.on ? 'On' : 'Off'); lvl.value = HOST.level; for (const i of kinds.querySelectorAll('input')) { i.checked = !!HOST[i.dataset.k]; i.disabled = !HOST.on; } lvl.disabled = !HOST.on; };
-  on.onclick = () => { HOST.on = !HOST.on; saveHost(); bots.settingsChanged(); sync(); toast(HOST.on ? 'Hostiles on' : 'No hostiles: every craft and turret gone'); };
+  const sync = () => { on.textContent = 'Hostiles · ' + (HOST.on ? LEVELS[HOST.level].name : 'Off'); lvl.value = HOST.level; for (const i of kinds.querySelectorAll('input')) { i.checked = !!HOST[i.dataset.k]; i.disabled = !HOST.on; } lvl.disabled = !HOST.on; };
+  on.onclick = () => { nextLevel(); saveHost(); bots.settingsChanged(); sync(); toast(HOST.on ? 'Hostiles · ' + LEVELS[HOST.level].name : 'No hostiles: every craft and turret gone'); };
   lvl.onchange = () => { HOST.level = lvl.value; saveHost(); sync(); };
   kinds.onchange = e => { const k = e.target.dataset?.k; if (!k) return; HOST[k] = e.target.checked; saveHost(); bots.settingsChanged(); sync(); };
   for (const e of [lvl, kinds]) e.addEventListener('keydown', ev => ev.stopPropagation());

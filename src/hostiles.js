@@ -40,6 +40,8 @@ export const LEVELS = {
   normal: { name: 'Medium', pd: 1, dmg: 1, err: .022, rate: 1, hp: 1, react: .45, every: .8, max: 5, turn: 1, floor: 0, nests: 1 },
   hard: { name: 'Hard', pd: 1.4, dmg: 1.5, err: .011, rate: 1.35, hp: 1.3, react: .22, every: .3, max: 8, turn: 1.3, floor: 2, nests: 1.5 },
 };
+// One button for all of it: off, easy, medium, hard, off.
+export function nextLevel() { const k = Object.keys(LEVELS), i = HOST.on ? k.indexOf(HOST.level) : -1; HOST.on = i + 1 < k.length; HOST.level = k[HOST.on ? i + 1 : 0]; }
 export const KINDS_UI = [
   ['traders', 'Freighters', 'never attack'], ['patrols', 'Patrols', 'only fire back'], ['raiders', 'Raiders', 'strike first, flee when hurt'],
   ['hunters', 'Hunters', 'never give up'], ['turrets', 'Ground turrets', 'static defences'], ['hover', 'Hover drones', 'armed, on the ground'],

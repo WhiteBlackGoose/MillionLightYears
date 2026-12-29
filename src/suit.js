@@ -1,8 +1,9 @@
 // What the suit has left and what the place does to it. Pure numbers: the
 // display is suit-hud.js. Air for five minutes, on the rover for thirty more.
+import { stepFood } from './food.js';
 export const O2_TIME = 300, ROVER_O2 = 1800, POWER_TIME = 1500;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-export const newSuit = (old = {}) => { const ok = v => Number.isFinite(v) ? clamp(v) : 1; return { o2: ok(old.o2), power: ok(old.power), rover: ok(old.rover), heal: 0, hurt: 99, load: 1, charging: false, fails: 0 }; };
+export const newSuit = (old = {}) => { const ok = v => Number.isFinite(v) ? clamp(v) : 1; return { o2: ok(old.o2), power: ok(old.power), rover: ok(old.rover), food: ok(old.food), heal: 0, hurt: 99, load: 1, charging: false, fails: 0 }; };
 
 // Volume shares by kind of world, for what AIR (data.js) says in words.
 const N2 = 'N₂', O2 = 'O₂', CO2 = 'CO₂', CH4 = 'CH₄', H2O = 'H₂O', SO2 = 'SO₂';
@@ -49,8 +50,8 @@ export function stepSuit(s, dt, where, hp) {
   if (s.o2 <= 0) d -= 6 * dt;
   if (s.power <= 0 && !aboard && s.load > 1.6) d -= (s.load - 1) * .9 * dt; // no heating, no cooling, no shield
   if (d < 0) s.hurt = 0;
-  else if (hp < 100) { if (s.heal > 0) { const h = Math.min(s.heal, 22 * dt); s.heal -= h; d += h; } if (s.hurt > 6) d += .7 * dt; }
-  return d;
+  else if (hp < 100) { if (s.heal > 0) { const h = Math.min(s.heal, 22 * dt); s.heal -= h; d += h; } if (s.hurt > 6 && s.food > 0) d += .7 * dt; }
+  return d + stepFood(s, dt, hp + d);
 }
 // The first-aid kit: a good part of the health within seconds, then the kit
 // needs a while to refill.
