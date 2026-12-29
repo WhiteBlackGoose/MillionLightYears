@@ -70,7 +70,7 @@ import { groundBlast } from './craft.js';
 import { buildShip, LIFT } from './station/hull.js';
 import { rich, isRich } from './station/surface.js';
 import { Station } from './station/station.js';
-import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, LOCK, nearestStop } from './station/plan.js';
+import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, LOCK, nearestStop, roomAt } from './station/plan.js';
 import { liftTime, smooth, unsmooth } from './station/motion.js';
 import { stepSpace, spaceView, inLock, spaceDist, LINE } from './station/spacewalk.js';
 import { stepBody, newBody, clearance } from './station/body.js';
