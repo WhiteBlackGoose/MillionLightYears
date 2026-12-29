@@ -550,3 +550,4 @@ html:not(.touch) body:not(.aboard) #wounds{left:auto;right:78px;top:calc(50% + 1
 #arms i.now{transform:translateY(-4px) scale(1.14);border-color:#8dffd0;background:#0d3a33b0;color:#a5ffdc;box-shadow:0 0 14px #46ffc04d}#arms i.now>svg{opacity:1}#arms.p2 i.now{border-color:#ffb46b;background:#40240eb0;color:#ffd0a0;box-shadow:0 0 14px #ff9a464d}
 #arms s{position:absolute;left:5px;right:5px;bottom:3px;height:2px;border-radius:2px;background:currentColor;transform-origin:left;transform:scaleX(var(--v,0))}#arms i:first-child s{display:none}#arms b{position:absolute;left:4px;top:1px;font:600 9.5px var(--mono);opacity:.75}#arms .wheel{width:11px;height:18px;margin-left:3px;fill:none;stroke:#dff6ff;stroke-width:1.500;opacity:.55}
 .touch #arms{bottom:auto;top:58px}.touch #arms .wheel,.touch #arms b{display:none}
+#place,#near{transition:opacity .6s}#hud:not(.told) #place,#hud.ground:not(.told) #near{opacity:0}
