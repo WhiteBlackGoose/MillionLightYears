@@ -1,7 +1,8 @@
-// Playing together: one ship, flown by the host; everybody walks for
-// themselves. The host sends the ship, everyone sends their own body. What
+// Playing together: one ship, flown by whoever sits in the pilot's capsule
+// (helm.js), moved by the host's machine. The host sends the ship, everyone sends their own body. What
 // needs the insides of the game comes in as `game` (main.js).
-import { Net, Track, serverInfo, cleanMe, cleanShip, cleanName, cleanOutfit, cleanId, cleanPlace, remember, worldFor, trimWorld, scrub, lerp, slerp, SHIP, FLAG } from './net.js';
+import { Net, Track, serverInfo, cleanMe, cleanShip, cleanName, cleanOutfit, cleanId, cleanPlace, remember, worldFor, trimWorld, scrub, lerp, slerp, LATE, SHIP, FLAG } from './net.js';
+import { Seat, Held, cleanOrder, cleanHelm } from './helm.js';
 import { Crewmates } from './crewmates.js';
 import { icon } from './holo.js';
 const ME = 'afterlight-crew', HERE = 'afterlight-crew-place', ROLE = 'afterlight-crew-role', RATE = 1000 / 15;
@@ -13,12 +14,16 @@ export class Gate { constructor() { this.ask = this.ok = -1; } pass(out, now) { 
 
 export class Multi {
   constructor(game) {
-    Object.assign(this, { game, on: false, guest: false, host: false, live: false, out: false, info: null, net: null, crew: null, gate: new Gate(), track: new Track(), systems: new Map(), next: 0, placed: 0, jets: null, helmT: 0 });
+    Object.assign(this, { game, on: false, guest: false, host: false, live: false, out: false, info: null, net: null, crew: null, gate: new Gate(), track: new Track(), systems: new Map(), next: 0, placed: 0, jets: null, helmT: 0, pilot: null, chair: new Seat(), held: new Held(), shipT: 0, heldT: 0, heldS: '', askT: 0, seatT: 1e12, grace: 0, helmS: '', helmN: 0 });
     const me = load(localStorage, ME); this.me = { id: cleanId(me?.id) || 'c' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(36).padStart(2, '0')).join(''), name: cleanName(me?.name), outfit: cleanOutfit(me?.outfit) };
     this.panel = document.getElementById('crew');
     this.ready = serverInfo().then(i => { this.info = i; return i; }).catch(() => null);
   }
   get isHost() { return this.host; }
+  // Is one a passenger: may one not fly?
+  get passenger() { return this.on && this.pilot !== this.net?.id; }
+  // On the host: somebody else has the controls.
+  get remote() { return this.host && this.pilot !== null && this.pilot !== this.net?.id; }
   get peers() { return this.net?.peers || new Map(); }
   // For what comes on top (shots, drones, damage): any type not in protocol use.
   send(type, data, to) { return !!this.net?.send(type, data, to); }
@@ -38,7 +43,7 @@ export class Multi {
     });
   }
   close() { this.net?.stop(); this.net = null; }
-  leave() { clearInterval(this.asking); this.seed = undefined; this.live = false; this.track = new Track(); this.close(); this.crew?.clear(); this.on = this.guest = this.host = this.out = false; keep(sessionStorage, ROLE, null); this.show(); }
+  leave() { clearInterval(this.asking); this.seed = undefined; this.live = false; this.track = new Track(); this.close(); this.crew?.clear(); this.on = this.guest = this.host = this.out = false; this.pilot = null; this.chair = new Seat(); this.held.clear(); keep(sessionStorage, ROLE, null); this.show(); }
   get lastRole() { const r = load(sessionStorage, ROLE); return r === 'host' || r === 'guest' ? r : null; }
   forget() { keep(sessionStorage, ROLE, null); }
   wire() {
@@ -49,13 +54,19 @@ export class Multi {
     net.on('me', (m, id) => { const p = net.peers.get(id), s = cleanMe(m); if (!s) return; (p.track ||= new Track()).push(s, performance.now()); game.tick(); });
     net.on('update', v => { if (v && v !== this.info?.version) this.stale = performance.now() + 1500; });
     if (this.host) {
+      net.on('claim', (m, id) => { net.peers.get(id).heard = performance.now(); if (!this.live) return; this.chair.claim(id); this.setPilot(this.chair.id); this.tellHelm(true); });
+      net.on('free', (m, id) => { this.chair.free(id); this.setPilot(this.chair.id); this.tellHelm(true); });
+      net.on('held', (m, id) => { if (id === this.pilot && this.held.push(m, performance.now())) game.tick(); });
+      net.on('order', (m, id) => { const o = id === this.pilot && this.live && cleanOrder(m); if (o) { game.obey(...o); this.tellHelm(); game.tick(); } });
       net.on('ask', (m, id) => { const p = net.peers.get(id); if (!this.live || performance.now() - (p.told || -1e9) < 1000) return; const save = game.save(); if (!save) return; p.told = performance.now(); this.sys = null; this.sendSystem(id);
         const had = game.st.crew?.[id]; this.send('world', { save: { ...trimWorld(worldFor(save, game.landing(), had), game.system().key), when: had?.t || 0 } }, id); });
       net.on('place', (m, id) => { if (m.id === id) remember(game.st.crew ||= {}, id, m.place, net.peers.get(id)?.name); });
     } else {
       net.on('sys', m => { const s = scrub(m); if (typeof s.key === 'string' && s.star && typeof s.star === 'object' && typeof s.star.id === 'string' && ['x', 'y', 'z'].every(k => Number.isFinite(s.star[k]))) { this.systems.set(s.key, { g: String(s.g), star: s.star }); if (this.systems.size > 12) this.systems.delete(this.systems.keys().next().value); } });
       net.on('ship', m => { const s = cleanShip(m); if (s) { this.track.push(s, performance.now()); game.tick(); } });
-      net.on('host', id => { if (id) this.ask(); else { this.track = new Track(); if (this.live) game.toast('The host is away · the ship waits'); } this.show(); });
+      net.on('helm', m => { const h = cleanHelm(m); if (h && this.live) { this.setPilot(h.o); game.instruments(h); } });
+      net.on('note', m => { if (this.live && typeof m.x === 'string') game.toast(m.x.slice(0, 200)); });
+      net.on('host', id => { if (id) this.ask(); else { this.setPilot(null); this.track = new Track(); if (this.live) game.toast('The host is away · the ship waits'); } this.show(); });
       net.on('world', m => { const w = scrub(m.save); if (!Number.isFinite(w?.seed) || !w.at?.star || !Array.isArray(w.at.pos)) return; clearInterval(this.asking); this.asking = null;
         if (this.seed !== undefined) { if (w.seed !== this.seed) location.reload(); return; } // another universe: begin anew
         this.seed = w.seed; const mine = load(localStorage, HERE), p = mine?.seed === w.seed ? cleanPlace(mine.place) : null, at = w.at;
@@ -68,13 +79,31 @@ export class Multi {
   // The game stands: from now on poses count.
   begun() { if (!this.on) return; this.live = true; this.gate = new Gate(); this.show(); }
 
+  // ---- the seat. sits: one is in it, or looks out from it. Says whether that
+  // is all right; if not, somebody else has it and one has to stand.
+  seat(sits) {
+    if (!this.on || !this.live || !this.net.id) return true; const me = this.net.id, now = performance.now();
+    // The host's own page stood still: what was said meanwhile is still to be read.
+    if (this.host) { if (now - this.seatT > 1000) this.grace = now + 4000; this.seatT = now; this.chair.check(id => id === me || now < this.grace && this.peers.has(id) || now - Math.max(this.peers.get(id)?.heard ?? -1e9, this.peers.get(id)?.track?.at ?? -1e9) < 4000); const ok = !sits || this.chair.claim(me); if (!sits) this.chair.free(me); this.setPilot(this.chair.id); return ok; }
+    if (sits && this.pilot && this.pilot !== me) return false;
+    if (sits !== (this.pilot === me) && now > this.askT) { this.askT = now + 400; this.send(sits ? 'claim' : 'free', {}, this.net.host || undefined); }
+    return true;
+  }
+  setPilot(id) { if (id === this.pilot) return; this.pilot = id; this.held.clear(); if (id && id !== this.net?.id && this.live) this.hint(true); this.show(); }
+  // The instruments for everybody: at once when they change, else once a second.
+  tellHelm(now) { const h = { o: this.pilot, ...this.game.helm() }, s = JSON.stringify(h), t = performance.now(); if (!now && s === this.helmS && t < this.helmN) return; this.helmS = s; this.helmN = t + 1000; this.send('helm', h); }
+  order(c, a) { return this.send('order', { c, a }, this.net.host || undefined); }
+  note(x) { if (this.remote) this.send('note', { x }, this.pilot); }
+
   // ---- once a frame, after the camera is set
   step(dt, now) {
     if (!this.on || !this.live) return; const { net, game } = this;
     if (now >= this.next) { this.next = Math.max(now, this.next + RATE); if (now - this.next > 200) this.next = now + RATE;
-      if (this.host) { this.sendSystem(); const s = game.ship(); if (s) net.send('ship', { c: Math.round(now * 10) / 10, ...s }); }
       const m = game.me(); if (m) net.send('me', { c: Math.round(now * 10) / 10, ...m, p: round(m.p, 1e4), q: round(m.q, 1e5), v: round(m.v, 1e3), h: m.h && round(m.h, 1e4) }); }
-    this.crew.update(dt, now, net.peers, { ...game.view(), host: net.host });
+    // A guest at the controls gets the ship twice as often, and shows it sooner.
+    if (this.host && now >= this.shipT) { this.shipT = now + (this.remote ? 30 : RATE - 2); this.sendSystem(); const s = game.ship(); if (s) net.send('ship', { c: Math.round(now * 10) / 10, ...s }); this.tellHelm(); }
+    if (this.guest) { this.track.late = this.passenger ? LATE : 70; const h = this.passenger ? null : game.hands(), sig = h ? [h.k, h.x, h.y, h.s].join() : ''; if (sig !== this.heldS || h && now >= this.heldT) { this.heldS = sig; this.heldT = now + 50; this.send('held', h || { k: 0, x: 0, y: 0, s: false }, net.host || undefined); } }
+    this.crew.update(dt, now, net.peers, { ...game.view(), host: net.host, pilot: this.pilot });
     // Out on the line, or with the lock open: the host's engines rest.
     if (this.host) { const o = [...net.peers.values()].find(p => p.now && p.now.k === 'in' && p.now.f & FLAG.lock); if (!!o !== this.out && o) game.toast(`${o.name} is outside · engines rest`); this.out = !!o; }
     if (this.stale && now > this.stale) { this.stale = now + 700; if (game.calm()) { this.stale = 0; game.toast('New version · one moment'); game.saveNow(); setTimeout(() => location.reload(), 400); } }
@@ -83,9 +112,9 @@ export class Multi {
   // The guest's own place: to the host, and a copy here.
   keepPlace() { if (!this.live) return; const place = this.game.place(); if (!place) return; keep(localStorage, HERE, { seed: this.seed, place }); this.send('place', { id: this.net.id, place }, this.net.host || undefined); }
   // May the ship leave the ground? Whoever is on foot is asked for first.
-  clear() { if (!this.host) return true; const out = [...this.peers.values()].filter(p => p.now?.k === 'walk').map(p => p.name), ok = this.gate.pass(out, performance.now()); if (!ok) this.game.toast(`${out.join(', ')} still outside · again to take them along`); return ok; }
+  clear() { if (!this.host) return true; const out = [...this.peers.values()].filter(p => p.now?.k === 'walk').map(p => p.name); if (this.game.onFoot()) out.unshift(this.me.name || 'The host'); const ok = this.gate.pass(out, performance.now()); if (!ok) this.game.toast(`${out.join(', ')} still outside · again to take them along`); return ok; }
   // Said now and then, not on every key.
-  hint() { const t = performance.now(); if (t > this.helmT) { this.helmT = t + 1500; this.game.toast(`${this.peers.get(this.net?.host)?.name || 'The host'} flies the ship`); } return false; }
+  hint(now) { const t = performance.now(); if (now || t > this.helmT) { this.helmT = t + 1500; const p = this.pilot && this.peers.get(this.pilot); this.game.toast(p ? `${p.name} is flying` : 'Nobody is flying · take the pilot seat'); } return false; }
 
   // The ship as it was a moment ago, or null: in the frame of the later sample.
   pose(now) {
@@ -98,11 +127,11 @@ export class Multi {
 
   // ---- in the pause menu: the address, and who is here
   show() {
-    const el = this.panel; if (!el) return; el.hidden = !this.on; document.body.classList.toggle('guest', this.guest); if (!this.on) return; const i = this.net?.info || this.info || { ips: [], port: 19456 }, hosts = i.ips.length ? i.ips : [location.hostname];
+    const el = this.panel; if (!el) return; el.hidden = !this.on; document.body.classList.toggle('guest', this.guest); document.body.classList.toggle('passenger', this.passenger); if (!this.on) return; const i = this.net?.info || this.info || { ips: [], port: 19456 }, hosts = i.ips.length ? i.ips : [location.hostname];
     el.replaceChildren(); const row = document.createElement('div'); row.className = 'addr';
     for (const ip of hosts.slice(0, 3)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.title = 'Copy the address'; b.setAttribute('aria-label', `Copy http://${ip}:${i.port}`); const t = document.createElement('span'); t.innerHTML = '<b></b><i></i>'; t.children[0].textContent = ip; t.children[1].textContent = ':' + i.port; b.append(t); b.insertAdjacentHTML('beforeend', icon('copy')); b.onclick = async () => { const ok = await copy(`http://${ip}:${i.port}`); b.classList.toggle('done', ok); b.querySelector('.ico').outerHTML = icon(ok ? 'check' : 'close'); setTimeout(() => { b.classList.remove('done'); const s = b.querySelector('.ico'); if (s) s.outerHTML = icon('copy'); }, 1400); }; row.append(b); }
-    const who = document.createElement('ul'); const add = (name, host, me) => { const li = document.createElement('li'); li.innerHTML = icon(host ? 'ship' : 'person'); li.append(name); if (me) li.className = 'me'; if (host) li.title = 'Flies the ship'; who.append(li); };
-    add(this.me.name || 'Crew', this.host, true); for (const p of this.peers.values()) add(p.name, p.id === this.net.host, false); el.append(row, who); if (this.net && !this.net.open) el.classList.add('off'); else el.classList.remove('off');
+    const who = document.createElement('ul'); const add = (name, flies, me) => { const li = document.createElement('li'); li.innerHTML = icon(flies ? 'ship' : 'person'); li.append(name); if (me) li.className = 'me'; if (flies) li.title = 'Flies the ship'; who.append(li); };
+    add(this.me.name || 'Crew', !this.passenger, true); for (const p of this.peers.values()) add(p.name, p.id === this.pilot, false); el.append(row, who); if (this.net && !this.net.open) el.classList.add('off'); else el.classList.remove('off');
   }
 }
 // Also without a secure context (plain http on the home network).

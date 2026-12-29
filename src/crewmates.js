@@ -55,13 +55,13 @@ export class Crewmates {
   forget(id) { this.mates.get(id)?.dispose(); this.mates.delete(id); }
   clear() { for (const id of [...this.mates.keys()]) this.forget(id); }
   // env: { ship: { rel, q, plan }, body (the world one is at), cam, inside,
-  // rooms, seated, host, view: { h, tan, bare } }. Everything camera-relative.
+  // rooms, pilot (who flies), host, view: { h, tan, bare } }. Everything camera-relative.
   update(dt, now, peers, env) {
-    this.lift = this.pilot = null; let torch = null, near = 70, seats = env.seated ? 1 : 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
+    this.lift = this.pilot = null; let torch = null, near = 70, others = 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
     for (const id of [...this.mates.keys()]) if (!peers.has(id)) this.forget(id);
     for (const p of order) {
       const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null;
-      if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = seats++; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
+      if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = p.id === env.pilot ? 0 : ++others; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
       if (!s || !this.seen(s, env)) { this.mates.get(p.id)?.hide(); continue; }
       let o = this.mates.get(p.id); if (!o) this.mates.set(p.id, o = new Mate(this.scene)); o.dress(p); o.show(dt, s, env.view);
       if (m.l != null) this.lift = m.l; const d = s.feet.length(); if (has(m.f, FLAG.lamp) && d < near) { near = d; torch = s; }
