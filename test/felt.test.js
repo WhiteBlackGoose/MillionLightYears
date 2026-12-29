@@ -6,7 +6,7 @@ import { newBody, stepBody } from '../src/station/body.js';
 const none = new V();
 test('weight aboard: the planet\'s way and strength, engines on top, none far out', () => {
   const at = (r, had) => weight(new V(9.8 / r / r, 0, 0), none, had); assert.deepEqual(at(1).toArray(), [9.8, 0, 0]); assert.ok(Math.abs(at(2).x - 2.45) < 1e-9); assert.equal(at(6), null); assert.ok(at(6, true));
-  assert.deepEqual(weight(none, new V(3, -5, 2)).toArray(), [0, -5, 0]); assert.equal(weight(none, new V(3, 5, 2)), null);
+  assert.ok(Math.abs(weight(none, new V(3, -5, 2)).y + 5 / 2.25) < 1e-9); const both = weight(new V(6.6, 0, 0), new V(0, -78, 0)); assert.ok(both.x > 1.6 * -both.y, 'the planet outweighs full thrust'); assert.equal(weight(none, new V(3, 5, 2)), null);
   assert.ok(Math.abs(weight(new V(400, 0, 0), none).length() - MOST) < 1e-9); const l = weight(new V(1, -9.8, 0), none); assert.equal(l.x, 0); assert.ok(l.y < -9.8);
 });
 test('with a planet abeam one stands on the wall', () => {

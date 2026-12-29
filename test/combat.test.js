@@ -21,10 +21,11 @@ test('a world keeps its threat level; some are peaceful, some deadly',()=>{
   assert.equal(THREAT[0].raids,false);
   for(let i=2;i<5;i++)assert.ok(THREAT[i].every<THREAT[i-1].every&&THREAT[i].dmg>THREAT[i-1].dmg);
 });
-test('power: missiles, then turrets, the rover, the personal weapon',()=>{
+test('power: missiles, then turrets, the rover, what one carries',()=>{
   for(let i=1;i<POWER.length;i++){
     assert.ok(WEAPONS[POWER[i-1]].dmg>WEAPONS[POWER[i]].dmg,POWER[i]);
-    assert.ok(perSecond(POWER[i-1])>perSecond(POWER[i]),POWER[i]);
+    // The pistol makes up for its small shots by their number.
+    if(POWER[i]!=='pistol')assert.ok(perSecond(POWER[i-1])>perSecond(POWER[i]),POWER[i]);
   }
 });
 test('a shot from anywhere at a section strikes the hull, mostly that section',()=>{

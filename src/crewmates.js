@@ -30,6 +30,9 @@ class Mate {
   show(dt, s, view) {
     const { actor } = this, g = actor.group, rover = has(s.f, FLAG.rover), seat = has(s.f, FLAG.seat) && !s.stand, walk = s.k === 'walk'; this.shown = g.visible = true; g.position.copy(s.feet); g.quaternion.copy(s.q); this.pos.copy(s.feet); const d = s.feet.length();
     actor.view.free = has(s.f, FLAG.free) && !seat ? { speed: s.vel.length(), stroke: 0, near: has(s.f, FLAG.near) } : null;
+    { // A weapon in the hands points where the head looks.
+      const aims = walk && has(s.f, FLAG.aim), kind = has(s.f, FLAG.blast) ? 'blast' : 'pistol'; if (aims && !(this.on > 0)) this.arm = kind;
+      this.on = Math.max(0, Math.min(1, (this.on || 0) + (aims && kind === this.arm ? dt * 3.2 : -dt * 5))); actor.view.aim = this.on ? { kind: this.arm, on: this.on, dir: V(0, 0, -1).applyQuaternion(s.head).applyQuaternion(g.quaternion.clone().invert()), kick: 0, heat: 0, charge: 1 } : null; }
     // Far away a body is a few pixels: its pose then changes less often.
     if ((this.wait = (this.wait || 0) + dt) > (d > 250 ? .2 : d > 80 ? .06 : 0)) { actor.animate(Math.min(.1, this.wait), s.speed, walk && has(s.f, FLAG.air), s.jets, rover || seat || has(s.f, FLAG.sit), seat || has(s.f, FLAG.sit), walk ? { velocity: s.vel, vy: s.vy, swimming: has(s.f, FLAG.swim), diving: has(s.f, FLAG.dive) } : null); this.wait = 0; }
     if (rover && !this.rover) { this.rover = makeRover(); const L = []; this.rover.traverse(o => { if (o.isLight) L.push(o); }); for (const o of L) o.intensity = 0, o.visible = false; this.scene.add(this.rover); }
@@ -57,14 +60,14 @@ export class Crewmates {
   // env: { ship: { rel, q, plan }, body (the world one is at), cam, inside,
   // rooms, pilot (who flies), host, view: { h, tan, bare } }. Everything camera-relative.
   update(dt, now, peers, env) {
-    this.lift = this.pilot = null; let torch = null, near = 70, others = 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
+    this.lift = this.pilot = this.lock = null; this.feet = []; let torch = null, near = 70, others = 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
     for (const id of [...this.mates.keys()]) if (!peers.has(id)) this.forget(id);
     for (const p of order) {
       const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null;
       if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = p.id === env.pilot ? 0 : ++others; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
       if (!s || !this.seen(s, env)) { this.mates.get(p.id)?.hide(); continue; }
       let o = this.mates.get(p.id); if (!o) this.mates.set(p.id, o = new Mate(this.scene)); o.dress(p); o.show(dt, s, env.view);
-      if (m.l != null) this.lift = m.l; const d = s.feet.length(); if (has(m.f, FLAG.lamp) && d < near) { near = d; torch = s; }
+      if (m.l != null) this.lift = m.l; if (m.a) this.lock = m.a; if (m.k === 'walk') this.feet.push(s.feet); const d = s.feet.length(); if (has(m.f, FLAG.lamp) && d < near) { near = d; torch = s; }
     }
     // The ground knows one lamp: one's own, else that of whoever is nearest.
     if (torch && lamps.uLampOrigin.value.w === 0) { const rv = has(torch.f, FLAG.rover); aimLights({ position: rv ? torch.feet : torch.feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(torch.q), 1.45), quaternion: rv ? torch.q : torch.head }, true, rv ? {} : { up: 0, fwd: .35, single: true }); }

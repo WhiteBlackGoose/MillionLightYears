@@ -12,7 +12,7 @@ import { icon } from '../holo.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), ZERO = V();
 // Ship axes (metres) <-> station metres.
 const toStation = (v, q) => { v.applyQuaternion(q); return v.set(v.x, -v.z, v.y); }, toWorld = (v, q) => v.set(v.x, v.z, -v.y).applyQuaternion(q);
-const biteOf = a => 2 + a * 2; // what a bolt that costs the shield so much does to the section it strikes
+const biteOf = a => 1.5 + a * 1.6; // what a bolt that costs the shield so much does to the section it strikes
 
 export function wounds({ ship, laser, audio, HOST, place }) {
   const st = ship.interior, D = new ShipDamage({ solids: null }), q = ship.group.quaternion, qi = new T.Quaternion(), fx = laser.fx;
@@ -56,7 +56,6 @@ export function wounds({ ship, laser, audio, HOST, place }) {
         if (was === 'burning') { const from = V(I.p.x, I.p.y + .15, I.p.z), to = v.foot.clone().sub(from).add(V(rnd(-.3, .3), rnd(0, .7), rnd(-.3, .3))); fx.puff(frame, V(from.x, from.z, -from.y), V(to.x, to.z, -to.y).multiplyScalar(2.3), .55, .1, [.9, .95, 1], { fall: false, grow: 3.5, drag: 1.4, kind: 1, a: .55 }); if (Math.random() < .35) audio.boom(.035, 3200); }
         else { const p = v.wall.clone(); p.y = I.p.y - .1; p.addScaledVector(v.n, .05); sparksAt(p, v.n, 5, 1); fx.puff(frame, V(p.x, p.z, -p.y), ZERO, .08, .16, [9, 14, 22], { fall: false, grow: .2, drag: 0 }); if (Math.random() < .5) audio.tone(rnd(90, 150), .06, .03, 'sawtooth', 70); } }
       if (now !== was) { audio.tone(was === 'burning' ? 440 : 520, .16, .08, 'sine', was === 'burning' ? 560 : 780); if (now === 'ok') healed.push({ id, t: 1.6 }); } }
-    D.take(); // events for other players, once there are any
     // What there is to see.
     qi.copy(q).invert(); const up = c.up ? toStation(a0.copy(c.up), qi) : null; let burning = false;
     for (const [k, w] of D.w) { if (!w.hurt && w.hp > 92) continue; const v = view(k, w), f = w.fire; burning ||= f > 0; v.gone = 0; v.heat = Math.max(f > 0 ? .75 : w.hurt ? .3 : .06, v.heat * Math.exp(-dt * .5));
@@ -70,13 +69,13 @@ export function wounds({ ship, laser, audio, HOST, place }) {
     const n = D.bad.size + D.burning; if (n > had) alarms = 3; had = n; if (n && (alarmT -= dt) < 0) { const loud = inside && !I.eva; if (alarms > 0) { alarms--; alarmT = 1.3; audio.alarm(loud ? .05 : .022, burning); } else { alarmT = burning ? 5 : 1.5; if (burning && loud) audio.alarm(.022, true); } }
     // The small ship.
     for (const h of healed) h.t -= dt; const m0 = healed.length; healed = healed.filter(h => h.t > 0);
-    const key = D.version + healed.length * 1e6 + (D.any ? 0 : .5); if (key !== shown || m0 !== healed.length) { shown = key; dots.replaceChildren(); const put = (k, cls) => { const m = middle(k), [x, y] = flat(m), e = document.createElementNS(NS, 'circle'); e.setAttribute('cx', x.toFixed(1)); e.setAttribute('cy', y.toFixed(1)); e.setAttribute('r', cls === 'fire' ? 8 : 6.5); e.setAttribute('class', cls); dots.append(e); }; for (const k of D.bad) put(k, D.state(k) === 'burning' ? 'fire' : 'hurt'); for (const h of healed) put(h.id, 'ok'); el.className = D.bad.size || healed.length ? 'on' : ''; }
+    const key = D.version + healed.length * 1e6 + (D.any ? 0 : .5); if (key !== shown || m0 !== healed.length) { shown = key; dots.replaceChildren(); const put = (k, cls) => { const m = middle(k), [x, y] = flat(m), e = document.createElementNS(NS, 'circle'); e.setAttribute('cx', x.toFixed(1)); e.setAttribute('cy', y.toFixed(1)); e.setAttribute('r', cls === 'fire' ? 11 : 8.5); e.setAttribute('class', cls); dots.append(e); }; for (const k of D.bad) put(k, D.state(k) === 'burning' ? 'fire' : 'hurt'); for (const h of healed) put(h.id, 'ok'); el.className = D.bad.size || healed.length ? 'on' : ''; }
     el.classList.toggle('show', !!c.on);
-    let me = dots.querySelector('.me'); if (inside && !I.eva) { if (!me) { me = document.createElementNS(NS, 'circle'); me.setAttribute('class', 'me'); me.setAttribute('r', 3.2); dots.append(me); } const [x, y] = flat(I.p); me.setAttribute('cx', x.toFixed(1)); me.setAttribute('cy', y.toFixed(1)); } else me?.remove();
+    let me = dots.querySelector('.me'); if (inside && !I.eva) { if (!me) { me = document.createElementNS(NS, 'circle'); me.setAttribute('class', 'me'); me.setAttribute('r', 4); dots.append(me); } const [x, y] = flat(I.p); me.setAttribute('cx', x.toFixed(1)); me.setAttribute('cy', y.toFixed(1)); } else me?.remove();
     // Marks in the room, or at the edge of the picture: the way to go.
     const seen = c.on && busy, L = seen ? [...D.bad].map(k => ({ k, w: D.w.get(k) })).sort((a, b) => a0.set(...a.w.at).distanceTo(I.p) - a0.set(...b.w.at).distanceTo(I.p)).slice(0, 2).map(o => o.k) : [], cq = c.cam.quaternion, tan = Math.tan(c.cam.fov * Math.PI / 360);
     for (const v of vis.values()) { if (!L.includes(v.id)) { v.mark.className = ''; continue; } const w = D.w.get(v.id), d = a0.set(...w.at).distanceTo(I.p), p = toWorld(b0.copy(v.wall).setY(w.at[1] + .2), q).add(ship.group.position).applyQuaternion(qi.copy(cq).invert());
-      let x = p.x / (tan * c.cam.aspect), y = p.y / tan, z = -p.z; const off = z <= .05 || Math.abs(x) > z * .9 || Math.abs(y) > z * .82; if (off) { const k = Math.max(Math.abs(x) / .9, Math.abs(y) / .82, 1e-3); x /= k; y /= k; } else { x /= z; y /= z; }
+      let x = p.x / (tan * c.cam.aspect), y = p.y / tan, z = -p.z; const off = z <= .05 || Math.abs(x) > z * .9 || y > z * .82 || y < z * -.45; if (off) { const k = Math.max(Math.abs(x) / .9, y > 0 ? y / .82 : -y / .45, 1e-3); x /= k; y /= k; } else { x /= z; y /= z; }
       const f = w.fire > 0 ? 'flame' : 'wrench'; if (v.ic !== f) { v.ic = f; v.mark.firstChild.nextSibling.innerHTML = icon(f); } const cls = `on ${f}${v.id === id ? ' near' : ''}${working === v.id ? ' work' : ''}`; if (v.mark.className !== cls) v.mark.className = cls;
       v.mark.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; const t = d > 3 ? Math.round(d) + ' m' : ''; if (v.mark.lastChild.textContent !== t) v.mark.lastChild.textContent = t; v.mark.querySelector('.prog path').style.strokeDasharray = `${D.progress(v.id).toFixed(3)} 2`; }
     // What the fire costs whoever stands in it.

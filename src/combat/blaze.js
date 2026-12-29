@@ -23,7 +23,7 @@ function build() {
         vec3 up=grav>.5?uUp/grav:uN,sd=normalize(abs(up.y)>.8?cross(up,vec3(1.,0.,0.)):cross(up,vec3(0.,1.,0.))),fw=cross(up,sd),flat2=sd*cos(a)+fw*sin(a);vec3 p;float size,al;
         if(uJet<.5){
           p=flat2*r*uR*(1.-.45*age*fire);
-          if(fire>.5){float h=age*(.7+1.5*uK)*(.6+.8*seed.y);p+=up*h*mix(.35,1.,step(.5,grav))+flat2*.12*sin(uTime*5.+seed.x*40.)*age;size=(.2+.34*seed.x)*(.45+.75*uK)*smoothstep(0.,.14,age)*pow(1.-age,.6)*1.5;al=smoothstep(0.,.1,age)*(1.-age);}
+          if(fire>.5){float h=age*(.9+2.*uK)*(.6+.8*seed.y);p+=up*h*mix(.35,1.,step(.5,grav))+flat2*.12*sin(uTime*5.+seed.x*40.)*age;size=(.22+.4*seed.x)*(.5+.85*uK)*smoothstep(0.,.14,age)*pow(1.-age,.6)*1.5;al=smoothstep(0.,.1,age)*(1.-age);}
           else{float h=.4+age*4.2,top=max(.6,uTop-.35-.5*seed.x);float over=max(0.,h-top);p+=grav>.5?up*min(h,top)+flat2*over*1.5+flat2*age*.5:(flat2+up*(seed.z-.5)*2.)*age*2.8;size=.35+1.15*sqrt(age);al=smoothstep(0.,.18,age)*(1.-age)*(.16+.26*uK);}
         }else{
           float v=age*(2.-age);
@@ -41,7 +41,7 @@ function build() {
       void main(){float r=length(vQ);if(r>1.)discard;bool fire=vC.x>.5;
         vec2 q=vQ*(fire?2.1:1.7)+vS.xy;q.y-=fire?uTime*2.6:uTime*.25;float n=n2(q)*.62+n2(q*2.3+7.)*.38;
         if(fire){float d=1.-r*r+(n-.55)*1.5;float s=smoothstep(.05,.75,d)*smoothstep(1.,.6,r),hot=clamp(s*(1.25-vC.y*1.15)*(.65+.8*n),0.,1.2);
-          vec3 c=vec3(1.5,.12,.01)*smoothstep(0.,.3,hot);c=mix(c,vec3(5.2,1.25,.14),smoothstep(.22,.55,hot));c=mix(c,vec3(11.,6.2,1.9),smoothstep(.6,1.05,hot));gl_FragColor=vec4(c*s*vC.z,s*vC.z*.35);}
+          vec3 c=vec3(.9,.07,.006)*smoothstep(0.,.3,hot);c=mix(c,vec3(2.5,.55,.05),smoothstep(.22,.55,hot));c=mix(c,vec3(4.6,2.3,.6),smoothstep(.6,1.05,hot));gl_FragColor=vec4(c*s*vC.z,s*vC.z*.35);}
         else{float s=smoothstep(1.,.15,r+(n-.5)*.8)*vC.z;vec3 c=vec3(.21,.2,.2)*(.45+.9*n)*vS.z*2.2+vec3(.9,.24,.05)*vC.w*(1.-vC.y)*(1.-vC.y)*.35*step(.2,1.-vC.y);gl_FragColor=vec4(c*s,s);}}` });
   mat.userData.ld = 1; mat.uniforms.uNearD = shared.uNearD;
 }
@@ -70,7 +70,7 @@ export const scorchMat = () => new T.ShaderMaterial({ transparent: true, depthWr
     float r=length(vA),n=n3(vA*3.+5.)*.6+n3(vA*8.)*.4,e=r+(n-.5)*.75;float soot=smoothstep(1.,.25,e)*uHurt;if(soot<.01)discard;
     float hole=smoothstep(.34,.24,e),crack=smoothstep(.055,.0,abs(n3(vA*5.+2.)-.5))*smoothstep(.75,.2,e),rim=smoothstep(.12,.0,abs(e-.31));
     float g=(rim*1.6+crack*.9+hole*.35)*uHeat*(.75+.25*sin(uTime*7.+vA.x*9.+vA.y*5.));
-    gl_FragColor=vec4(vec3(.012,.011,.01)*soot+mix(vec3(2.6,.32,.03),vec3(9.,3.6,.7),clamp(g-.4,0.,1.))*g,max(soot*.93,hole*uHurt));}` });
+    gl_FragColor=vec4(vec3(.012,.011,.01)*soot+mix(vec3(1.5,.17,.015),vec3(4.2,1.5,.28),clamp(g-.4,0.,1.))*g,max(soot*.93,hole*uHurt));}` });
 // ship: buildShip(); p, n in station metres; R: how wide. Returns { geometry, p } or null when nothing is there.
 export function hullPatch(ship, p, n, R = 2.6) {
   const plan = ship.plan, box = new T.Box3(p.clone().addScalar(-R - 7), p.clone().addScalar(R + 7)), a = V(), b = V(), c = V(), nn = V(), ab = V(), ac = V(), list = []; let t0 = null;

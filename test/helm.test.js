@@ -40,7 +40,7 @@ test('somebody new stands next to the capsule, nobody starts in it', () => {
 // The host's side with a line made of paper.
 function hosting() {
   globalThis.document ??= { getElementById: () => null, body: { classList: { toggle() { } } } }; globalThis.localStorage ??= { getItem: () => null, setItem() { }, removeItem() { } }; globalThis.sessionStorage ??= globalThis.localStorage;
-  const did = [], sent = [], subs = {}, m = new Multi({ toast() { }, tick() { }, helm: () => ({ n: -1, h: 0, f: 0, y: null }), obey: (c, a) => did.push([c, ...a]) }), now = performance.now();
+  const did = [], sent = [], subs = {}, m = new Multi({ toast() { }, tick() { }, battle() { }, helm: () => ({ n: -1, h: 0, f: 0, y: null }), obey: (c, a) => did.push([c, ...a]) }), now = performance.now();
   m.net = { id: 'host1', host: 'host1', peers: new Map(['bo', 'cy'].map(id => [id, { id, name: id, track: { at: now } }])), on: (t, f) => { subs[t] = f; }, send: (t, d, to) => { sent.push([t, d, to]); return true; } }; m.host = m.on = m.live = true; m.wire(); return { m, did, sent, say: (from, t, d = {}) => subs[t](d, from) };
 }
 test('the host obeys the pilot, and only the pilot', () => {

@@ -73,7 +73,7 @@ export class Post {
   apply() { let w = Math.max(2, this.w * this.scale | 0), h = Math.max(2, this.h * this.scale | 0); this.rt.setSize(w, h); if(this.economy){ w>>=1; h>>=1; } for (const m of this.mips) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); m.setSize(w, h); } this.u.uAspect.value = this.w / this.h; }
   pass(mat, target, clear = true) { this.mesh.material = mat; this.r.setRenderTarget(target); this.r.autoClear = clear; this.r.render(this.scene, this.cam); }
   render(scene, cam) {
-    const r = this.r; r.autoClear = true; r.setRenderTarget(this.rt); r.render(scene, cam);
+    const r = this.r; r.autoClear = true; r.setRenderTarget(this.rt); const off = this.patient?.before(scene, cam); r.render(scene, cam); this.patient?.after(off);
     let src = this.rt;
     this.mips.forEach((m, i) => { this.down.uniforms.t.value = src.texture; this.down.uniforms.px.value.set(1 / src.width, 1 / src.height); this.down.uniforms.first.value = i === 0 ? 1 : 0; this.pass(this.down, m); src = m; });
     for (let i = 5; i > 0; i--) { const s = this.mips[i]; this.up.uniforms.t.value = s.texture; this.up.uniforms.px.value.set(1 / s.width, 1 / s.height); this.pass(this.up, this.mips[i - 1], false); }

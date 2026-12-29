@@ -6,6 +6,7 @@ import { Line, LINE } from './spacewalk.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ease = THREE.MathUtils.smootherstep;
 const AIR = 2.2, DOOR = 1.1, SIDES = 6;
 
+const PHASES = ['in', 'drain', 'open', 'fill'];
 export class Airlock {
   constructor(station) {
     this.st = station; this.inner = 1; this.outer = 0; this.air = 1; this.phase = 'in'; this.line = null; this.sound = null; this.fast = false;
@@ -37,12 +38,22 @@ export class Airlock {
     const L = new THREE.BufferGeometry(); L.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setIndex(idx);
     this.rope = new THREE.Mesh(L, new THREE.MeshStandardMaterial({ color: 0xff8a2a, roughness: .6, emissive: 0x7a2c00, emissiveIntensity: .7 })); this.rope.frustumCulled = false; this.rope.visible = false; this.st.group.add(this.rope); this.pose();
   }
+  // The same lock for the whole crew. Whoever worked it last owns it and tells
+  // the others: [phase, inner, outer, air]. They follow, and end it if the owner is gone.
+  get told() { return this.own && this.phase !== 'in' ? [PHASES.indexOf(this.phase), ...[this.inner, this.outer, this.air].map(v => Math.round(v * 1000) / 1000)] : undefined; }
+  follow(a) {
+    if (this.own && this.phase !== 'in') return; this.own = false;
+    if (a) { this.led = true; const [p, i, o, r] = a, near = (x, y) => Math.abs(x - y) < .12 ? x : y; if (this.phase !== PHASES[p]) { if (p) this.sound?.('door'); this.phase = PHASES[p]; } this.inner = near(this.inner, i); this.outer = near(this.outer, o); this.air = near(this.air, r); }
+    else if (this.led) { this.led = false; this.phase = this.phase === 'in' ? 'in' : 'fill'; }
+  }
   get busy() { return this.phase === 'drain' || this.phase === 'fill'; }
   get out() { return this.phase === 'open' && this.outer > .75; }
-  go(out, fast = false) { this.fast = fast; const to = out ? 'drain' : 'fill'; if (out ? this.phase === 'open' : this.phase === 'in') return; if (this.phase !== to) this.sound?.('door'); this.phase = to; }
-  reset() { this.inner = 1; this.outer = 0; this.air = 1; this.phase = 'in'; this.drop(); this.pose(); }
+  go(out, fast = false) { this.own = true; this.led = false; this.fast = fast; const to = out ? 'drain' : 'fill'; if (out ? this.phase === 'open' : this.phase === 'in') return; if (this.phase !== to) this.sound?.('door'); this.phase = to; }
+  // One steps out or away: for whoever stays aboard it closes behind them.
+  leave() { if (this.phase !== 'in' && !this.own) return; this.own = false; this.drop(); }
+  reset() { this.own = this.led = false; this.inner = 1; this.outer = 0; this.air = 1; this.phase = 'in'; this.drop(); this.pose(); }
   // For a save made out there: at once, no pumping.
-  jump(belt) { this.inner = 0; this.outer = 1; this.air = 0; this.phase = 'open'; this.clip(belt); this.pose(); }
+  jump(belt) { this.own = true; this.inner = 0; this.outer = 1; this.air = 0; this.phase = 'open'; this.clip(belt); this.pose(); }
   clip(belt) { this.line = new Line(LOCK.hook, belt); }
   drop() { this.line = null; if (this.rope) this.rope.visible = false; }
   step(dt) {
