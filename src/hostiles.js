@@ -63,6 +63,9 @@ const GROUPS = {
   raider: { w: 3, kinds: () => [...Array(Math.random() < .5 ? 2 : 3).fill('dart'), ...(Math.random() < .4 ? ['manta'] : [])], stance: () => 'aggressive' },
   hunter: { w: 1.4, kinds: () => Math.random() < .55 ? ['brute', 'dart', 'dart'] : ['manta', 'manta'], stance: () => 'relentless' },
 };
+// So many hits on the ship and one has done what it came for: a raid hurts a
+// few sections and passes, also when nobody fights back.
+const ENOUGH = (m, c) => m.dom === 'g' ? 5 : (c.grounded ? 9 : 34) * (m.kind === 'brute' ? 1.6 : 1);
 const WILD = { raider: true, hunter: true };
 const SET = { trader: 'traders', patrol: 'patrols', raider: 'raiders', hunter: 'hunters' };
 const hash = (a, b, c, d) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647 + d * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -203,9 +206,8 @@ export function hostiles(scene, audio, laser) {
     stats.shots = (stats.shots || 0) + 1; if (bolts.length >= MAXB) bolts.shift();
     const v = dir.clone().multiplyScalar(gun.speed).add(v0), w = gun.w || (dom === 's' ? .3 : .06);
     bolts.push({ dom, b, own, p: p.clone(), p0: p.clone(), v, age: 0, life: gun.range / gun.speed * 1.25, dmg: gun.dmg * dmgK, col: gun.col, w, len: gun.len || (dom === 's' ? 40 : 3), mining: gun.mining, heavy: gun.heavy });
-    if (flares1.length < 24) flares1.push({ dom, b, p: p.clone(), d: dir.clone(), col: gun.col, w: w * (gun.heavy ? 2.6 : 1.7), t: 0, at });
+    if (flares1.length < 24) flares1.push({ dom, b, p: p.clone(), d: dir.clone(), col: gun.col, w: w * (gun.heavy ? 1.6 : 1.5), t: 0, at });
     const f = dom === 's' ? frameOf(ref) : b;
-    fx.puff(f, p, v0, gun.heavy ? .1 : .07, w * (gun.heavy ? 11 : 8), gun.col.map(x => x * 2), { fall: false, grow: .4, drag: 0 });
     if (own && (gun.heavy || w < .1)) laser.flash?.(f, p, gun.col, gun.heavy ? 26 : .5);
     if (share) out.push({ t: 'shot', dom, own, p: dom === 's' ? arr(t3.copy(p).sub(lp)) : arr(p), v: dom === 's' ? arr(t3.copy(v).sub(vp)) : arr(v), k: gun.id || 0, col: gun.col, w, len: gun.len || 0, life: gun.range / gun.speed * 1.25 });
   }
@@ -297,7 +299,7 @@ export function hostiles(scene, audio, laser) {
   }
   // Whom one goes for: the ship, or a person on foot near it. Chosen anew with every attack.
   function preyOf(m, c) { const T = c.targets; if (!T.length) return null; return T.find(t => t.id === m.prey) || pick(m, c); }
-  function pick(m, c) { const T = c.targets.filter(t => m.dom === 'g' ? t.b === m.b : t.s); if (!T.length) return null; const foot = T.filter(t => t.kind !== 'ship'), t = foot.length && Math.random() < .5 ? foot[Math.random() * foot.length | 0] : T.find(q => q.kind === 'ship') || foot[0]; m.prey = t.id; m.sec = Math.random(); return t; }
+  function pick(m, c) { const T = c.targets.filter(t => m.dom === 'g' ? t.b === m.b : t.s); if (!T.length) return null; const foot = T.filter(t => t.kind !== 'ship'), t = foot.length && (m.did >= ENOUGH(m, c) || Math.random() < .5) ? foot[Math.random() * foot.length | 0] : T.find(q => q.kind === 'ship') || foot[0]; m.prey = t.id; m.sec = Math.random(); return t; }
   // The point of it to hit: somewhere on the ship, not always its middle. In m's frame.
   const secV = V();
   function aimAt(m, t, out) { if (!t) return out.copy(m.dom === 's' ? lp : gp); out.copy(t[m.dom].p); if (t.kind === 'ship' && last.shipPoint) { last.shipPoint(m.sec ??= Math.random(), secV); if (m.dom === 'g') secV.applyQuaternion(m.b.terrain.qi); out.add(secV); } return out; }
@@ -326,7 +328,7 @@ export function hostiles(scene, audio, laser) {
   function shootFrom(m, dir, dmgK, aim) {
     const p = muzzle(m, V()); m.mi++;
     if (aim) dir = aim.clone().sub(p).normalize().add(t3.randomDirection().multiplyScalar(L().err * 1.2)).normalize();
-    shoot(m.dom, m.b, 0, p, dir, m.dom === 's' ? m.v : ZERO, m.cls.gun, dmgK);
+    shoot(m.dom, m.b, 0, p, dir, m.dom === 's' ? m.v : ZERO, m.cls.gun, dmgK); bolts[bolts.length - 1].by = m;
     const d = camDist(m); if (d < 6000) audio.tone(m.kind === 'brute' ? 140 : 520 + Math.random() * 120, .09, Math.min(.06, 40 / (d + 100)), 'square', 120);
   }
   function flares(m) {
@@ -420,7 +422,7 @@ export function hostiles(scene, audio, laser) {
     else if (!has) { want.copy(m.v).multiplyScalar(-.5); face.copy(m.v).addScaledVector(u, -m.v.dot(u)); }
     else {
       const r = V().copy(big ? g.g.p : tp).sub(m.p), rh = r.clone().addScaledVector(u, -r.dot(u)), dh = rh.length(); rh.divideScalar(dh || 1);
-      if ((m.modeT -= dt) < 0) { const k = Math.random(); m.mode = dh > 220 ? 'approach' : k < .45 ? 'circle' : k < .8 ? 'dash' : 'hold'; m.modeT = m.mode === 'dash' ? rnd(.6, 1.1) : rnd(2.5, 5); m.side.crossVectors(u, rh).multiplyScalar(Math.random() < .5 ? 1 : -1); m.hh = m.mode === 'dash' && Math.random() < .3 ? rnd(12, 18) : rnd(4, 8); pick(m, c); if (big) { m.hh = rnd(14, 125); if (m.rc < 95) m.rc = rnd(98, 145); } else if (m.rc > 90) m.rc = rnd(35, 80); }
+      if ((m.modeT -= dt) < 0) { const k = Math.random(); m.mode = dh > 220 ? 'approach' : k < .45 ? 'circle' : k < .8 ? 'dash' : 'hold'; m.modeT = m.mode === 'dash' ? rnd(.6, 1.1) : rnd(2.5, 5); m.side.crossVectors(u, rh).multiplyScalar(Math.random() < .5 ? 1 : -1); m.hh = m.mode === 'dash' && Math.random() < .3 ? rnd(12, 18) : rnd(4, 8); pick(m, c); if (big) { m.hh = rnd(55, 205); if (m.rc < 95) m.rc = rnd(98, 145); } else if (m.rc > 90) m.rc = rnd(35, 80); }
       if (m.mode === 'approach') { want.copy(rh).multiplyScalar(cls.sprint); sprint = true; if (dh < 160) m.modeT = 0; }
       else if (m.mode === 'circle') { m.phi += cls.v / m.rc * dt * (m.idx % 2 ? -1 : 1); const e1 = t3.crossVectors(u, Math.abs(u.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), e2 = V().crossVectors(u, e1); const goal = V().copy(tp).addScaledVector(e1, Math.cos(m.phi) * m.rc).addScaledVector(e2, Math.sin(m.phi) * m.rc); want.copy(goal.sub(m.p)).addScaledVector(u, -goal.dot(u)).multiplyScalar(1.4).clampLength(0, cls.sprint); sprint = want.length() > cls.v; }
       else if (m.mode === 'dash') { want.copy(m.side).multiplyScalar(cls.sprint); sprint = true; }
@@ -456,7 +458,7 @@ export function hostiles(scene, audio, laser) {
         const a = t0.copy(s.p0).sub(at.p0), b = t1.copy(s.p).sub(at.p), big = t.kind === 'ship' && c.strike; let k = -1, h = null;
         if (big) { if (segDist(a, b)[0] < 180) { if (s.dom === 'g') { a.applyQuaternion(s.b.spinQ); b.applyQuaternion(s.b.spinQ); } h = c.strike(a, b); if (h) k = h.t; } }
         else { const [dd, tt] = segDist(a, b); if (dd < t.r) k = tt; }
-        if (k < 0) continue; hit = true; const w = V().copy(s.v); if (s.dom === 'g') w.applyQuaternion(s.b.spinQ); c.hit?.(s.dmg, w.normalize(), t.kind, h, t.id);
+        if (k < 0) continue; hit = true; const w = V().copy(s.v); if (s.dom === 'g') w.applyQuaternion(s.b.spinQ); c.hit?.(s.dmg, w.normalize(), t.kind, h, t.id); if (t.kind === 'ship' && s.by && (s.by.did = (s.by.did || 0) + 1) >= ENOUGH(s.by, c)) { if (s.by.dom === 'g' && c.targets.length > 1) pick(s.by, c); else s.by.fleeing = true; }
         const n = h ? V().copy(h.out) : null; if (n && s.dom === 'g') n.applyQuaternion(s.b.terrain.qi); sparkAt(s.dom, s.b, t2.copy(s.p0).lerp(s.p, k), t.kind === 'ship' ? 16 : 6, s.col, t.kind === 'ship' ? (s.dom === 's' ? .5 : 2) : .35, n, at.v); break; }
       if (!hit && s.own) for (const m of bots) { if (!m.alive) continue; let p = m.p, q = m.pp; if (m.dom !== s.dom || m.b !== s.b && s.dom === 'g') { if (!gBody || !m.o) continue; p = m.o; q = m.op; }
         const [dd, tt] = segDist(t0.copy(s.p0).sub(q), t1.copy(s.p).sub(p)); if (dd < Math.max(1.5, m.R || (m.dom === 's' ? 10 : 2)) + s.w) { hit = true; const at = V().copy(s.p0).lerp(s.p, tt); damage(m, s.dmg, true, null); sparkAt(s.dom, s.b, at, s.heavy ? 46 : 26, s.col, s.dom === 's' ? .8 : 1.2, null, m.dom === s.dom ? m.v : ZERO); break; } }
@@ -478,7 +480,7 @@ export function hostiles(scene, audio, laser) {
     const f = dom === 's' ? frameOf(ref) : b, k = (dom === 's' ? 4 : .6) * kk, v0 = v || ZERO;
     fx.burst(f, n, (i, o) => { o.p.copy(at); o.v.randomDirection(); if (nr) { const q = o.v.dot(nr); if (q < 0) o.v.addScaledVector(nr, -1.7 * q); } o.v.multiplyScalar(rnd(10, 90) * k).add(v0); o.t = 0; o.life = rnd(.2, .75); o.size = rnd(.3, .8) * k * .4; o.heat = rnd(.5, 1); o.drag = 1; });
     fx.puff(f, at, v0, .09, (dom === 's' ? 9 : 1) * kk, [34, 32, 30], { fall: false, grow: .3, drag: 0 });
-    fx.puff(f, at, v0, .28, (dom === 's' ? 20 : 2.4) * kk, col.map(x => x * 1.6), { fall: false, grow: 1.3, drag: 0 });
+    if (flares1.length < 24) flares1.push({ dom, b, p: at.clone(), d: (nr || V(0, 1, 0)).clone(), col, w: (dom === 's' ? 4.5 : .55) * kk, t: 0, life: .22 });
   }
   // Stray shots and mining lasers leave small craters on rock (a few a second at most).
   function rockHit(b, at, s, c) {
@@ -529,9 +531,9 @@ export function hostiles(scene, audio, laser) {
       const len = Math.min(s.len * Math.max(1, d / 2500), sp * .03 + s.w * 2, s.age * sp + s.w);
       boltsV.put(t2.copy(rel).addScaledVector(vv, -len / (sp || 1)), rel, s.col, s.w);
     }
-    for (let i = flares1.length - 1; i >= 0; i--) { const f = flares1[i]; if ((f.t += c.dt) > .075) { flares1.splice(i, 1); continue; }
-      const at = f.at ? f.at(t0) : null, w = at ? at.sub(camPos) : f.dom === 's' ? t0.copy(f.p).add(O()).sub(camPos) : t0.copy(f.p).applyQuaternion(f.b.spinQ).add(f.b.pos).sub(camPos), k = 1 - f.t / .075, d = f.dom === 's' ? t1.copy(f.d) : t1.copy(f.d).applyQuaternion(f.b.spinQ);
-      boltsV.put(w, t2.copy(w).addScaledVector(d, f.w * (5 + 9 * (1 - k))), f.col, f.w * (.6 + .5 * k), k * 1.6); }
+    for (let i = flares1.length - 1; i >= 0; i--) { const f = flares1[i]; if ((f.t += c.dt) > (f.life || .075)) { flares1.splice(i, 1); continue; }
+      const at = f.at ? f.at(t0) : null, w = at ? at.sub(camPos) : f.dom === 's' ? t0.copy(f.p).add(O()).sub(camPos) : t0.copy(f.p).applyQuaternion(f.b.spinQ).add(f.b.pos).sub(camPos), k = 1 - f.t / (f.life || .075), d = f.dom === 's' ? t1.copy(f.d) : t1.copy(f.d).applyQuaternion(f.b.spinQ);
+      boltsV.put(w, t2.copy(w).addScaledVector(d, f.w * (f.life ? .6 : 5 + 9 * (1 - k))), f.col, f.w * (.6 + .5 * k), k * 1.6); }
     boltsV.end();
     hitShow = Math.max(0, hitShow - c.dt * 4); hitMark.style.opacity = hitShow.toFixed(2);
     const showSuit = (c.state === 'walk' || c.inside) && suit.hp < 99.5; suitBar.style.display = showSuit ? '' : 'none'; if (showSuit) suitBar.querySelector('s').style.width = (suit.hp | 0) + '%';
@@ -602,13 +604,13 @@ export function hostiles(scene, audio, laser) {
     if (gBody) {
       for (const m of bots) if (m.dom === 's') { (m.o ||= V()).copy(m.p).add(O()).sub(gBody.pos).applyQuaternion(gBody.terrain.qi); m.op ||= m.o.clone(); } else { (m.o ||= V()).copy(m.p).applyQuaternion(gBody.spinQ).add(gBody.pos).sub(O()); m.op ||= m.o.clone(); }
       if (HOST.on && !follow && (scanT -= dt) < 0) { scanT = .5; if (th.raids) scanTurrets(gBody, c); }
-      if (c.grounded && HOST.on && !follow && HOST.hover && th.raids && (c.targets.length > 1 || !c.cave) && (hoverT -= dt) < 0) { hoverT = rnd(60, 120) * L().every * th.every; if (bots.filter(m => m.kind === 'hover').length < 2 + th.more) spawnHover(gBody, 1 + th.more + (Math.random() * (HOST.level === 'easy' ? 1.5 : 3) | 0)); }
+      if (c.grounded && HOST.on && !follow && HOST.hover && th.raids && (c.targets.length > 1 || !c.cave) && (hoverT -= dt) < 0) { hoverT = rnd(60, 120) * L().every * th.every * (c.targets.length > 1 ? 1 : 1.8); if (bots.filter(m => m.kind === 'hover').length < 2 + th.more) spawnHover(gBody, 1 + th.more + (Math.random() * (HOST.level === 'easy' ? 1.5 : 3) | 0)); }
     }
     // Encounters in space.
     // also while the ship stands on a world: those come down for it.
     const spaceOk = HOST.on && !follow && !c.dead && c.W < 1.5 && vp.length() < 40e3 && (c.grounded ? th.raids : c.state === 'fly' && !(gBody && c.alt < 4000));
     if (spaceOk && (HOST.traders || HOST.patrols || HOST.raiders || HOST.hunters) && (spawnT -= dt) < 0) {
-      spawnT = rnd(60, 130) * L().every * th.every * (c.grounded ? 1.5 : 1);
+      spawnT = rnd(60, 130) * L().every * th.every * (!c.grounded ? 1 : c.targets.length > 1 ? 1.5 : 2.4);
       const n = bots.filter(m => m.dom === 's').length + groups.filter(g => g.far).reduce((a, g) => a + g.kinds.length, 0);
       const opts = Object.entries(GROUPS).filter(([t]) => HOST[SET[t]] && (WILD[t] ? th.raids : !c.grounded)), sum = opts.reduce((a, [, g]) => a + g.w, 0);
       if (n < L().max + th.more && groups.length < 3 && sum) { let r = Math.random() * sum; const [type] = opts.find(([, g]) => (r -= g.w) < 0) || opts[0]; spawnGroup(type, c); }

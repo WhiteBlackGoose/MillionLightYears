@@ -8,9 +8,9 @@ import { Vector3 } from 'three';
 import { NEXT, SECTIONS, middle, spotFor, beside, sectionAt } from './sections.js';
 export const RULES = {
   full: 100, hurt: 70,         // below this a section counts as damaged
-  catch: 58, chance: .16,      // below this every further hit may start a fire
+  catch: 58, chance: .1,      // below this every further hit may start a fire
   grow: 1 / 45, eats: .9,      // fire: full after 45 s; health it costs a second
-  alone: 38, spread: 1 / 45, hot: .6, // left alone so long, then on average once in 45 s to a neighbour
+  alone: 38, spread: 1 / 70, hot: .6, // left alone so long, then on average once in 70 s to a neighbour
   most: 5, burnt: 300,         // at most so many at once; then nothing is left to burn
   douse: 4, mend: 6,           // seconds of work for a full fire, for a wrecked section
   scald: 9,                    // what a full fire costs a person beside it a second
