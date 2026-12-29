@@ -223,6 +223,8 @@ const SET = [[0, 'full stop', ['0 m/s', '', '']], [CRUISE, '2.5 km/s', ['2.5 km/
   for (const b of [.005, .01, .02, .05, .1, .2, .4, .6, .8, .9]) SET.push([cel(b), `${b} c`, [`${b} c`, '', '']]);
   for (let k = 2; k <= 51; k++) SET.push([near1(k), `c − 10⁻${SUP(k)} c`, ['c − 10', '−' + k, ' c']]); }
 function setSpeed(n, shift) {
+  // With somebody on the line the engines rest: say so at every try.
+  if (P.state === 'fly' && (multi.out || inside && lock.phase !== 'in')) { const o = multi.out && [...multi.peers.values()].find(p => p.now?.k === 'in' && p.now.f & FLAG.lock); toast(o ? `${o.name} is outside · no engines until they are back in` : 'Close the airlock first'); return; }
   if (P.state !== 'fly' || hole || !helm()) return; gaze = false;
   if (n === 0) { hold = { n: 0, w: 0, t: SET[0][1] }; glide = false; P.thr = 0; toast('Full stop'); audio.tone(110, .5, .06, 'sine', 60); return; }
   if (!shift && n > 1 && hold?.n === n) { hold = null; toast(glide ? 'Autopilot speed: automatic' : 'Gear off'); return; }
