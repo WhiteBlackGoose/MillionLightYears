@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { V, clock } from '../glsl.js';
 import { nanoGlass } from '../glass-tube.js';
 import { tagLD } from '../ship.js';
+import { NEARZ } from '../core.js';
 import { SCALE, VOLS, ROOMS, ROOM, WINDOWS, PORTS, HATCHES, HUBS, NODES, STOPS, LIFT_AXIS, SPINE, IRIS, CAPS, SKIN, RING_A, RING_B, ringOf, volDist, volAt, roomAt, inSight, throughWindows } from './plan.js';
 import { Solids, clearance } from './body.js';
 import { Loose } from './loose.js';
@@ -12,7 +13,7 @@ import { Hands } from './hands.js';
 import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
-import { shader as surface, grain, edges, materialOf, Mirror, join, LAYER } from './surface.js';
+import { hullAboard, shader as surface, grain, edges, materialOf, Mirror, join, LAYER } from './surface.js';
 import { furnish } from './rooms/index.js';
 const M4 = THREE.Matrix4, D = Math.PI / 180;
 
@@ -65,6 +66,8 @@ export class Station {
   build() { this.prepare(1e9); }
   *steps() {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }); if (this.rich) join(this.material);
+    // The same for when one is aboard: with the depth known before shading (core.js).
+    this.aboardM = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex.replace(/}\s*$/, NEARZ + '}'), fragmentShader: fragment }); this.aboardM.userData.ld = 1; if (this.rich) join(this.aboardM); this.near = false;
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
     yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
     yield* this.bake(); this.hatches(); this.transit(); this.seat(); this.lock.build(this.kits.dock); tagLD(this.group);
@@ -136,6 +139,8 @@ export class Station {
     const pane = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vO,vN;void main(){vO=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vO,vN;uniform vec3 uEye;void main(){float f=1.-abs(dot(normalize(vN),normalize(uEye-vO)));gl_FragColor=vec4(.55,.75,.95,.025+.4*f*f*f);}' });
     const pos = [], nor = []; for (const g of this.panes) { const q = g.toNonIndexed(); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); this.glass = new THREE.Mesh(G, pane); this.glass.renderOrder = 3; this.group.add(this.glass); this.panes = null;
   }
+  // On: seen from a room. shared.uNearD and the camera's far plane go with it.
+  aboard(v) { if (!this.built || v === this.near) return; this.near = v; hullAboard(v); for (const k of Object.values(this.kits)) if (k.mesh) k.mesh.material = v ? this.aboardM : this.material; }
   metal(c, r = .38, m = .7) { return new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r }); }
   // ---- the irises between the levels
   hatches() {

@@ -56,7 +56,7 @@ export class Terrain {
       vec3 shift=normalize(uCamP+p*.001)*sink;
       p+=shift;vHeat=heat;vP=p;vN=mat3(modelMatrix)*normal;vT=tile+shift;vA=aux;vec3 q=aberr(p);vW=q;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*q,1.);vLW=gl_Position.w;
 #ifdef VLOGD
-gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*LDK*2.-1.)*gl_Position.w;
+gl_Position.z=(logd(gl_Position.w)*2.-1.)*gl_Position.w;
 #endif
 }`,
       fragmentShader: REL + 'precision highp sampler3D;\n' + ATM + CLOUD + SHGLSL + HEADLIGHTS + GROUND + HOLEGLSL + HEATGLSL + /* glsl */`

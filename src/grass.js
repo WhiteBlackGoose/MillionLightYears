@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { V, clock, rng } from './glsl.js';
-import { FAR } from './core.js';
+import { depthOf, shared } from './core.js';
 import { N, hash01, faceDir, noise } from './height.js';
 import { detailU } from './detail.js';
 import { groundMaps } from './ground-maps.js';
@@ -71,7 +71,7 @@ function grassMaterial(body,env) {
       ...shU,...lamps,...detailU,...groundMaps(),
       // Clearings kept free of blades (the lift's plinth and ramp), scene frame.
       uClear:{value:[new THREE.Vector4(),new THREE.Vector4()]},
-      uTm:clock,uHz:env.haze,uHzK:env.hazeK,uPxR:body.terrain.u.uPxR,
+      uNearD:shared.uNearD,uTm:clock,uHz:env.haze,uHzK:env.hazeK,uPxR:body.terrain.u.uPxR,
       uEye:{value:V()},uOrigin:{value:V()},uUp:{value:V()},uRight:{value:V()},
       uLeaf:{value:leaf},uSoil:{value:body.B[1]},uDry:{value:body.B[2]},
       // The terrain's own sun and sky, so blades and ground are lit alike.
@@ -79,6 +79,7 @@ function grassMaterial(body,env) {
     },
     vertexShader: /* glsl */`
       precision highp sampler3D;
+      uniform float uNearD;
       uniform sampler3D uDA;
       uniform sampler2D uGGravel;
       uniform float uTm,uPxR;
@@ -147,7 +148,7 @@ function grassMaterial(body,env) {
         vec3 lit=albedo*(light+headlight(vWorld,n));
         vLit=mix(lit,uHz,1.-exp(-d*uHzK));
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vWorld,1.);
-        gl_Position.z=(2.*log2(max(1.+gl_Position.w,1e-6))*${(1/Math.log2(FAR+1)).toPrecision(9)}-1.)*gl_Position.w;
+        gl_Position.z=(2.*${depthOf('gl_Position.w')}-1.)*gl_Position.w;
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vLit;

@@ -3,7 +3,8 @@
 import * as T from 'three';
 import { polar } from '../plan.js';
 import { clock } from '../../glsl.js';
-import { join, grain, hullHead, hullBody } from '../surface.js';
+import { NEARZ } from '../../core.js';
+import { join, hullFrom, grain, hullHead, hullBody } from '../surface.js';
 
 export const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 export const tau = Math.PI*2, deg = tau/360, both = [-1,1];
@@ -17,12 +18,13 @@ export const TILE=1, METAL=2, LAMP=3, BLINK=4, CELL=5, HOT=6, GLASS=7, CORE=8;
 // (the rooms behind them are there then); further off they only glow.
 export const CLEAR = { from: 26, to: 38 };
 export function paint(thrust, clear) {
-  const mat = join(new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45}));
+  const mat = hullFrom(join(new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45})));
   mat.onBeforeCompile = shader => {
     shader.uniforms.uThrust = thrust; shader.uniforms.uGrain = { value: grain().a };
     shader.uniforms.uSeconds = clock; if (clear) shader.uniforms.uClearPane = clear;
     shader.vertexShader = 'attribute float finishId; varying vec3 vSurface;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = vec3(uv,finishId);');
+      '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = vec3(uv,finishId);')
+      .replace('#include <logdepthbuf_vertex>', `#ifdef ABOARD\n${NEARZ}\n#else\n#include <logdepthbuf_vertex>\n#endif`);
     shader.fragmentShader = /* glsl */`
     varying vec3 vSurface;
     uniform float uThrust,uSeconds;${clear ? 'uniform float uClearPane;' : ''}
@@ -77,7 +79,8 @@ ${hullHead.replace('faceDirection', '1.')}
 #ifdef RICH
 ${hullBody}
 #endif
-    `).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
+    `).replace('#include <logdepthbuf_fragment>', '#ifndef ABOARD\n#include <logdepthbuf_fragment>\n#endif')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');

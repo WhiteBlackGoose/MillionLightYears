@@ -8,10 +8,10 @@
 // (split.js) and only then do its pieces go their own ways.
 import * as T from 'three';
 import { kickAt } from './split.js';
-import { FAR } from './core.js';
+import { depthOf, shared } from './core.js';
 // Log depth written per vertex: camera-facing quads have one depth, and
 // without gl_FragDepth the GPU rejects hidden particle pixels early.
-const VLOG = `gl_Position.z=(log2(max(1.+gl_Position.w,1e-6))*${(1 / Math.log2(FAR + 1)).toPrecision(9)}*2.-1.)*gl_Position.w;`;
+const VLOG = `gl_Position.z=(${depthOf('gl_Position.w')}*2.-1.)*gl_Position.w;`;
 import { rock, surf } from './flora.js';
 import { heat } from './hole-glsl.js';
 import { gpuFx } from './gpu-fx.js';

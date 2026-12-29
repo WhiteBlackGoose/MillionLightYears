@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { add, clock, V } from './glsl.js';
-import { FAR } from './core.js';
+import { depthOf, shared } from './core.js';
 // log depth for hand-written materials, matching three's own
-const LD = m => { const K = (1 / Math.log2(FAR + 1)).toPrecision(9); m.vertexShader = m.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/, 'varying float vLW;void main(){').replace(/}\s*$/, 'vLW=gl_Position.w;}'); m.fragmentShader = m.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, 'varying float vLW;void main(){').replace(/}\s*$/, `gl_FragDepth=log2(max(1.+vLW,1e-6))*${K};}`); return m; };
+const LD = m => { m.uniforms.uNearD = shared.uNearD; const own = /uniform[^;]*\buNearD\b/.test(m.fragmentShader) ? '' : 'uniform float uNearD;'; m.vertexShader = m.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/, 'varying float vLW;void main(){').replace(/}\s*$/, 'vLW=gl_Position.w;}'); m.fragmentShader = m.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, own + 'varying float vLW;void main(){').replace(/}\s*$/, `gl_FragDepth=${depthOf('vLW')};}`); return m; };
 export const tagLD = g => g.traverse(o => { if (o.material?.isShaderMaterial && !o.material.userData.ld) { o.material.userData.ld = 1; LD(o.material); } });
 // Camera-facing ribbons from the wing tips
 export class Trails {

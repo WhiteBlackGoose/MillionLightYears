@@ -9,6 +9,7 @@
 //  - sparks: streaks along their motion, cooling white -> orange -> red;
 //  - fireballs: one turbulent shell per blast, flattened if asked.
 import * as T from 'three';
+import { shared } from './core.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const PUFF_CAP = 2048, WINDOW = .3;
@@ -25,9 +26,9 @@ export function gpuFx(scene, { vlog, noise, time }) {
     g.setIndex([0, 1, 2, 0, 2, 3]);
   };
   // Shared per-batch uniforms: set just before each batch is drawn.
-  const bu = { uNow: { value: 0 }, uOrigin: { value: V() }, uRot: { value: new T.Matrix3() }, uTime: time, uNz: { value: noise } };
+  const bu = { uNearD: shared.uNearD, uNow: { value: 0 }, uOrigin: { value: V() }, uRot: { value: new T.Matrix3() }, uTime: time, uNz: { value: noise } };
   const MOTION = `
-    attribute vec3 p0,v0;attribute vec4 tm,kd,col;uniform float uNow;uniform vec3 uOrigin;uniform mat3 uRot;
+    attribute vec3 p0,v0;attribute vec4 tm,kd,col;uniform float uNow,uNearD;uniform vec3 uOrigin;uniform mat3 uRot;
     vec3 where(float age,out vec3 vel){float k=kd.z,s=k>1e-4?(1.-exp(-k*age))/k:age;
       vec3 dn=length(p0)>1.?normalize(p0):vec3(0.);
       vel=v0*exp(-k*age)-dn*col.w*age;
@@ -150,8 +151,8 @@ export function gpuFx(scene, { vlog, noise, time }) {
       float fb3(vec3 p){return n3(p)*.55+n3(p*2.03+3.1)*.3+n3(p*4.1+7.7)*.15;}`;
   const fbMat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, side: T.FrontSide,
-    uniforms: { uAge: { value: 0 }, uLife: { value: 1 }, uSeed: { value: 0 }, uHot: { value: 1 } },
-    vertexShader: `uniform float uAge,uLife,uSeed;varying vec3 vP,vN,vV;varying float vD;
+    uniforms: { uNearD: shared.uNearD, uAge: { value: 0 }, uLife: { value: 1 }, uSeed: { value: 0 }, uHot: { value: 1 } },
+    vertexShader: `uniform float uAge,uLife,uSeed,uNearD;varying vec3 vP,vN,vV;varying float vD;
       ${NOISE3}
       void main(){float t=uAge/uLife;
         // Billows: big lumps that roll outward as it grows.

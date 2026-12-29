@@ -27,7 +27,7 @@ import { makeAstronaut } from './astronaut.js';
 import '@fontsource/italiana'; import '@fontsource/tenor-sans'; import '@fontsource-variable/martian-mono'; import '@fontsource-variable/inter'; import './style.css';
 import * as THREE from 'three';
 import { clock, V, C, rng } from './glsl.js';
-import { C0, LY, AU, FAR, shared, mat, REL, dist, span } from './core.js';
+import { C0, LY, AU, FAR, shared, mat, REL, dist, span, FAR_ABOARD } from './core.js';
 import { Post } from './post.js';
 import { Sky, skyMesh } from './sky.js';
 import { Universe } from './universe.js';
@@ -1776,6 +1776,8 @@ function frameBody(now) { fingers?.update(now);
     if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); } else { simulate(dt); laserStep(dt); botsStep(dt); hud(dt); } }
     if(recording) profile.rendering();
     mist.prepare(renderer, post.rt);
+    // Aboard, depth is kept so that hidden walls cost nothing (core.js: depthOf).
+    { const near = !!(inside && !inside.eva && !inside.survey && ship.interior.built && mode === 'flight'), far = near ? FAR_ABOARD : FAR; ship.interior.aboard(near); shared.uNearD.value = +near; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); } }
     if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here);
     if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
     perf?.frame(raw, gpuTimer.ms);

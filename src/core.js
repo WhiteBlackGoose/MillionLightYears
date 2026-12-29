@@ -1,10 +1,25 @@
 import * as THREE from 'three';
 export const C0 = 299792458, LY = 9.4607304725808e15, AU = 1.495978707e11, FAR = 1e15;
-export const shared = { uBDir: { value: new THREE.Vector3(0, 0, -1) }, uBeta: { value: 0 }, uMeas: { value: 0 }, uFwd: { value: new THREE.Vector3(0, 0, -1) }, uTime: { value: 0 }, uLogG: { value: 0 } };
+// How depth is stored. Outside: the logarithm of the distance, from a hand to
+// the stars; it has to be worked out for every pixel, so what is hidden gets
+// shaded too. Aboard (uNearD 1) what is nearer than 80 m is stored as 1/w,
+// which the GPU knows before shading: the rooms (station.js) skip what is
+// hidden. Everything drawn must follow the same rule: depthOf.
+const NEAR = .06, EDGE = 80, D1 = .02 + .45 * (1 - NEAR / EDGE), F = x => x.toPrecision(9), LOGS = Math.log2(1e15 + 1), REST = Math.log2(1e15 / (1 + EDGE));
+export const FAR_ABOARD = 2e15; // the camera's far plane tells three's own materials
+export const depthOf = (w, on = 'uNearD>.5') => `(${on}?(${w}<${NEAR}?max(${w},0.)*${F(.02 / NEAR)}:${w}<80.?.47-${F(.45 * NEAR)}/${w}:${F(D1)}+${F((1 - D1) / REST)}*log2((1.+${w})*${F(1 / (1 + EDGE))})):log2(max(1.+${w},1e-6))*${F(1 / LOGS)})`;
+export const wOf = (z, on = 'uNearD>.5') => `(${on}?(${z}<.02?${z}*3.:${z}<${F(D1)}?${F(.45 * NEAR)}/(.47-${z}):exp2((${z}-${F(D1)})*${F(REST / (1 - D1))})*81.-1.):exp2(${z}*${F(LOGS)})-1.)`;
+export const NEARZ = `gl_Position.z=-.06*gl_Position.w-${F(.9 * NEAR)};`; // for a vertex: depthOf as the GPU interpolates it
+THREE.ShaderChunk.logdepthbuf_fragment = `
+#if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
+ float dW = vFragDepth - 1.;
+ gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : logDepthBufFC > .0398 ? log2( vFragDepth ) * logDepthBufFC * 0.5 : ${depthOf('dW', 'true')};
+#endif
+`;
+export const shared = { uNearD: { value: 0 }, uBDir: { value: new THREE.Vector3(0, 0, -1) }, uBeta: { value: 0 }, uMeas: { value: 0 }, uFwd: { value: new THREE.Vector3(0, 0, -1) }, uTime: { value: 0 }, uLogG: { value: 0 } };
 // Special relativity on directions. "Seen" = aberration of light; "measured" = pure Lorentz contraction along the motion.
 export const REL = /* glsl */`
-uniform vec3 uBDir,uFwd;uniform float uBeta,uMeas;
-#define LDK ${(1 / Math.log2(FAR + 1)).toPrecision(9)}
+uniform vec3 uBDir,uFwd;uniform float uBeta,uMeas,uNearD;
 vec3 aberr(vec3 p){if(uBeta<1e-4)return p;float l=length(p);vec3 n=p/l;float c=dot(n,uBDir),g=1./sqrt(1.-uBeta*uBeta);vec3 q=n-c*uBDir;
  if(uMeas>.5)return l*normalize(uBDir*c/g+q);
  float k=1.+uBeta*c;return l*normalize(uBDir*(c+uBeta)/k+q/(g*k));}
@@ -23,7 +38,7 @@ vec3 shiftCol(vec3 col,float D){if(abs(D-1.)<1e-3)return col;col=max(col,0.);flo
  vec3 k=pow(max(bbShift(exp(.5*(lo+hi)),D),1e-12),vec3(.6));return col*min(k,vec3(40.));}
 float dopF(vec3 n){return uBeta<1e-4?1.:(1.+uBeta*dot(n,uBDir))/sqrt(1.-uBeta*uBeta);}
 vec3 doppler(vec3 col,vec3 n){return uBeta<1e-4?col:shiftCol(col,dopF(n));}
-float logd(float w){return log2(max(1.+w,1e-6))*LDK;}
+float logd(float w){return ${depthOf('w')};}
 `;
 export const PROXY = REL + /* glsl */`uniform vec3 uOff;uniform float uScale;varying vec3 vP;
 void main(){vec3 p=aberr(position*uScale+uOff);vP=p;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);}`;

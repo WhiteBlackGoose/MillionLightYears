@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { clock } from '../glsl.js';
 import { tagLD } from '../ship.js';
-import { FAR } from '../core.js';
+import { FAR, FAR_ABOARD, shared } from '../core.js';
 import { Station } from './station.js';
 import { SCALE } from './plan.js';
 import { buildShip } from './hull.js';
@@ -20,7 +20,7 @@ const stars = new THREE.BufferGeometry(), sp = []; for (let i = 0; i < 4000; i++
 const sun = new THREE.DirectionalLight('#fff3e0', 3.4); sun.position.set(.6, .5, .55); scene.add(sun, new THREE.HemisphereLight('#6f8fc0', '#1b1a20', .35));
 const planet = new THREE.Mesh(new THREE.SphereGeometry(6e3, 96, 64), new THREE.MeshStandardMaterial({ color: '#2f6fa8', roughness: 1 })); planet.position.set(-5e3, 2e3, 6.6e3); scene.add(planet);
 const t0 = performance.now(), ship = buildShip(); const hullMs = performance.now() - t0; tagLD(ship.group); scene.add(ship.group);
-const station = new Station(); ship.group.add(station.group); if (inside) { station.group.visible = true; station.build(); ship.setInside?.(true); }
+const station = new Station(); ship.group.add(station.group); if (inside) { station.group.visible = true; station.build(); ship.setInside?.(true); if (!q.has('olddepth')) { station.aboard(true); shared.uNearD.value = 1; cam.far = FAR_ABOARD; cam.updateProjectionMatrix(); } }
 const near = new THREE.PointLight('#fff2e0', 14, 14, 1.6); scene.add(near);
 // plan metres -> world: the ship group is scaled, the station lies along -z.
 const world = p => new THREE.Vector3(p.x, p.z, -p.y);

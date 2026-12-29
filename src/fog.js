@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FAR } from './core.js';
+import { wOf, shared } from './core.js';
 
 // All weather fog, in one place: a full-screen layer drawn after the sky and
 // clouds that reads the depth already laid down, so ground, trees, ship and sky
@@ -10,14 +10,14 @@ export const fogU = { value: 0 }; // density at the camera, for near glass that 
 
 export function fogLayer() {
   const depth = { value: null }, rot = { value: new THREE.Matrix3() }, tan = { value: new THREE.Vector2() }, m4 = new THREE.Matrix4();
-  const u = { tD: depth, uRot: rot, uTan: tan, uUp: { value: new THREE.Vector3(0, 1, 0) }, uC: { value: new THREE.Vector3() }, uF: { value: 0 }, uB: { value: 0 }, uFrom: { value: 0 } };
+  const u = { uNearD: shared.uNearD, tD: depth, uRot: rot, uTan: tan, uUp: { value: new THREE.Vector3(0, 1, 0) }, uC: { value: new THREE.Vector3() }, uF: { value: 0 }, uB: { value: 0 }, uFrom: { value: 0 } };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     vertexShader: 'uniform mat3 uRot;uniform vec2 uTan;varying vec3 vD;void main(){vD=uRot*vec3(position.xy*uTan,-1.);gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: /* glsl */`uniform highp sampler2D tD;uniform vec3 uUp,uC;uniform float uF,uB,uFrom;varying vec3 vD;
+    fragmentShader: /* glsl */`uniform highp sampler2D tD;uniform vec3 uUp,uC;uniform float uF,uB,uFrom,uNearD;varying vec3 vD;
       void main(){
         float z=texelFetch(tD,ivec2(gl_FragCoord.xy),0).r,l=length(vD);
-        float D=max(0.,(exp2(z*${Math.log2(FAR + 1).toPrecision(9)})-1.)*l-uFrom);
+        float D=max(0.,${wOf('z')}*l-uFrom);
         float mu=dot(vD,uUp)/l,k=clamp(D*mu/${LAYER.toFixed(1)},-20.,60.);
         // Path through air whose density falls off with height.
         float path=abs(k)<1e-3?D:${LAYER.toFixed(1)}/mu*(1.-exp(-k));
