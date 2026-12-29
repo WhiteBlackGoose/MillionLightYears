@@ -44,7 +44,7 @@ export class Station {
   *steps() {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment });
     for (const r of ROOMS) this.kits[r.id] = new Kit(this, r);
-    yield* this.shell(); this.bulkheads(); this.lamps(); yield; yield* furnish(this.kits, this);
+    yield* this.shell(); yield* this.bulkheads(); yield* this.lamps(); yield; yield* furnish(this.kits, this);
     yield* this.bake(); this.hatches(); this.transit(); this.seat(); tagLD(this.group);
   }
   kitAt(p) { return this.kits[roomAt(p).id]; }
@@ -60,7 +60,7 @@ export class Station {
     this.panes = [];
     for (const w of WINDOWS) { const kit = this.kitAt(w.p.clone().addScaledVector(w.n, -.4)); kit.bin.put(windowFrame(w, -.22, SKIN + .12), new M4(), PAL.dark); this.panes.push(windowPane(w)); }
     // Collars where a tunnel leaves the room it is joined to.
-    for (const v of VOLS) if (v.kind === 'tunnel') for (const e of [0, 1]) {
+    for (const v of VOLS) if (v.kind === 'tunnel') for (const e of [0, 1]) { yield;
       // A room's round wall is left sooner at the corners of the tunnel than
       // in its middle: the collar spans all of that.
       const near = VOLS.filter(o => o !== v), leaves = (u, w) => { for (let s = 0; s < 8; s += .05) { const p = v.a.clone().addScaledVector(v.t, e ? v.L - s : s).addScaledVector(v.side, u).addScaledVector(v.up, w); if (Math.min(...near.map(o => volDist(o, p.x, p.y, p.z))) > .02) return s; } return 8; };
@@ -72,8 +72,8 @@ export class Station {
     }
   }
   // Walls with a doorway between neighbouring ring rooms.
-  bulkheads() {
-    for (const r of ROOMS) if (r.ring) { const g = ringOf(r), kit = this.kits[r.id], H = g.h * 2, door = 1.15, top = 2.45, s = -kit.len / 2;
+  *bulkheads() {
+    for (const r of ROOMS) if (r.ring) { yield; const g = ringOf(r), kit = this.kits[r.id], H = g.h * 2, door = 1.15, top = 2.45, s = -kit.len / 2;
       const S = new THREE.Shape(section(g.w + .05, g.h + .02, .6).map(([a, b]) => new THREE.Vector2(a, b + g.h))), o = new THREE.Path(); o.moveTo(-door, .02); o.lineTo(-door, top - .4); o.lineTo(-door + .4, top); o.lineTo(door - .4, top); o.lineTo(door, top - .4); o.lineTo(door, .02); o.closePath(); S.holes.push(o);
       const m = kit.at(s, 0, 0, -Math.PI / 2); kit.bin.put(new THREE.ExtrudeGeometry(S, { depth: .24, bevelEnabled: false }).translate(0, 0, -.12), m, 0xbfc4cb);
       const F = new THREE.Shape(), rim = (P, k) => { P.moveTo(-door - k, -.01); P.lineTo(-door - k, top - .4 + k * .4); P.lineTo(-door + .4 - k * .4, top + k); P.lineTo(door - .4 + k * .4, top + k); P.lineTo(door + k, top - .4 + k * .4); P.lineTo(door + k, -.01); }; rim(F, .2); { const p = new THREE.Path(); rim(p, 0); F.holes.push(p); }
@@ -82,8 +82,8 @@ export class Station {
       for (const k of [-1, 1]) kit.solid(kit.at(s, k * (g.w + door) / 2, g.h), .12, H / 2, (g.w - door) / 2 + .1); kit.solid(kit.at(s, 0, (H + top) / 2), .12, (H - top) / 2, door + .2); }
   }
   // Every room has working light before anything is put in it.
-  lamps() {
-    for (const k of Object.values(this.kits)) { const tone = k.room.tone, bar = (m, w, l) => { k.box(m, w + .12, .07, l + .12, 0x3a404b); k.box(m, w, .05, l, tone, .95, 0, -.03); };
+  *lamps() {
+    for (const k of Object.values(this.kits)) { yield; const tone = k.room.tone, bar = (m, w, l) => { k.box(m, w + .12, .07, l + .12, 0x3a404b); k.box(m, w, .05, l, tone, .95, 0, -.03); };
       if (k.kind === 'arc' || k.kind === 'tunnel') { const n = Math.max(1, Math.round(k.len / (k.kind === 'arc' ? 3.6 : 4.6))); for (let i = 0; i < n; i++) { const s = (i + .5 - n / 2) * k.len / n, dark = { observatory: .3, data: .5 }[k.id] || 1; if (k.kind === 'arc') for (const u of [-1.5, 1.5]) bar(k.at(s, u, k.h - .05), 1.5, .26); else for (const u of [-.75, .75]) bar(k.at(s, u, k.h - .05), 1.7, .1); k.light(k.at(s, 0, k.h - .5), tone, (k.kind === 'arc' ? 1.05 : .72) * dark, k.kind === 'arc' ? 5.6 : 4); } }
       else if (k.id === 'spine') { for (let y = SPINE.y0 + 3; y < SPINE.y1; y += 5) { const m = new M4().makeRotationX(Math.PI / 2).setPosition(0, y, 0); k.torus(m, 4.13, .07, tone, .95, 64); k.torus(m, 4.17, .16, 0x4a515d, 0, 64); k.light(V(0, y, -.6), tone, .85, 5.5); } }
       else { const n = Math.max(1, Math.round(k.r / 4)), big = k.r > 9; if (k.kind === 'drum') { const m = new M4().makeRotationX(Math.PI / 2).setPosition(0, k.floor + k.h - .06, 0); for (const f of big ? [.93, .6] : [.9]) k.torus(m, k.r * f, .07, tone, .95, 72); }
@@ -96,10 +96,11 @@ export class Station {
     const lamps = all.flatMap(k => k.lights.map(l => ({ ...l, kit: k })));
     for (const k of all) { const b = k.bin, n = b.p.length / 3; if (!n) continue; tris += n / 3; const lit = new Float32Array(n * 3), dir = new Float32Array(n * 3);
       const box = new THREE.Box3(); for (let i = 0; i < b.p.length; i += 3) box.expandByPoint(P.set(b.p[i], b.p[i + 1], b.p[i + 2]));
-      const near = lamps.filter(l => box.distanceToPoint(l.p) < l.r * 1.7), cache = new Map();
+      const near = lamps.filter(l => box.distanceToPoint(l.p) < l.r * 1.7), caches = new Map();
       const vols = VOLS.filter(v => { const c = V(); box.getCenter(c); return v.kind === 'ring' || volDist(v, c.x, c.y, c.z) < box.min.distanceTo(box.max) / 2 + 2; });
       for (let i = 0; i < n; i++) { if (i % 4500 === 4499) yield; const j = i * 3; if (b.k[i * 4] > .3) { lit.fill(1, j, j + 3); continue; }
-        const key = `${b.p[j].toFixed(2)},${b.p[j + 1].toFixed(2)},${b.p[j + 2].toFixed(2)},${b.n[j].toFixed(1)},${b.n[j + 1].toFixed(1)},${b.n[j + 2].toFixed(1)}`, old = cache.get(key); if (old !== undefined) { for (let q = 0; q < 3; q++) { lit[j + q] = lit[old + q]; dir[j + q] = dir[old + q]; } continue; } cache.set(key, j);
+        const facing = (Math.round(b.n[j] * 10) + 10) * 441 + (Math.round(b.n[j + 1] * 10) + 10) * 21 + Math.round(b.n[j + 2] * 10) + 10, key = ((Math.round(b.p[j] * 100) + 8e3) * 32768 + Math.round(b.p[j + 1] * 100) + 8e3) * 16384 + Math.round(b.p[j + 2] * 100) + 8e3;
+        let cache = caches.get(facing); if (!cache) caches.set(facing, cache = new Map()); const old = cache.get(key); if (old !== undefined) { for (let q = 0; q < 3; q++) { lit[j + q] = lit[old + q]; dir[j + q] = dir[old + q]; } continue; } cache.set(key, j);
         P.set(b.p[j], b.p[j + 1], b.p[j + 2]); N.set(b.n[j], b.n[j + 1], b.n[j + 2]); let r = .055, g = .06, bl = .07; sum.set(0, 0, 0);
         for (const l of near) { d.copy(l.p).sub(P); const q = d.length(); if (q > l.r * 1.7) continue; d.divideScalar(q || 1); const f = l.k * Math.max(0, 1 - (q / (l.r * 1.7)) ** 2) ** 2 / (1 + (q / l.r) ** 2 * 2.2), w = f * (Math.max(0, d.dot(N)) * .82 + .2 + .07 * N.y); r += l.c.r * w; g += l.c.g * w; bl += l.c.b * w; sum.addScaledVector(d, f); }
         let open = 1e9; const x = P.x + N.x * .7, y = P.y + N.y * .7, z = P.z + N.z * .7; for (const v of vols) open = Math.min(open, volDist(v, x, y, z)); let ao = THREE.MathUtils.clamp(-open / .7, 0, 1); let s = 1; for (const o of this.solids.near(x, y, z)) s = Math.min(s, Math.max(0, o.dist(x, y, z) / .6)); ao = (.42 + .58 * ao) * (.5 + .5 * s);

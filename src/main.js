@@ -872,14 +872,20 @@ const gunsight = document.createElement('div'); gunsight.id = 'gunsight'; gunsig
 const gunDir = V();
 function gunView(I, dt) {
   const v = VOLS.find(q => q.id === 'turret' + I.gun), out = v.p.clone().setY(0).normalize(), a = I.aim ||= { yaw: Math.atan2(-out.x, -out.z), pitch: 0, y0: Math.atan2(-out.x, -out.z) };
-  a.yaw = THREE.MathUtils.clamp(a.yaw - I.mx * .0016, a.y0 - 1.35, a.y0 + 1.35); a.pitch = THREE.MathUtils.clamp(a.pitch - I.my * .0016, -1.15, 1.25); I.mx = I.my = 0;
+  a.yaw = THREE.MathUtils.clamp(a.yaw - I.mx * .0016, a.y0 - 1.35, a.y0 + 1.35); a.pitch = THREE.MathUtils.clamp(a.pitch - I.my * .0016, I.gun % 2 ? -1.3 : .06, I.gun % 2 ? .08 : 1.3); I.mx = I.my = 0;
   const view = new THREE.Quaternion().setFromEuler(new THREE.Euler(a.pitch, a.yaw, 0, 'YXZ')), d = V(0, 0, -1).applyQuaternion(view);
   gunDir.set(d.x, d.z, -d.y); ship.turrets?.[I.gun]?.aim(gunDir);
-  return { feet: I.p.clone(), eye: v.p.clone().addScaledVector(out, 4.4).addScaledVector(d, .6), view, visible: false };
+  // Over the barrels, from behind the breech; the lower mounts hang upside down.
+  const m = ship.turrets?.[I.gun]?.muzzles?.() || [], eye = V(0, 0, 0);
+  if (m.length) {
+    const c = m[0].clone().add(m[1] || m[0]).multiplyScalar(SCALE / 2);
+    eye.set(c.x, -c.z, c.y).addScaledVector(d, -11.5).addScaledVector(V(0, 1, 0).applyQuaternion(view), I.gun % 2 ? -2.6 : 2.9);
+  } else eye.copy(v.p).addScaledVector(out, 4.4);
+  return { feet: I.p.clone(), eye, view, visible: false };
 }
 const gunFires = () => mode === 'flight' && !paused && !dead && !warp && inside?.gun != null && (keys.Space || mouse.down);
 let gunBarrel = 0;
-function gunFrom() { const m = ship.turrets?.[inside.gun]?.muzzles?.(); if (!m?.length) return null; return fromShip(m[gunBarrel++ % m.length]); }
+function gunFrom() { const m = ship.turrets?.[inside.gun]?.muzzles?.(); if (!m?.length) return null; if (gunBarrel % 2) ship.turrets[inside.gun].recoil?.(); return fromShip(m[gunBarrel++ % m.length]); }
 function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(1.6, -1.9, 1.9)); I.boom = undefined; I.v.set(0, 0, 0); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < 3.4) { I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
 function showParked(pose,b,dt){
   rover.position.copy(b.pos).sub(camPos).add(pose.pos);
@@ -997,7 +1003,7 @@ function stepOutDeck() { hudT=0; walk.swimming=walk.diving=false; walk.orbit=nul
   // A few metres out on the deck, so the camera behind starts outside the hull.
   walk.pos.copy(fromShip(V(0, -LIFT.door - 1.6 / SCALE, LIFT.zd - 1.75 / SCALE))); const s = V(0, -1, 0).applyQuaternion(ship.group.quaternion), u = upAt(nb, walk.pos); s.addScaledVector(u, -s.dot(u)).normalize();
   walk.fwd.copy(s); walk.yaw = 0; walk.pitch = 0; walk.boom = 1.6; walk.turn = 0; walk.rover=walk.home=walk.spaceHeld=false; walk.jumpPressed=walk.flying=false; walk.grace=0; walk.pack=undefined; walk.ignition=0; walk.liftSign=0; walk.velocity.set(0,0,0); walk.footing=null; walk.grounded=true; walk.vy = 0;
-  P.state = 'walk'; elev.armed = false; elev.car = Math.min(elev.car, 1); lockPtr(); if (nb.weather.length) gain('planet'); saveNow(); toast('Airlock deck · step into the glass lift to go down'); }
+  P.state = 'walk'; elev.armed = false; elev.car = 0; lockPtr(); if (nb.weather.length) gain('planet'); saveNow(); toast('Airlock deck · step into the glass lift to go down'); }
 function board(direct = false) { if(cave || walk.diving) {toast(cave?'E · Return to the entrance':'Surface first');return;} if (footDist() > 90) { toast('Too far from the ship: ' + dist(footDist())); return; } goInside(direct ? 'pilot' : 'hatch'); saveNow(); say('Welcome aboard'); }
 
 // ---------- flight
@@ -1446,7 +1452,7 @@ function camera(dt, move) {
   const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); let sI = 3, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .12 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .15; if (P.pos.length() > 2000 * AU) sI = .6; } sunL.intensity = sI;
   gunsight.classList.toggle('on', !!inside && inside.gun != null);
   // The rooms take shape between frames, so that the first step inside is instant.
-  if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 4 && !ship.interior.built) ship.interior.prepare(4);
+  if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 1.5 && !ship.interior.built) ship.interior.prepare(5);
   cabinLamp.visible=!!inside && inside.gun==null;
   if(inside){
     cabinLamp.position.set(0,1.1,.6).applyQuaternion(ship.interior.group.quaternion).applyQuaternion(camQ);
