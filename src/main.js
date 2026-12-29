@@ -26,7 +26,7 @@ import { makeRover, homeCourse } from './rover.js';
 import {parkRover,mountRover,parkedPose,parkedContacts,parkingDistance,boardingRange,loadParking} from './parking.js';
 import { saveExcursion, restoreExcursion } from './surface-save.js';
 import { advanceSuit } from './locomotion.js';
-import { FallWatch } from './fall.js';
+import { FallWatch, fallHurt } from './fall.js';
 import { fogLayer } from './fog.js';
 import { SolarHolo, icon } from './holo.js';
 import { Title } from './title.js';
@@ -69,6 +69,9 @@ import { liftTime, smooth, unsmooth } from './station/motion.js';
 import { stepSpace, spaceView, inLock, spaceDist, LINE } from './station/spacewalk.js';
 import { stepBody, newBody, clearance } from './station/body.js';
 import { seatNear, sitDown, standUp, stepSit } from './station/sit.js';
+import { Trace } from './trace.js';
+import { weight, NONE } from './station/felt.js';
+import { apart, inSeat, atGun, yields } from './station/apart.js';
 import { cabinView, startRide, stepRide, rideView, TransitHolo } from './station/aboard.js';
 import { turnNose } from './attitude.js';
 import { phone, withoutKeys } from './device.js';
@@ -448,9 +451,24 @@ function suitStep(dt) {
   if (s.power <= 0 && walk.torch) { walk.torch = false; toast('Batteries empty'); }
   for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
 }
+// The others of the crew, in ship metres aboard or in the turning frame of the ground.
+const others = k => !multi.on ? [] : [...multi.peers.entries()].filter(([, p]) => p.now?.k === k && (k === 'in' || p.now.b === nb?.name)).map(([id, p]) => ({ id, name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] }, sit: !!(p.now.f & FLAG.sit), gun: !!(p.now.f & FLAG.gun), still: !!(p.now.f & (FLAG.ride | FLAG.seat | FLAG.rover)) }));
+const seatTaken = s => !!inSeat(s, others('in'));
+// Nobody inside anybody else: one steps aside where there is room.
+function keepApart(dt) {
+  const I = inside, me = multi.me.id, host = multi.net?.host, k = Math.min(1, dt * 8); if (!multi.on || dead || warp) return;
+  if (I) { if (I.buck || I.ride) return; const L = others('in');
+    if (I.sit) { const o = inSeat(I.sit.seat, L); if (o && yields(me, o.id, host)) { standUp(I); toast(`${o.name} sits here`); } return; }
+    if (I.gun != null) { const o = atGun(I.gun, L, roomAt); if (o && yields(me, o.id, host)) { I.gun = null; toast(`${o.name} is at this gun`); } return; }
+    const d = apart(I.p, L.filter(o => !o.still && !o.sit && !o.gun), I.free ? null : V(0, 1, 0).applyQuaternion(I.body), me); if (!d) return;
+    const q = I.p.clone().addScaledVector(d, k); if (I.eva || clearance(q.x, q.y, q.z, 1, ship.interior.solids) < Math.min(-.3, clearance(I.p.x, I.p.y, I.p.z, 1, ship.interior.solids) + .02)) I.p.copy(q); return; }
+  if (P.state !== 'walk' || !nb?.terrain || walk.rover || elev.ride) return;
+  const L = others('walk').filter(o => !o.still); if (!L.length) return; const up = upAt(nb, walk.pos), qi = nb.spinQ.clone().invert(), feet = walk.pos.clone().sub(nb.pos).addScaledVector(up, -1.75).applyQuaternion(qi), d = apart(feet, L, up.clone().applyQuaternion(qi), me);
+  if (d) walk.pos.addScaledVector(V(d.x, d.y, d.z).applyQuaternion(nb.spinQ), k);
+}
 function shipMap() {
   const mates = []; if (multi.on) for (const p of multi.peers.values()) if (p.now?.k === 'in') mates.push({ name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] } });
-  nearFoe(.016); return { me: inside.p, mates, hurt: [...harm.bad].map(id => ({ id, state: harm.state(id) })), foe: foeNear };
+  return { me: inside.p, mates, hurt: [...harm.bad].map(id => ({ id, state: harm.state(id) })), foe: foeNear };
 }
 function drawVisor() {
   const body = P.state === 'walk' && !inside || inside && !inside.buck && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
@@ -1025,7 +1043,7 @@ function useSpot() { const I = inside; if (I.ride) return; if (healUp()) return;
   const s = I.spot, stop = atStop();
   if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
     if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { telescope(); toast('Telescope on ' + target.name); } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
-    else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { I.gun = +s.id.slice(6); I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
+    else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { const n = +s.id.slice(6), o = atGun(n, others('in'), roomAt); if (o) { toast(`${o.name} is at this gun`); return; } I.gun = n; I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
     return; }
   if (stop) { transit.open(stop, harm.damage.any ? harm.damage : null); return; }
   if (handAct()) return;
@@ -1035,7 +1053,7 @@ const gunsight = document.createElement('div'); gunsight.id = 'gunsight'; gunsig
 const gunDir = V(), leadEl = document.createElement('div'); leadEl.id = 'lead'; document.body.append(leadEl);
 // What flies about the ship, in its own metres (the defence hub shows it).
 const contacts = () => { if (!HOST.on) return []; const q = ship.group.quaternion.clone().invert(); return bots.contacts(P.pos).map(c => { const v = plan(c.v.applyQuaternion(q)); return { x: v.x, y: v.y, z: v.z, hostile: c.hostile, far: c.far, kind: c.kind }; }); };
-let foeNear = false, foeT = 0; const nearFoe = dt => { if ((foeT -= dt) < 0) { foeT = .3; foeNear = scopeSurvey(contacts()).alarm; } };
+let foeNear = false, foeT = 0; const nearFoe = () => { const t = performance.now(); if (t > foeT) { foeT = t + 250; foeNear = scopeSurvey(contacts()).alarm; } };
 const gunOf = () => inside?.gun != null ? ship.turrets?.[inside.gun] : null, plan = v => v.set(v.x, -v.z, v.y);
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 function gunView(I, dt) {
@@ -1060,7 +1078,7 @@ function gunFrom() { const g = gunOf(), k = gunBarrel++ % 2; if (!g) return null
 function gunMarks(on) { gunsight.classList.toggle('lock', on && !gunClear()); let s = 0;
   if (on && HOST.on) { const dir = gunDir.clone().applyQuaternion(ship.group.quaternion), w = bots.leadMark(camPos.clone(), dir, WEAPONS.turret), v = w && w.clone().applyQuaternion(cam.quaternion.clone().invert()); if (v && v.z < 0 && w.angleTo(dir) > 1e-4) { const t = Math.tan(cam.fov * Math.PI / 360); s = 1; leadEl.style.transform = `translate(${(1 - v.x / v.z / t / cam.aspect) / 2 * innerWidth}px,${(1 + v.y / v.z / t) / 2 * innerHeight}px)`; } }
   leadEl.className = s ? 'on' : ''; }
-function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.sit) { standUp(I); return; } if (!I.buck && !I.eva && I.p.distanceTo(CAPS) >= 3.4) { const s = seatNear(ship.interior.seats, I.p); if (s) { sitDown(I, s); audio.tone(150, .12, .06, 'sine', 90); return; } } if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(1.6, -1.9, 1.9)); I.boom = undefined; I.v.set(0, 0, 0); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < 3.4) { I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
+function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.sit) { standUp(I); return; } if (!I.buck && !I.eva && I.p.distanceTo(CAPS) >= 3.4) { const s = seatNear(ship.interior.seats, I.p, seatTaken); if (s) { sitDown(I, s); audio.tone(150, .12, .06, 'sine', 90); return; } } if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(1.6, -1.9, 1.9)); I.boom = undefined; I.v.set(0, 0, 0); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < 3.4) { I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
 function showParked(pose,b,dt){
   rover.position.copy(b.pos).sub(camPos).add(pose.pos);
   rover.quaternion.copy(pose.q);
@@ -1123,9 +1141,14 @@ function elevStep(dt) {
 // capsule and stand: it goes to the other end. Stand on the empty landing
 // and it comes to you. Heights are deck-relative, +down, ship units.
 // Shown right of the view after a hard landing: what that fall would have
-// done. Nobody gets hurt.
+// done to a person. The suit takes most of it.
+function fallHit(f) {
+  suitOf().hurt = 0; const a = fallHurt(f.speed, f.water); shake = Math.max(shake, Math.min(.7, a * .012)); flashC.set(1, .2, .1); flash = Math.max(flash, Math.min(.14, .03 + a * .002));
+  if (bots.hurtSuit(a)) { if (cave || P.state !== 'walk') { bots.suit.hp = 8; return; } bots.suit.hp = 100; banner('Hard landing', 'The crew carried you back aboard.'); goInside('pilot'); }
+}
 const falls = new FallWatch();
 function fallHud() {
+  if (falls.fresh) { falls.fresh = false; if (falls.shown) fallHit(falls.shown); }
   const e = $('#fall'), f = P.state === 'walk' && !walk.rover && !dead && !inside ? falls.shown : null;
   if (P.state !== 'walk') { falls.reset(); falls.shown = null; }
   e.classList.toggle('on', !!f); if (!f) return;
@@ -1192,7 +1215,7 @@ function scanBodies() { // materialise what is big enough to see, rank the neare
 }
 function endTurn() { const t = turn; const was = t ? gearAt(t.w0) : 0; lockCourse(); D.copy(F); if (glide || !t) return; const g = gearAt(P.w); if (t.goal < t.w0 * .98 && (!hold || hold.w > P.w * 1.02)) { if (g >= 1.98) { const n = Math.max(2, Math.min(TOP, Math.floor(g + .05))); hold = { n, w: Math.min(SET[n][0], P.w), t: SET[n][1], auto: true }; } else { hold = { n: 1, w: CRUISE, t: SET[1][1], auto: true }; P.thr = 1; } } if (was - g > .4) toast(`Course changed, down to ${g < 1 ? 'cruise' : 'gear ' + gearName(Math.max(1, Math.floor(g + .05)))}`); }
 // engine thrust in the ship's own axes (x right, y up, z back), 0 to 1 each way. Nothing when velocity is constant.
-const ACC = V(), ENG = V(), FELT = V(), vPrev = V(); let vSkip = true;
+const ACC = V(), ENG = V(), FELT = V(), PULL = V(), vPrev = V(); let vSkip = true;
 function thrustStep(dt, drag) { const eta = rapidity(P.w), v = D.clone().multiplyScalar(eta), dv = v.clone().sub(vPrev), speed0 = Math.sinh(vPrev.length()) * C0; vPrev.copy(v); if (vSkip || (P.state !== 'fly' && P.state !== 'descend') || gaze || dead || hole) { vSkip = false; ACC.set(0, 0, 0); if (P.state !== 'descend') ENG.set(0, 0, 0); return; }
   const a = (P.dEta ?? dv.length()) * C0 / Math.max(dt, 1e-3), rel = dv.length() * C0 * Math.cosh(Math.min(eta, 300)) / Math.max(dt, 1e-3) / Math.max(P.w, speed0, 8), s = Math.max(0, Math.min(1, (rel - .02) / .1)) * (drag ? 0 : 1), mag = s * (a < .6 ? 0 : Math.min(1, .08 + Math.log10(1 + a / 8) / 8)); if (dv.lengthSq() > 0) dv.normalize(); if (mag > 0 && dv.lengthSq() > 0) ENG.copy(dv).multiplyScalar(Math.min(a, 1e7)); else ENG.multiplyScalar(Math.exp(-dt * 10)); dv.applyQuaternion(P.q.clone().invert()).multiplyScalar(mag); ACC.lerp(dv, 1 - Math.exp(-dt * 14)); if (mag === 0 && ACC.lengthSq() < 1e-4) ACC.set(0, 0, 0); }
 const GN = 6.674e-11;
@@ -1335,7 +1358,7 @@ let escapeG = null;
 function startEscape() { if (!helm()) return; if (!GH.b || hole || dead || (P.state !== 'fly' && P.state !== 'descend')) return; if (P.state === 'descend') stopLanding(); glide = gaze = false; leaving = null; hold = null; coast = false; escapeG = { b: GH.b }; toast(`Escaping the gravity of ${GH.b.name}`); audio.tone(70, 1.5, .2, 'sawtooth', 220); }
 function escapeStep() { const e = escapeG, away = P.pos.clone().sub(e.b.pos).normalize(); head = away; steerT = -1; const al = F.dot(away); if (GH.a < HOLDMAX * .06 || e.b !== GH.b && GH.a < HOLDMAX * .1) { escapeG = null; head = null; toast('Out of the strong field'); return null; } return al > .9 ? Math.max(P.w, 4e7) : Math.min(P.w, 3000); }
 // gravity as the people aboard feel it, world axes: toward the ground when landed, against the thrust when the engines push
-function feltStep(dt) { const f = V(); if (dead || hole || gaze) { FELT.set(0, 0, 0); return; } if ((P.state === 'landed' || P.state === 'walk') && nb) f.copy(upAt(nb, P.pos)).multiplyScalar(-nb.g); else { f.copy(ENG).negate(); if (GH.on) f.addScaledVector(GH.n, GH.hold); } FELT.lerp(f, 1 - Math.exp(-dt * 5)); }
+function feltStep(dt) { const f = V(); if (dead || hole || gaze) { FELT.set(0, 0, 0); PULL.set(0, 0, 0); return; } const pull = V(); if ((P.state === 'landed' || P.state === 'walk') && nb) f.copy(upAt(nb, P.pos)).multiplyScalar(-nb.g), pull.copy(f); else { if (GH.on) pull.copy(GH.n).multiplyScalar(GH.hold); f.copy(ENG).negate().add(pull); } const k = 1 - Math.exp(-dt * 5); FELT.lerp(f, k); PULL.lerp(pull, k); }
 // ---------- inside an event horizon
 let hole = null;
 function enterHole(b, d) { say('Event horizon crossed. There is no way back.', true); leaving = null; const u = P.pos.clone().sub(b.pos).divideScalar(d), vr = -D.dot(u), tv = D.clone().addScaledVector(u, D.dot(u)), side = D.clone().addScaledVector(u, vr); let ax = V().crossVectors(u, side); if (ax.lengthSq() < 1e-8) ax = V(0, 1, 0).applyQuaternion(P.q); ax.normalize(); const E = Math.max(1, Math.min(40, gamma)), L = Math.min(3, side.length() * Math.min(3, P.w / C0)); hole = { b, s: { x: Math.min(.9999, d / b.R), E, L, phi: 0 }, u0: u, ax, t: 0, t0: 0 }; const T = timeLeft(b.R, hole.s.x, E, L); hole.slow = Math.max(1, 40 / T); hole.left = T; glide = gaze = false; hold = null; head = null; locked = true; turn = null; P.drift.set(0, 0, 0); P.w = 0; flashC.set(.5, .45, 1); flash = .5; audio.tone(48, 4, .25, 'sine', 24); audio.chord('blackhole'); banner('Inside the event horizon', 'Every direction you can travel now leads inward. Space itself is falling.'); if (b.kind === 'blackhole') gain('blackhole'); }
@@ -1520,7 +1543,7 @@ function camera(dt, move) {
     const {up,jets,blocked}=walk.diving||walk.swimming?swim(walk,b,contacts,motion,dt,space,down,shift):advanceSuit(walk,world,contacts,dt,motion,controls.lift,controls.boost,heading);
     if(!cave) elevRide(dt);
     if(walk.rover || walk.diving || dead || elev.ride) falls.reset();
-    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash});
+    else falls.shown=falls.step(dt,{pos:walk.pos.clone().sub(b.pos),grounded:walk.grounded || walk.swimming,thrusting:controls.lift>0,impact:walk.impact,splash}), falls.shown && falls.shown !== falls.felt && (falls.felt = falls.shown, falls.fresh = true);
     if(walk.rover) {
       walk.obstructed=blocked ? (walk.obstructed||0)+dt : 0;
       if(walk.home && walk.obstructed>.45) {
@@ -1580,9 +1603,8 @@ function camera(dt, move) {
   }
   else if (inside?.survey) surveyView(dt);
   else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && !CREW.frozen && mode === 'flight'; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
-    const fl = FELT.clone().applyQuaternion(camQ.clone().invert()), gI = V(fl.x, -fl.z, fl.y); // Aboard, only the pull toward the engines is felt (the cabin's dampers take
-    // braking and turns): one falls to a floor or floats, never to a wall.
-    { const pull = Math.max(0, -gI.y); I.weight = pull > (I.weight ? .35 : .9); gI.set(0, I.weight ? -Math.min(pull, 14) : 0, 0); }
+    // The planet pulls from where it is, as hard as it is near (station/felt.js).
+    const cq = camQ.clone().invert(), aboard = v => plan(v.clone().applyQuaternion(cq)), pulled = aboard(PULL), w = weight(pulled, aboard(FELT).sub(pulled), I.weight), gI = (w || NONE).clone(); I.weight = !!w;
     if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
     const afloat = !!I.eva || I.free && !I.buck;
     const mv = ok && !I.ride && !transit.isOpen && I.gun == null, look0 = I.gun == null && !transit.isOpen;
@@ -1617,7 +1639,7 @@ function camera(dt, move) {
       if (able && !I.ride) H.look(I, eye, V(0, 0, -1).applyQuaternion(qc), feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(I.body), 1.5), dt); else H.aimed = null;
       const back = cabinQ.clone().invert(), palm = astronaut.palm(V()).applyQuaternion(back).add(eye); H.step(dt, palm, I.body); $('#grabdot').className = able && !I.ride && !transit.isOpen && walk.pov ? H.aimed || H.held ? 'on near' : 'on' : ''; $('#grabdot').style.setProperty('--w', H.held ? windUp() : 0); }
     $('#deck-name').textContent=I.eva && !inLock(I.p) ? 'Outside · ' + Math.round(I.p.distanceTo(LOCK.hook)) + ' m' : !I.buck && inLock(I.p) ? 'Airlock' : I.room?.name || '';
-    inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); if (hole) inn.u.uAlarm.value = 1; else inn.u.uAlarm.value = I.room?.id === 'defence' && HOST.on && (nearFoe(dt), foeNear) ? 1.6 : 0; inn.wasHole = !!hole; inn.update(dt, { outside: !!I.eva, q: I.buck ? I.body : multi.on && multi.crew?.pilot ? new THREE.Quaternion().fromArray(multi.crew.pilot) : null, g: gI, heavy: !I.free, person: I.buck || I.ride ? null : { p: I.p, v: I.v, up: V(0, 1, 0).applyQuaternion(I.body) }, eye, tone: (...a) => audio.tone(...a), toast, say, station: inn, power: THR, speed: P.w, planet: nb, arrays: ship.arrays?.(), state: P.state, contacts });
+    inn.u.uEye.value.copy(eye); const sd = (nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize()).clone().applyQuaternion(P.q.clone().invert()); inn.u.uSunD.value.set(sd.x, -sd.z, sd.y); inn.u.uSunC.value.set(sys.main.color.r, sys.main.color.g, sys.main.color.b); if (hole) inn.u.uAlarm.value = 1; else inn.u.uAlarm.value = (nearFoe(), foeNear) && I.p.y > 95 && I.p.y < 102 ? 1.6 : 0; inn.wasHole = !!hole; inn.update(dt, { outside: !!I.eva, q: I.buck ? I.body : multi.on && multi.crew?.pilot ? new THREE.Quaternion().fromArray(multi.crew.pilot) : null, g: gI, heavy: !I.free, person: I.buck || I.ride ? null : { p: I.p, v: I.v, up: V(0, 1, 0).applyQuaternion(I.body) }, eye, tone: (...a) => audio.tone(...a), toast, say, station: inn, power: THR, speed: P.w, planet: nb, arrays: ship.arrays?.(), state: P.state, contacts });
     if ((inn.tt -= dt) < 0) { inn.tt = .25; const [n, un] = speedText(P.w); inn.text([P.state === 'landed' ? `Landed on ${nb?.name}` : `${n} ${un}`, hold ? `Gear ${gearName(hold.n)}, ${hold.t}` : glide ? 'Autopilot' : 'Manual', `Waypoint: ${target?.name || 'none'}`, `Felt gravity ${gees(gI.length())}`, `Energy spent: ${si(st.spent || 0, 'J').replace(/<sup>/g, '^').replace(/<[^>]+>/g, '')}`]); }
     cam.quaternion.copy(cabinQ).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
   else if (gaze && target && !target.star) { if (!gz) { const l = target.sunDir && target.sunDir.lengthSq(); const d = P.pos.clone().sub(target.pos); gz = { a: l ? Math.atan2(target.sunDir.x, target.sunDir.z) + .8 : Math.atan2(d.x, d.z), p: 0 }; } gz.a += dt * .05; gz.p += dt * .1; const D = target.kind === 'rock' ? target.R * 2.6 : arrive(target) * 1.15; camPos.set(Math.sin(gz.a) * D, D * (.16 + .12 * Math.sin(gz.p)), Math.cos(gz.a) * D).add(target.pos); m4.lookAt(camPos, target.pos, V(0, 1, 0)); cam.quaternion.setFromRotationMatrix(m4); P.w = 0; P.pos.copy(camPos); P.q.copy(cam.quaternion); }
@@ -1712,7 +1734,7 @@ const gfmt = g => g < 100 ? g.toFixed(2) : g < 1e5 ? Math.round(g).toLocaleStrin
 function cabinPrompt(I){
   if(I.sit)return ['U','Stand up'];
   const p=cabinHint(I);
-  if(I.buck||I.ride||I.eva||I.gun!=null||I.survey||transit.isOpen||!seatNear(ship.interior.seats,I.p))return p;
+  if(I.buck||I.ride||I.eva||I.gun!=null||I.survey||transit.isOpen||!seatNear(ship.interior.seats,I.p,seatTaken))return p;
   return p?.[0]==='E'?['E',p[1]+' · U sit down']:p?.[0]==='U'?p:['U','Sit down'];
 }
 function cabinHint(I){
@@ -1859,10 +1881,18 @@ function frame(now) { requestAnimationFrame(frame); gpuTimer.begin(); try { fram
 // F2: the frame just drawn, as a PNG download (no HUD: it is HTML).
     function shot() { shotWanted = false; renderer.domElement.toBlob(bl => { if (!bl) return; const a = document.createElement('a'), d = new Date(), z = n => String(n).padStart(2, '0');
       a.href = URL.createObjectURL(bl); a.download = `1000000ly-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Screenshot saved'); }); }
+// In a local game each browser notes its own freezes in the server's log (trace.js).
+const trace = new Trace({ send: o => multi.send('trace', o), look: () => ({ T: Math.round(performance.now()), place: inside ? 'aboard ' + (inside.room?.id || '') + (inside.gun != null ? ' gun' : '') : P.state, near: nb?.name, mode, role: multi.host ? 'host' : 'guest', gpu: Math.round((gpuTimer.ms || 0) * 10) / 10, scale: quality.settings.scale, prog: renderer.info.programs?.length, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, heap: performance.memory && Math.round(performance.memory.usedJSHeapSize / 1e6), line: multi.net?.ws?.bufferedAmount || 0 }) });
+renderer.domElement.addEventListener('webglcontextlost', () => trace.tell({ k: 'error', what: 'graphics context lost' }));
+function traceFrame(raw) {
+  if (!multi.on || !multi.live) { trace.stop(); return; }
+  if (!trace.on) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); trace.start({ card: String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 160), browser: navigator.userAgent.slice(0, 200), size: [innerWidth, innerHeight, devicePixelRatio], cores: navigator.hardwareConcurrency, quality: quality.mode, role: multi.host ? 'host' : 'guest' }); }
+  trace.begin(); trace.frame(raw, multi.guest && multi.track.at ? performance.now() - multi.track.at : null);
+}
 function frameBody(now) { fingers?.update(now);
   const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active && !multi.on){wardrobe.render(dt);return;} if (paused && !multi.on) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
-  measureFrame(raw);
+  measureFrame(raw); traceFrame(raw);
   solarStep(dt);
   if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; Promise.resolve(warp.fn()).catch(e => console.error(e)).then(() => { warp.ready = true; warp.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
   flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * 700 : 0, post.u.uBend.value > .2);
@@ -1870,15 +1900,15 @@ function frameBody(now) { fingers?.update(now);
     const recording=profile && !document.hidden && !warp;
     if(recording) profile.start(inside ? 'cabin' : P.state!=='walk' ? P.state :
       walk.rover ? 'rover' : walk.flying ? 'jets' : 'walk');
-    if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); } else { simulate(dt); laserStep(dt); botsStep(dt); hud(dt); } }
-    if (multi.on) { multi.step(dt, now); if (wardrobe.active) { const g = astronaut.group; g.position.set(0, 0, 0); g.quaternion.identity(); g.visible = true; astronaut.view.free = null; wardrobe.render(dt); return; } }
+    if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); } else { trace.mark('early'); simulate(dt); trace.mark('sim'); laserStep(dt); trace.mark('laser'); botsStep(dt); trace.mark('bots'); hud(dt); trace.mark('hud'); } }
+    if (multi.on) { keepApart(dt); multi.step(dt, now); if (wardrobe.active) { const g = astronaut.group; g.position.set(0, 0, 0); g.quaternion.identity(); g.visible = true; astronaut.view.free = null; wardrobe.render(dt); return; } }
     if(recording) profile.rendering();
     mist.prepare(renderer, post.rt);
     // Aboard, depth is kept so that hidden walls cost nothing (core.js: depthOf).
     { const near = !!(inside && !inside.eva && !inside.survey && ship.interior.built && mode === 'flight'), far = near ? FAR_ABOARD : FAR; ship.interior.aboard(near); shared.uNearD.value = +near; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); } }
     ship.watch(cam);
     if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here);
-    if (perf) perf.time('render', () => post.render(scene, cam)); else post.render(scene, cam);
+    if (perf) perf.time('render', () => post.render(scene, cam)); else { trace.mark('crew'); post.render(scene, cam); trace.mark('render'); }
     perf?.frame(raw, gpuTimer.ms);
     if(recording) profile.end(raw,post.scale,nb?.terrain?.drawn||0,
       P.state==='walk' ? walk.velocity.length() : P.w,

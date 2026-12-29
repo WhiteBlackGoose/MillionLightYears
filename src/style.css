@@ -538,3 +538,5 @@ body.guest :is(#selbar,#host-set,#padmin,#drive){display:none}
 #visor .ship .crew circle{fill:#ffc27a;stroke:none}#visor .ship .crew text{font-size:13px;fill:#ffd9a6}
 #visor .ship .bad{fill:#ffb03a66;stroke:#ffb03a;stroke-width:1.2}#visor .ship .fire{fill:#ff3a1a99;stroke:#ff6a40;stroke-width:1.6;animation:visor-low .35s infinite alternate}
 @keyframes visor-me{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.7)}}
+
+#crew .nick{font:inherit;color:inherit;background:none;border:0;border-bottom:1px dashed currentColor;border-radius:0;padding:2px 2px;margin:0;min-width:0;text-align:left}#crew .nick:hover,#crew .nick:focus{border-bottom-style:solid;outline:0;background:#ffffff14}

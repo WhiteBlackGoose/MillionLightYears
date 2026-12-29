@@ -5,6 +5,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP, PORT, LOCAL_NAME, lanCards, isNear, ownRequest } from './net.mjs';
 import { Published, Local, cacheDir } from './site.mjs';
@@ -13,8 +14,9 @@ import { Finder, ask } from './find.mjs';
 import { Names } from './mdns.mjs';
 import { firewallHint } from './firewall.mjs';
 import { refuse } from './ws.mjs';
+import { TraceLog } from './trace.mjs';
 
-export async function serve({ site, port = PORT, name = os.hostname().split('.')[0], discover = true, silence, log = () => {} }) {
+export async function serve({ site, port = PORT, name = os.hostname().split('.')[0], discover = true, silence, trace = null, log = () => {} }) {
   const cards = lanCards; let finder = null, names = null;
   const info = () => ({ app: APP, v: 1, name: cleanText(name, 40), world: room.world, players: room.people.size, ips: cards().map(c => c.address), port: server.address()?.port ?? port, version: site.version, open: room.host !== null });
   const json = (res, o, head = {}) => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...head }); res.end(JSON.stringify(o)); };
@@ -28,7 +30,7 @@ export async function serve({ site, port = PORT, name = os.hostname().split('.')
       await site.serve(req, res);
     } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
   });
-  const room = new Room({ info, silence });
+  const room = new Room({ info, silence, trace });
   server.on('connection', s => { if (!isNear(s.remoteAddress)) s.destroy(); });
   server.on('clientError', (_, s) => { if (s.writable) refuse(s, 400, 'Bad Request'); else s.destroy(); });
   server.on('upgrade', (req, socket, head) => {
@@ -55,13 +57,14 @@ async function main(args) {
   if (other) return ours();
   const local = args.includes('--local'), site = local ? new Local(undefined, { log }) : new Published(cacheDir(), { log });
   if (local) console.log('Building the working copy …');
-  let game;
+  const file = value('--trace') || join(cacheDir(), 'trace.log'); let game;
   const stop = async () => { setTimeout(() => process.exit(0), 1500).unref(); if (game) await game.close(); else await site.close(); process.exit(0); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop); process.once('SIGHUP', stop);
   try {
     await site.start();
     if (!local && !site.current) { console.log('Fetching the game …'); await site.first; }
-    game = await serve({ site, port, name: value('--name') || undefined, log });
+    game = await serve({ site, port, name: value('--name') || undefined, trace: new TraceLog(file), log });
+    log(`Freezes and errors of the players are noted in ${file}`);
   } catch (e) {
     await site.close();
     if (e.code === 'EADDRINUSE') { if (await ask('127.0.0.1', port, 1000)) return ours(); console.error(`Port ${port} is in use by another program. Choose another one with --port.`); } else console.error(e.message);

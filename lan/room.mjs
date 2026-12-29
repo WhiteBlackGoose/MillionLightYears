@@ -7,8 +7,8 @@ export const cleanText = (s, max) => typeof s === 'string' ? Array.from(s.replac
 const cleanOutfit = o => { try { return o !== undefined && JSON.stringify(o).length <= 2048 ? o : null; } catch { return null; } };
 
 export class Room {
-  constructor({ info, silence = 10000, maxPeople = 32, isLocal = isOwn }) {
-    this.info = info; this.silence = silence; this.max = maxPeople; this.isLocal = isLocal;
+  constructor({ info, trace = null, silence = 10000, maxPeople = 32, isLocal = isOwn }) {
+    this.info = info; this.trace = trace; this.silence = silence; this.max = maxPeople; this.isLocal = isLocal;
     this.conns = new Set(); this.people = new Map(); this.host = null; this.world = null;
     this.timer = setInterval(() => this.beat(), Math.max(20, silence / 4)); this.timer.unref();
   }
@@ -28,6 +28,7 @@ export class Room {
     if (m.t === 'hello') return this.hello(p, m);
     if (!p.id) return this.refuse(p, 'hello first');
     if (SERVER_TYPES.has(m.t)) return;
+    if (m.t === 'trace') { this.trace?.take(p, m); return; } // for the log, not for the others
     if (m.t === 'world' && p.id === this.host) this.world ??= cleanText(String(m.save?.seed ?? ''), 40) || null;
     m.from = p.id;
     const out = JSON.stringify(m), key = POSES.has(m.t) ? m.t + ' ' + p.id : undefined;

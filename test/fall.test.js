@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3, Quaternion } from 'three';
 import { advanceSuit } from '../src/locomotion.js';
-import { FallWatch, fallLevel } from '../src/fall.js';
+import { FallWatch, fallLevel, fallHurt } from '../src/fall.js';
 
 function drop(height, { g = 9.81, lift = () => 0, deck = null } = {}) {
   const R = 6e6, body = { pos: new Vector3(), R, g, terrain: { height: () => 0, q: new Quaternion(), qi: new Quaternion() } };
@@ -32,3 +32,6 @@ test('braking with the jetpack makes the landing safe', () => {
   assert.equal(end, null);
 });
 test('water is softer', () => { assert.equal(fallLevel(12, true), 0); assert.equal(fallLevel(30, true), 2); });
+test('a hard fall costs health, less than the notice says', () => {
+  const at = h => fallHurt(Math.sqrt(2 * 9.81 * h)); assert.equal(at(2), 0); assert.ok(at(6) > 5 && at(6) < 20); assert.ok(at(14) > 28 && at(14) < 35); assert.ok(at(40) < 80); assert.equal(at(120), 100); assert.equal(fallHurt(12, true), 0);
+});
