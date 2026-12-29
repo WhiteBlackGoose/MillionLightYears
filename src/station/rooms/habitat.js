@@ -3,7 +3,7 @@ import * as T from 'three';
 import { HUBS, LOCK } from '../plan.js';
 import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh, Moving } from '../moving.js';
-import { GLASSY, RUBBER, CLOTH, of } from '../surface.js';
+import { GLASSY, RUBBER, CLOTH, LEATHER, of } from '../surface.js';
 import { extractor } from './research.js';
 import { suits, helmets } from '../../outfits.js';
 
@@ -282,18 +282,19 @@ function services(k,c,style=0) {
 }
 export const habitat = {};
 
-function stool(k,m,c){
+function stool(k,m,c,yaw=0){
   turned(k,m,0,0,0,[[0,.274,-1],[.016,.279],[.044,.279],[.083,.252,1],[.13,.11,3]],28,gun,0,true);
   barrel(k,m,0,.026,0,.285,.029,black,28);
   cyl(k,m,0,.29,0,.075,.46,silver);
   barrel(k,m,0,.184,0,.092,.146,dark,20);
   barrel(k,m,0,.375,0,.085,.033,gun,20);
   barrel(k,m,0,.465,0,.186,.06,steel,24);
-  turned(k,m,0,0,0,[[.49,.278,-1],[.508,.31],[.567,.305],[.608,.29,1],[.63,.244,5]],32,c,0,true);
+  turned(k,m,0,0,0,[[.49,.278,-1],[.508,.31],[.567,.305],[.608,.29,1],[.63,.244,5]],32,of(LEATHER,c),0,true);
   rim(k,at(m,0,.544,0,0,H),.303,.007,ink,0,32);
   for(let j=0;j<40;j++)box(k,at(m,0,.569,0,j*TAU/40),0,0,.303,.023,.005,.009,linen);
   rim(k,at(m,0,.23,0,0,H),.21,.022,silver,0,24);
   for(const a of signs)box(k,m,a*.14,.23,0,.15,.027,.039,steel);
+  k.seat(at(m,0,.63,0,yaw));
   k.post(at(m,0,.32,0),.29,.32);
 }
 function dial(k,m,x,y,z,c){
@@ -589,7 +590,7 @@ habitat.galley=k=>{
     block(k,u,0,.902,0,2.58,.131,1.51,wood,true);
     box(k,u,0,.978,0,2.25,.04,1.305,maple);
     for(const d of signs){
-      stool(k,at(u,d*1.72,0,.203),teal);
+      stool(k,at(u,d*1.72,0,.203),teal,d*H);
       setting(k,u,d);
       box(k,u,d*1.21,.893,0,.145,.045,1.427,gun);
       box(k,u,d*.978,.893,.765,.071,.058,.131,steel);
@@ -630,11 +631,13 @@ function cushion(k,m,c){
   }
 }
 function sofa(k,m,n,c){
+  c=of(CLOTH,c);
   block(k,m,0,.251,-.11,n*.827+.18,.48,.855,ink,true);
   block(k,m,0,.857,-.521,n*.835,.79,.219,wood,true);
   for(let i=0;i<n;i++){
     const x=(i-(n-1)/2)*.825;
     pad(k,m,x,.481,-.022,.817,.256,.796,c);
+    k.seat(at(m,x,.61,.08,PI));
     pad(k,at(m,x,.938,-.368,0,-.17),0,0,0,.811,.7,.293,c);
     for(const a of signs)disc(k,m,x+a*.168,.953,-.208,.026,.031,ink,0,8);
   }
@@ -881,6 +884,7 @@ habitat.gym=k=>{
     block(k,a,0,.305,0,3.67,.61,1.211,ink,true);
     // Three rubber cushions on the frame, a strap in each gap.
     for(let j=-1;j<2;j++)pad(k,a,j*1.18,.67,0,1.12,.23,1.156,of(RUBBER,0x2b4a74));
+    for(const d of signs)k.seat(at(a,d*.85,.785,-.22));
     for(const d of signs){box(k,a,d*.59,.64,0,.05,.2,1.1,black);box(k,a,d*.59,.752,0,.044,.02,1.13,of(CLOTH,lime));}
   }
   loose(k,k.at(1.134,2.1,1.35),.131,bottle(lime));
@@ -916,8 +920,8 @@ function patient(b,m){
 function bed(k,m,c){
   block(k,m,0,.475,0,1.66,.934,.756,silver,true);
   block(k,m,0,.895,0,2.528,.299,1.055,W,true);
-  pad(k,m,0,1.049,0,2.449,.191,1.035,c);
-  pad(k,m,-.948,1.192,0,.449,.163,.783,W);
+  pad(k,m,0,1.049,0,2.449,.191,1.035,of(CLOTH,c));
+  pad(k,m,-.948,1.192,0,.449,.163,.783,of(CLOTH,W));
   for(const d of signs){
     locker(k,at(m,d*.396,.465,.394),.72,.437,W,c);
     rail(k,m,d*.565,.944,.608,.918,c);
@@ -1432,6 +1436,7 @@ habitat.garden=k=>{
     const f=k.at(s,2.419,0,PI);
     block(k,f,0,.32,0,6.248,.638,1.264,wood,true);
     for(let j=-4;j<=4;j++)box(k,f,0,.653,j*.127,2.35,.082,.107,maple);
+    for(const d of signs)k.seat(at(f,d*.6,.694,.2,PI));
     for(const d of signs){
       box(k,f,d*2.091,.67,0,1.721,.13,1.059,0x43281c);
       for(let j=-1;j<=1;j++){
@@ -2044,8 +2049,9 @@ habitat.atrium=k=>{
     for(let i=-1;i<=1;i++){
       const m=k.pol(angle+i*10.4,7.524,0,PI);
       block(k,m,0,.272,0,1.278,.548,1.197,wood,true);
-      pad(k,m,0,.583,.047,1.319,.245,1.196,c);
-      block(k,m,0,1.023,-.449,1.355,.724,.357,c,true);
+      pad(k,m,0,.583,.047,1.319,.245,1.196,of(CLOTH,c));
+      block(k,m,0,1.023,-.449,1.355,.724,.357,of(CLOTH,c),true);
+      k.seat(at(m,0,.705,.12,PI));
       rail(k,m,0,.334,.681,.923,gold);
       if(i===1)cushion(k,at(m,.159,.966,-.052,.137,-.256,-.285),warm);
     }

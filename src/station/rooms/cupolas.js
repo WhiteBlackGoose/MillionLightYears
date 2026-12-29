@@ -325,7 +325,7 @@ export function cockpit(k) {
     wheel(b);
     flightPanel(b);
   });
-  k.live(cradle,centre,(dt,t,ctx)=>cradle.quaternion.copy(ctx.q));
+  k.live(cradle,centre,(dt,t,ctx)=>cradle.quaternion.copy(k.st.podQ ||= new THREE.Quaternion()));
   C(k,centre,0,1.605,0,.192,.088,gun,0,24);
   sequence(10,i=>C(k,radial(centre,i,10,.254),0,1.653,0,.027,.037,alloy,0,6));
   C(k,centre,0,1.576,0,.137,.3,steel);

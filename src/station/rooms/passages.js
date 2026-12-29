@@ -98,6 +98,7 @@ export function lobby(k) {
       for(const x of [-.577,.577]){
         k.soft(g,.924,1.096,.284,of(CLOTH,white),.081,0,x,1.142,-.227);
         pad(k,g,x,.591,.028,.887,.171,.766,of(CLOTH,0x52667d),.068);
+        k.seat(M(g,x,.677,.08,PI));
         k.solid(M(g,x,.847,-.044),.466,.837,.419);
         for(const d of signs)B(k,g,x+d*.245,1.178,-.059,.063,1.009,.057,of(CLOTH,col));
         B(k,g,x,.305,-.129,.489,.61,.215,steel);

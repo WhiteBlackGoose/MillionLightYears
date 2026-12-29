@@ -60,3 +60,10 @@ test('every room has a way out and shows its neighbours',async()=>{
   assert.ok(inSight('lounge').has('galley') || inSight('lounge').has('gym'));
   for(const r of ROOMS)assert.ok(inSight(r.id).size>2,r.id);
 });
+test('seats: sitting down, looking round, and back to where one stood', async () => {
+  const { makeSeat, seatNear, sitDown, stepSit } = await import('../src/station/sit.js'), { newBody } = await import('../src/station/body.js'), { Matrix4, Vector3 } = await import('three');
+  const s = makeSeat(new Matrix4().makeRotationY(1).setPosition(1, .6, 2), 'x'), I = newBody(), from = new Vector3(1.4, 1.05, 2.6); I.buck = false; I.p.copy(from);
+  assert.equal(seatNear([s], I.p), s); assert.equal(seatNear([s], new Vector3(9, 0, 0)), null); sitDown(I, s);
+  const still = { f: 0, r: 0, u: 0, dyaw: .2, dpitch: 0 }; stepSit(I, still); assert.ok(I.sit && I.p.distanceTo(s.at) < 1e-9 && I.q.angleTo(s.q) > .19 && I.body.angleTo(s.q) < 1e-6);
+  stepSit(I, { ...still, f: 1 }); assert.ok(!I.sit && I.p.distanceTo(from) < 1e-9);
+});

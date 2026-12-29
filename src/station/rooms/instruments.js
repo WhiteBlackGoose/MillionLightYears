@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { of, PLASTIC, SOFT, GLASSY } from '../surface.js';
+import { of, LEATHER, PLASTIC, SOFT, GLASSY } from '../surface.js';
 import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh } from '../moving.js';
 
@@ -333,36 +333,37 @@ export function chair(k,f,trim=brass) {
     stud(k,foot,0,0,.005,.011,ink);
   });
   C(k,f,0,.386,0,.136,.028,gun,0,10);
-  pad(k,M(f,0,.516,0,0,-H),0,0,0,.71,.65,.132,ink,.074);
+  pad(k,M(f,0,.516,0,0,-H),0,0,0,.71,.65,.132,of(LEATHER,0x1d2838),.074);
   const back=M(f,0,.98,.323,0,.15);
-  pad(k,back,0,0,0,.74,.98,.2,caseBlue,.082);
+  pad(k,back,0,0,0,.74,.98,.2,of(PLASTIC,caseBlue),.082);
   k.soft(back,.56,.27,.25,trim,.065,0,0,.53);
-  cushion(k,M(back,0,.528,-.111,PI),.46,.197,.082,ink);
+  cushion(k,M(back,0,.528,-.111,PI),.46,.197,.082,of(LEATHER,0x1d2838));
   B(k,back,0,.016,.099,.465,.609,.026,black);
   B(k,back,0,.018,.112,.425,.573,.024,gun);
   vent(k,back,0,.144,.127,.322,.16,4);
   B(k,back,0,-.139,.127,.19,.038,.019,trim);
-  for(let i=0;i<4;i++) cushion(k,M(back,0,-.302+i*.2,-.104,PI),.55,.189,.09,0x516176);
+  for(let i=0;i<4;i++) cushion(k,M(back,0,-.302+i*.2,-.104,PI),.55,.189,.09,of(LEATHER,0x516176));
   for(const s of signs) {
     for(const d of signs)stud(k,back,s*.18,d*.24+.018,.13,.014);
     B(k,back,s*.293,.027,.097,.043,.665,.037,steel);
     B(k,back,s*.293,.226,.118,.023,.191,.018,trim);
-    cushion(k,M(back,s*.292,0,-.104,PI),.113,.746,.127,ink);
+    cushion(k,M(back,s*.292,0,-.104,PI),.113,.746,.127,of(LEATHER,0x1d2838));
     B(k,back,s*.216,0,-.167,.061,.9,.03,trim);
     B(k,back,s*.216,.246,-.181,.083,.086,.024,gun);
     B(k,back,s*.216,.246,-.193,.063,.029,.016,alloy);
-    cushion(k,M(f,s*.165,.587,-.052,0,-H),.319,.534,.086,0x516176);
+    cushion(k,M(f,s*.165,.587,-.052,0,-H),.319,.534,.086,of(LEATHER,0x516176));
     B(k,f,s*.374,.696,0,.08,.35,.15,steel);
     disc(k,M(f,s*.404,.56,0,s*H),0,0,0,.081,.064,gun,10);
     disc(k,M(f,s*.434,.56,0,s*H),0,0,0,.039,.022,trim,8);
     B(k,f,s*.375,.822,-.065,.124,.04,.47,gun);
-    cushion(k,M(f,s*.375,.879,-.065,0,-H),.144,.51,.084,ink);
+    cushion(k,M(f,s*.375,.879,-.065,0,-H),.144,.51,.084,of(LEATHER,0x1d2838));
     B(k,f,s*.38,.924,-.218,.09,.04,.1,trim);
     inset(k,M(f,s*.38,.948,-.218,0,-H),0,0,.002,.048,.013);
   }
   B(k,f,0,.644,-.19,.25,.06,.12,steel);
   B(k,f,0,.666,-.19,.107,.041,.09,gun);
   C(k,f,0,.688,-.19,.034,.023,fire,0,10);
+  k.seat(M(f,0,.63,-.06));
   k.solid(M(f,0,.49),.43,.49,.33); k.solid(back,.37,.66,.16);
 }
 export function consoleDesk(k,f,w,c=cyan,mode=0) {

@@ -1,6 +1,7 @@
 // What the rooms are built with: a frame for each kind of room, solids that a
 // body bumps into, lights baked into the vertices, things to use and things
 // that float about.
+import { makeSeat } from './sit.js';
 import * as THREE from 'three';
 import { VOLS, ringOf } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = THREE.Matrix4, tmp = new THREE.Color();
@@ -64,6 +65,7 @@ export class Kit {
   light(m, col = this.room.tone, power = 1, range = 6) { this.lights.push({ p: m.isMatrix4 ? V().setFromMatrixPosition(m) : m.clone(), c: new THREE.Color(col), k: power, r: range }); }
   // Something to use with E. act(ctx) runs on E; ctx: see station.js. hint is
   // the short text beside the key. on(ctx) false hides it.
+  seat(m) { this.st.seats.push(makeSeat(m, this.id)); }
   spot(id, m, r, hint, act) { const s = { id, room: this.id, p: V().setFromMatrixPosition(m), r, hint, act }; this.st.spots.push(s); return s; }
   // A live three.js object placed on a frame; tick(dt, t, ctx) every frame
   // while the room is near.

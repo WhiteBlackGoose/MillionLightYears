@@ -75,7 +75,7 @@ export class Station {
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 } };
     if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: V() } }); this.mirror = new Mirror(this.u); }
-    this.solids = new Solids(); this.spots = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
+    this.solids = new Solids(); this.spots = []; this.seats = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
   // works for about that long, build() finishes whatever is left at once.
@@ -187,7 +187,7 @@ export class Station {
   seat() {
     const cap = this.capsule = new THREE.Group(), cm = c => this.metal(c, .35, .6); cap.position.copy(CAPS); this.group.add(cap);
     this.gimA = new THREE.Mesh(new THREE.TorusGeometry(1.45, .07, 10, 64), cm('#b8743c')); this.gimB = new THREE.Mesh(new THREE.TorusGeometry(1.32, .06, 10, 64), cm('#9aa0aa')); cap.add(this.gimA); this.gimA.add(this.gimB);
-    this.pod = new THREE.Group(); cap.add(this.pod); const seat = cm('#5a3a2c'); for (const [x, y, z, w, h, l] of [[0, -.55, 0, .7, .14, .7], [0, -.26, .38, .68, .58, .12], [0, .09, .38, .41, .15, .12], [.42, -.3, 0, .1, .1, .6], [-.42, -.3, 0, .1, .1, .6]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), seat); b.position.set(x, y, z); this.pod.add(b); }
+    this.podQ ||= new THREE.Quaternion(); this.pod = new THREE.Group(); cap.add(this.pod); const seat = cm('#5a3a2c'); for (const [x, y, z, w, h, l] of [[0, -.55, 0, .7, .14, .7], [0, -.26, .38, .68, .58, .12], [0, .09, .38, .41, .15, .12], [.42, -.3, 0, .1, .1, .6], [-.42, -.3, 0, .1, .1, .6]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), seat); b.position.set(x, y, z); this.pod.add(b); }
     for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(.12, .9, .04), cm('#ffb04a')); st.position.set(s * .21, -.18, .31); st.rotation.z = s * .25; this.pod.add(st); }
     this.panel = new THREE.Mesh(new THREE.PlaneGeometry(.9, .4), new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, .5, .8) })); this.panel.position.set(0, .05, -.75); this.panel.rotation.x = -.5; this.pod.add(this.panel);
     this.cv = document.createElement('canvas'); this.cv.width = 768; this.cv.height = 256; this.tx = new THREE.CanvasTexture(this.cv); const scr = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 1.1), new THREE.MeshBasicMaterial({ map: this.tx, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); scr.position.set(0, CAPS.y - 1.1, -5.6); scr.rotation.x = -.25; this.group.add(scr); this.text(['', '', '', '', '']);
@@ -199,7 +199,8 @@ export class Station {
     const here = roomAt(eye)?.id; if (here !== this.here) { this.here = here; this.sight = inSight(here); }
     for (const k of Object.values(this.kits)) { const d = k.ball ? Math.max(0, eye.distanceTo(k.ball.center) - k.ball.radius) : 1e9; const on = ctx.outside ? k.id === 'dock' || !!this.seen?.has(k.id) : d < 75 && (d < 3 || !this.sight || this.sight.has(k.id)); k.group.visible = on; if (on && d < 22) for (const f of k.ticks) f(dt, t, ctx); }
     this.lastHeavy = ctx.heavy; this.setIris(ctx.heavy ? 0 : 1); this.loose.step(dt, ctx, t);
-    this.pod.quaternion.copy(ctx.q); const e = new THREE.Euler().setFromQuaternion(ctx.q, 'YXZ'); this.gimA.rotation.set(0, e.y, 0); this.gimB.rotation.set(e.x, 0, 0);
+    // The capsule turns with whoever sits in it, and rests when empty.
+    if (ctx.q) this.podQ.copy(ctx.q); this.pod.quaternion.copy(this.podQ); const e = new THREE.Euler().setFromQuaternion(this.podQ, 'YXZ'); this.gimA.rotation.set(0, e.y, 0); this.gimB.rotation.set(e.x, 0, 0);
   }
   // From outside: show only the rooms behind the windows near the eye. True if
   // there are any. eye: null when the ship is far off.
