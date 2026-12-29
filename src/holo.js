@@ -1,6 +1,10 @@
 // Line icons (24 x 24, stroked in the current colour) and the hologram of the
 // ship that works its solar arrays. Names live in tooltips and aria labels.
 const P = {
+  flame: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2.500 1.200-4 2.300-5.300.4 1.800 1.200 2.500 2 2.800C10 8 10.500 5 12 2z"/><path d="M12 20a2.800 2.800 0 0 1-2.800-2.800c0-1.700 1.600-2.500 2.800-4.200 1.200 1.700 2.800 2.500 2.800 4.200A2.800 2.800 0 0 1 12 20z"/>',
+  wrench: '<path d="M20.500 6.500a5 5 0 0 1-6.700 5.800L6.300 19.800a1.900 1.900 0 0 1-2.700-2.700L11.200 9.700A5 5 0 0 1 17 3l-3 3 .8 3.200 3.200.8z"/>',
+  climb: '<path d="M7 2v20M17 2v20M7 6h10M7 11h10M7 16h10M7 21h10"/>',
+  barred: '<circle cx="12" cy="12" r="9"/><path d="M5.700 5.700l12.600 12.600"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   eclipse: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16a10 10 0 0 0 0-16z" fill="currentColor"/>',
   auto: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4h-4"/>',

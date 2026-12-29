@@ -4,6 +4,7 @@
 // now, once for the whole of it.
 import * as THREE from 'three';
 import { edges, materialOf, join } from './surface.js';
+import { roomAt } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const moving = new THREE.ShaderMaterial();
 let st = null; const inv = new THREE.Matrix4(), d = V(), at = V();
@@ -19,7 +20,7 @@ export function lightAt(lamps, p, out) {
 }
 export class Moving extends THREE.Mesh {
   constructor(geometry) { super(geometry, moving); }
-  onBeforeRender() { if (!st?.lamps) return; const u = moving.uniforms, M = u.uAt.value.copy(st.group.matrixWorld).invert().multiply(this.matrixWorld); at.setFromMatrixPosition(M);
+  onBeforeRender() { if (!st?.lamps) return; const u = moving.uniforms; if (st.mood && this.light) st.mood(roomAt(this.light.p)?.id); const M = u.uAt.value.copy(st.group.matrixWorld).invert().multiply(this.matrixWorld); at.setFromMatrixPosition(M);
     if (!this.light || this.light.p.distanceToSquared(at) > .06) this.light = lightAt(st.lamps, at, this.light || { p: V(), a: V(), b: V(), l: V() }), this.light.p.copy(at);
     inv.copy(M).invert(); u.uEye.value.copy(st.u.uEye.value).applyMatrix4(inv); const n = this.light.l.length(); u.uL.value.copy(this.light.l).transformDirection(inv).multiplyScalar(n); u.uSunD.value.copy(st.u.uSunD.value).transformDirection(inv);
     u.uA.value.copy(this.light.a); u.uB.value.copy(this.light.b); moving.uniformsNeedUpdate = true; }

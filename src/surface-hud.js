@@ -20,7 +20,7 @@ function panel(w,env,r) {
   const speed=w.velocity.length(), fuel=w.pack?.charge??1;
   const level=r ? w.vent ? 1-w.vent/2.4 : w.pressure : fuel;
   const label=r ? w.vent ? 'Tap to hop' : w.pressure ? 'Release to jump' : 'Hold Space' : 'Jetpack'+status;
-  const content=`<header><i></i>${r?'Magnetic drive':'Life support'}<span>${r?w.home?'Homing':'Manual':w.diving?'Dive':w.swimming?'Swim':w.flying?'Flight':'EVA'}</span></header>
+  const content=`<header><i></i>${r?'Magnetic drive':'Life support'}<span>${r?w.home?'Homing':'Manual':w.diving?'Dive':w.swimming?'Swim':w.flying?'Flight':'EVA'}</span>${env.threat&&!r?env.threat:''}</header>
     <section>
       ${r?gauge(speed.toFixed(1),'m/s',speed/40):gauge(pct(oxygen)+'%','O₂',oxygen)}
       <div class="telemetry">${r?`<svg viewBox="0 0 120 54">
@@ -45,7 +45,7 @@ function panel(w,env,r) {
 
 export function surfaceHUD(e,w,env) {
   const fuel=w.pack?.charge ?? 1, level=w.rover ? w.vent ? 1-w.vent/2.4 : w.pressure || 0 : fuel;
-  const content=phone ? `<article><div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${w.rover?'Jump':'Jetpack'}<div><i style="width:${pct(level)}%"></i></div></div>
+  const content=phone ? `<article>${env.threat||''}<div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${w.rover?'Jump':'Jetpack'}<div><i style="width:${pct(level)}%"></i></div></div>
     ${w.diving?`Depth ${Math.round(w.depth||0)} m`:`<footer class="ways">${env.guide.map(way).join('')}</footer>`}</article>` : '<article>'+panel(w,env,false)+'</article>'+
     (w.rover?'<article class="board">'+panel(w,env,true)+'</article>':'');
   if(e.dataset.view!==content) {

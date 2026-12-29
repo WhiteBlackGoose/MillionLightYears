@@ -5,6 +5,8 @@ import { cameraOrbit } from '../free-look.js';
 import { clearance, FEET } from './body.js';
 import { VOLS, NODES, STOPS, ROOM, ROOMS, RING_A, RING_B, LIFT_AXIS, route, nearestStop, roomAt } from './plan.js';
 import { gentleRide } from './motion.js';
+import { safeRoute, climbTo, deckOf } from '../combat/sections.js';
+import { icon } from '../holo.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), q0 = new Quaternion(), probe = V(), arm = V();
 
 export function cabinView(I, st, dt, pov) {
@@ -22,11 +24,14 @@ export function cabinView(I, st, dt, pov) {
 }
 
 // ---- riding: a car follows the network's path, any direction
-export function startRide(I, to) {
+// bad: sections that are hurt; no car goes there, by them or through them. climb:
+// by hand along the same tubes, slowly, whatever has happened.
+const HAND = { along: 2, across: 6, top: 3.2, soft: .4 };
+export function startRide(I, to, { bad, climb = false } = {}) {
   const { id: from, d } = nearestStop(I.p); if (from === to || d > 2.2) return null;
-  const { pts, L } = route(from, to), at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  const go = gentleRide(s => ridePoint({ pts, at, L }, s), L);
-  return I.ride = { to, from, pts, at, L, go, t: 0, T: go.T, s: 0, dir: Y.clone(), start: I.p.clone() };
+  const way = climb ? route(from, to) : safeRoute(from, to, bad); if (!way) return null; const { pts, L } = way, at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const go = gentleRide(s => ridePoint({ pts, at, L }, s), L, climb ? HAND : undefined);
+  return I.ride = { climb, to, from, pts, at, L, go, t: 0, T: go.T, s: 0, dir: Y.clone(), start: I.p.clone() };
 }
 const raw = (R, s, out) => { s = MathUtils.clamp(s, 0, R.L); let i = 1; while (i < R.at.length - 1 && R.at[i] < s) i++; const a = R.at[i - 1], b = R.at[i]; return out.lerpVectors(R.pts[i - 1], R.pts[i], b > a ? (s - a) / (b - a) : 0); };
 const tmp = V(), BEND = Array.from({ length: 17 }, (_, i) => (i - 8) * .375);
@@ -46,24 +51,30 @@ export function rideView(I, R, dt) {
 
 // ---- the hologram: the ship as lines, its stops as points; a cursor moved
 // with the mouse picks the nearest one.
-const flat = p => [p.x * 1.18 + p.z * .42, -p.y + p.z * .3];
+export const flat = p => [p.x * 1.18 + p.z * .42, -p.y + p.z * .3];
 const line = pts => 'M' + pts.map(p => flat(p).map(v => v.toFixed(1)).join(' ')).join('L');
 const circle = (r, y, cx = 0, cz = 0) => line(Array.from({ length: 41 }, (_, i) => V(cx + Math.sin(i / 20 * Math.PI) * r, y, cz + Math.cos(i / 20 * Math.PI) * r)));
-export class TransitHolo {
-  constructor() {
-    const el = this.el = document.createElement('div'); el.id = 'transit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Transit'); document.body.append(el);
+// The whole ship in lines, from the side.
+export function shipPath() {
     const d = []; for (const v of VOLS) { if (v.kind === 'ring') for (const o of [-v.w, v.w]) for (const y of [-v.h, v.h]) d.push(circle(v.R + o, v.y + y));
       else if (v.kind === 'tunnel') { const s = v.side.clone().multiplyScalar(v.w), u = v.up.clone().multiplyScalar(v.h); for (const k of [s, s.clone().negate()]) d.push(line([v.a.clone().add(k), v.b.clone().add(k)])); }
       else if (v.kind === 'ball') { d.push(circle(v.r * .9, v.p.y, v.p.x, v.p.z)); d.push(line(Array.from({ length: 33 }, (_, i) => V(v.p.x + Math.cos(i / 16 * Math.PI) * v.r, v.p.y + Math.sin(i / 16 * Math.PI) * v.r, v.p.z)))); }
       else { d.push(circle(v.r, v.y0), circle(v.r, v.y1)); for (const s of [-1, 1]) d.push(line([V(s * v.r, v.y0, 0), V(s * v.r, v.y1, 0)])); } }
-    el.innerHTML = `<svg viewBox="-122 -152 244 212" aria-hidden="true"><path class="ship" d="${d.join('')}"/><path class="way"/>${STOPS.map(id => { const [x, y] = flat(NODES[id].p); return `<circle class="stop" data-id="${id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9"/>`; }).join('')}<circle class="here" r="2.6"/><circle class="pick" r="4.4"/><path class="cur" d="M-3 0H3M0-3V3"/></svg><p></p>`;
+    return d.join('');
+}
+export class TransitHolo {
+  constructor() {
+    const el = this.el = document.createElement('div'); el.id = 'transit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Transit'); document.body.append(el);
+    el.innerHTML = `<svg viewBox="-122 -152 244 212" aria-hidden="true"><path class="ship" d="${shipPath()}"/><path class="way"/>${STOPS.map(id => { const [x, y] = flat(NODES[id].p); return `<circle class="stop" data-id="${id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9"/>`; }).join('')}<circle class="here" r="2.6"/><circle class="pick" r="4.4"/><path class="cur" d="M-3 0H3M0-3V3"/></svg><p></p>`;
     this.svg = el.querySelector('svg'); this.way = el.querySelector('.way'); this.here = el.querySelector('.here'); this.pickC = el.querySelector('.pick'); this.cur = el.querySelector('.cur'); this.name = el.querySelector('p'); this.at = Object.fromEntries(STOPS.map(id => [id, flat(NODES[id].p)])); this.isOpen = false;
   }
-  open(from) { this.isOpen = true; this.from = from; const p = flat(NODES[from].p); this.x = p[0]; this.y = p[1]; this.here.setAttribute('cx', p[0]); this.here.setAttribute('cy', p[1]); this.sel = null; this.el.classList.add('on'); this.choose(this.last && this.last !== from ? this.last : from === 'cockpit' ? 'command' : 'cockpit', true); }
+  // hurt: { bad: section ids, state(id) } while something is wrong, else null.
+  open(from, hurt = null) { this.isOpen = true; this.from = from; this.bad = hurt?.bad || new Set(); for (const c of this.svg.querySelectorAll('.stop')) { const id = c.dataset.id; c.setAttribute('class', 'stop' + (hurt?.state(id) === 'burning' ? ' fire' : this.bad.has(id) ? ' hurt' : id !== from && !safeRoute(from, id, this.bad) ? ' shut' : '')); } const p = flat(NODES[from].p); this.x = p[0]; this.y = p[1]; this.here.setAttribute('cx', p[0]); this.here.setAttribute('cy', p[1]); this.sel = null; this.el.classList.add('on'); this.choose(this.last && this.last !== from ? this.last : from === 'cockpit' ? 'command' : 'cockpit', true); }
   close() { this.isOpen = false; this.el.classList.remove('on'); }
   move(dx, dy) { this.x = MathUtils.clamp(this.x + dx * .3, -118, 118); this.y = MathUtils.clamp(this.y + dy * .3, -148, 56); this.cur.setAttribute('transform', `translate(${this.x} ${this.y})`); let best = null, d = 1e9; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - this.x, y - this.y); if (q < d) { d = q; best = id; } } this.choose(best); }
   step(k) { const L = STOPS.filter(id => id !== this.from); this.choose(L[(L.indexOf(this.sel) + k + L.length) % L.length], true); }
-  choose(id, jump) { if (!id) return; if (jump) { [this.x, this.y] = this.at[id]; this.cur.setAttribute('transform', `translate(${this.x} ${this.y})`); } if (id === this.sel) return; this.sel = id; this.pickC.setAttribute('cx', this.at[id][0]); this.pickC.setAttribute('cy', this.at[id][1]); this.way.setAttribute('d', line(route(this.from, id).pts)); this.name.textContent = ROOM[id].name; }
+  choose(id, jump) { if (!id) return; if (jump) { [this.x, this.y] = this.at[id]; this.cur.setAttribute('transform', `translate(${this.x} ${this.y})`); } if (id === this.sel) return; this.sel = id; this.pickC.setAttribute('cx', this.at[id][0]); this.pickC.setAttribute('cy', this.at[id][1]); const go = safeRoute(this.from, id, this.bad); this.shut = !go; this.byHand = climbTo(id); this.walk = this.shut && this.byHand === deckOf(NODES[this.from].p.y); this.way.setAttribute('d', line((go || route(this.from, id)).pts)); this.el.classList.toggle('shut', this.shut);
+    this.name.textContent = ROOM[id].name; if (this.shut) this.name.insertAdjacentHTML('afterbegin', icon('barred') + (this.walk ? icon('person') : icon('climb'))); }
   // A finger on the hologram: the stop nearest to it. True when it is the one
   // already chosen, which means go.
   tapAt(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); let best = null, d = 26; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - p.x, y - p.y); if (q < d) { d = q; best = id; } } if (!best) return false; const same = best === this.sel; this.choose(best, true); return same; }

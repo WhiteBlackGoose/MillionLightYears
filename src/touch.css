@@ -68,3 +68,4 @@ body.nohud #touch{opacity:.25}
 #touch .tray:not([hidden])~.holds{visibility:hidden}
 /* the hidden map must not catch taps meant for what is above it */
 body:not(.mapping) #map,body:not(.mapping) #map *{pointer-events:none!important}
+.touch #wounds{width:74px;left:var(--l);top:46%}

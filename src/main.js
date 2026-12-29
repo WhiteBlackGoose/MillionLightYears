@@ -10,6 +10,10 @@ import {createCave} from './cavern.js';
 import {swim,swimmable,waterHaze} from './dive.js';
 import {openAtlas} from './atlas.js';
 import { surfaceHUD } from './surface-hud.js';
+import { wounds } from './combat/wounds.js';
+import { threatOf, threatIcon, OPEN_SPACE } from './combat/threat.js';
+import { WEAPONS } from './combat/weapons.js';
+import { climbTo } from './combat/sections.js';
 import { chaseView } from './chase-camera.js';
 import { createProfile } from './profile.js';
 import { Quality, GpuTimer } from './graphics.js';
@@ -195,13 +199,13 @@ function restorePlace(a) { const ok = v => Array.isArray(v) && v.every(Number.is
   ship.interior.build(); const I = newBody(); I.buck = !!a.buck; const p = V().fromArray(a.p); if (!I.buck && !(clearance(p.x, p.y, p.z, 1, null) < 0)) I.buck = true; if (!I.buck) I.p.copy(p);
   I.q.fromArray(a.q).normalize(); I.body.copy(I.q); I.pitch = THREE.MathUtils.clamp(+a.pitch || 0, -1.45, 1.45); walk.pov = !!a.pov; inside = I; setAboard(true);
   if (a.out && P.state === 'fly' && spaceDist(p.x, p.y, p.z) < 0 && p.distanceTo(LOCK.hook) < LINE + 9) { I.buck = false; I.p.copy(p); I.coast = P.w; lock.jump(I.p); evaBegin(I); } }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify({ outfit:st.outfit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), aboard: savedPlace(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+function persist() { try { localStorage.setItem(KEY, JSON.stringify({ outfit:st.outfit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), aboard: savedPlace(), wounds: harm.save(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
     landing:P.state==='landed'?P.landing:undefined,
     parked:P.state==='landed'?walk.parked:undefined,
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } })); } catch { } }
 const saveNow = () => { if ((mode === 'flight' || mode === 'map') && !warp && !dead && started && anchor) persist(); };
 setInterval(saveNow, 3000); addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
-let hover = null, hovT = 0, sheetOn = true, sheetKey = null;
+let hover = null, hovT = 0, sheetOn = true, sheetKey = null, sheetHost = false;
 let mode = 'title', uni, cur, anchor, sys, bodies = [], target = null, gaze = false, glide = false, warp = null, dead = 0, started = false;
 const gal = V(), sysG = new THREE.Group(); scene.add(sysG);
 let flash = 0, flashC = V(1, 1, 1), shake = 0, near = [], nb = null, alt = Infinity, nearD = Infinity, gamma = 1, beta = 0, yearsShip = 0;
@@ -409,16 +413,23 @@ function laserStep(dt) {
 const SHIP_R = 2.3 * SCALE;
 function botsStep(dt) {
   bots.suitStep(dt);
+  { const u = nb?.terrain && alt < 2e5 ? upAt(nb, P.pos) : null, air = nb?.atm ? Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H) * nb.atm.press * 2) : 0;
+    const burn = harm.step({ dt, I: inside, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; banner('Too hot', 'The crew pulled you out of the fire.'); goInside('pilot'); } }
   const walking = P.state === 'walk', free = !paused && !dead && !warp && helpHidden();
   bots.update({ dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
-    aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: P.q, shipR: SHIP_R, walkPos: walk.pos, rover: !!walk.rover,
-    ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(P.q), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: walking && !walk.rover && !inside && free && !!keys.handFire,
+    aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, walkPos: walk.pos, rover: !!walk.rover,
+    ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(ship.group.quaternion), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: walking && !walk.rover && !inside && free && !!keys.handFire,
     hit: playerHit, say, toast });
 }
-function playerHit(a, dir, kind) {
+// How dangerous it is here, 0..4 (combat/threat.js).
+const worldThreat = () => nb?.name && (P.state === 'landed' || P.state === 'walk' || alt < 1e6) ? threatOf(st.seed, nb.name) : OPEN_SPACE;
+const threatMark = b => HOST.on && b?.terrain ? threatIcon(threatOf(st.seed, b.name)) : '';
+function playerHit(a, dir, kind, h) {
   if (dead || warp) return;
+  // Away from the ship one hears and sees it from there; it is hurt but never lost while it stands.
+  if (kind === 'ship' && P.state === 'walk') { harm.hit(a, h); return; }
   flashC.set(1, .25, .15); flash = Math.max(flash, Math.min(.12, .03 + a * .015)); shake = Math.max(shake, Math.min(.8, a * .08)); audio.boom(Math.min(.45, .08 + a * .02), 260);
-  if (kind === 'ship') { if (P.inv > 0) return; P.hull -= a; P.hitT = performance.now(); if (P.hull <= 0) die('Shot down.'); return; }
+  if (kind === 'ship') { if (P.inv > 0) return; harm.hit(a, h); P.hull -= a; P.hitT = performance.now(); if (P.state === 'landed') P.hull = Math.max(20, P.hull); if (P.hull <= 0) die('Shot down.'); return; }
   if (bots.hurtSuit(kind === 'rover' ? a * .45 : a)) {
     bots.suit.hp = 100;
     if (cave || walk.diving) { bots.suit.hp = 8; return; }
@@ -447,7 +458,7 @@ async function settle(dest) {
   for (let i = 0; i < 400; i++) { simulate(.0001); if (nb === b && b.terrain.ready) break; await new Promise(r => setTimeout(r, 20)); }
   if (nb !== b) return; devLand(db); if (dest.how === 'walk') stepOut();
 }
-function spawn(saved, dest) { const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
+function spawn(saved, dest) { harm.load(saved?.wounds); const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
   target = null; anchor = null; P.landing=null;
   if (saved) { setGalaxy(uni.byId(saved.g)); const sid = saved.star.id.split('|').pop(), m = stars.marks.find(m => m.id.split('|').pop() === sid); setAnchor(m || { ...saved.star, G: cur }); P.pos.fromArray(saved.pos); P.q.fromArray(saved.q); target = sys.main;
     // Load terrain around the current location of the saved site, even when
@@ -894,6 +905,7 @@ function autoGo() { if(cave || walk.diving) return false; if (!target || hole ||
 function takeOff() { P.landing=null; walk.parked=null; say('Lift off'); takeT = 3.2; P.state = 'fly'; const u = upAt(nb, P.pos); P.drift.copy(u).multiplyScalar(9); P.thr = .25; lockCourse(); leaving = { b: nb, t: 0, short: true }; audio.boom(.3, 800); toast('Lift off'); }
 const transit = new TransitHolo(); let roomsWait = 0;
 if (phone) rich(false); ship.interior = new Station({ rich: !phone }); ship.group.add(ship.interior.group);
+const harm = wounds({ ship, laser, audio, HOST, place: () => P.pos });
 // The rooms are built once, behind the first step inside, or while the ship
 // idles in space (about a second, never in the middle of anything).
 function goInside(at) { if (gaze || dead || hole || warp) return; cancelFreeLook(); ship.interior.build(); inside = newBody(); if (at === 'hatch') { inside.buck = false; inside.p.set(0, -44 + 1.05, -8.6); inside.q.setFromAxisAngle(V(0, 1, 0), Math.PI); } if (P.state === 'walk') P.state = 'landed'; setAboard(true); look.on = false; look.yaw = look.pitch = 0; steerT = -1; if(!paused)lockPtr(); toast(inside.buck ? 'In the pilot capsule. Look around, U unbuckles, E back to the outside view' : 'Dock. A ring of light on the floor calls a transit car'); }
@@ -922,7 +934,8 @@ const freePtr = () => { freeExit = true; document.exitPointerLock?.(); setTimeou
 const atStop = () => { const I = inside; if (!I || I.buck || I.ride || I.gun != null) return null; const n = nearestStop(I.p); return n.d < 1.35 ? n.id : null; };
 // On a transit ring with something to use beside it: what one faces counts.
 const atDesk = I => { const d = I.spot.p.clone().sub(I.p); if (d.length() < 1) return true; return d.setY(0).normalize().dot(V(0, 0, -1).applyQuaternion(I.q).setY(0).normalize()) > .72; };
-function transitGo(to) { transit.close(); if (startRide(inside, to)) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
+function transitGo(to) { const hand = transit.shut, on = transit.walk; transit.close(); if (hand && on) { audio.tone(150, .2, .07, 'square', 120); return; }
+  if (startRide(inside, hand ? climbTo(to) : to, { bad: harm.bad, climb: hand })) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
 // ---------- taking, letting go of and throwing loose things (station/hands.js)
 let pressAt = null, windT = 0;
 // A short press lets go, a longer one winds up for a throw.
@@ -961,34 +974,39 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert());
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
-function useSpot() { const I = inside; if (I.ride) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
+function useSpot() { const I = inside; if (I.ride) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
   const s = I.spot, stop = atStop();
   if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
     if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { telescope(); toast('Telescope on ' + target.name); } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
     else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { I.gun = +s.id.slice(6); I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
     return; }
-  if (stop) { transit.open(stop); return; }
+  if (stop) { transit.open(stop, harm.damage.any ? harm.damage : null); return; }
   if (handAct()) return;
   toast('Nothing to use here'); }
 // ---------- manning a turret: the view from its blister, the mouse aims
 const gunsight = document.createElement('div'); gunsight.id = 'gunsight'; gunsight.innerHTML = '<svg viewBox="-50 -50 100 100"><circle r="30"/><circle r="2" class="dot"/><path d="M-46 0h12M46 0h-12M0-46v12M0 46v-12M-21-21l5 5M21-21l-5 5M-21 21l5-5M21 21l-5-5"/></svg>'; document.body.append(gunsight);
-const gunDir = V();
+const gunDir = V(), leadEl = document.createElement('div'); leadEl.id = 'lead'; document.body.append(leadEl);
+const gunOf = () => inside?.gun != null ? ship.turrets?.[inside.gun] : null, plan = v => v.set(v.x, -v.z, v.y);
+// All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 function gunView(I, dt) {
-  const v = VOLS.find(q => q.id === 'turret' + I.gun), out = v.p.clone().setY(0).normalize(), a = I.aim ||= { yaw: Math.atan2(-out.x, -out.z), pitch: 0, y0: Math.atan2(-out.x, -out.z) };
-  a.yaw = THREE.MathUtils.clamp(a.yaw - I.mx * .0016, a.y0 - 1.35, a.y0 + 1.35); a.pitch = THREE.MathUtils.clamp(a.pitch - I.my * .0016, I.gun % 2 ? -1.3 : .06, I.gun % 2 ? .08 : 1.3); I.mx = I.my = 0;
-  const view = new THREE.Quaternion().setFromEuler(new THREE.Euler(a.pitch, a.yaw, 0, 'YXZ')), d = V(0, 0, -1).applyQuaternion(view);
-  gunDir.set(d.x, d.z, -d.y); ship.turrets?.[I.gun]?.aim(gunDir);
-  // Over the barrels, from behind the breech; the lower mounts hang upside down.
-  const m = ship.turrets?.[I.gun]?.muzzles?.() || [], eye = V(0, 0, 0);
-  if (m.length) {
-    const c = m[0].clone().add(m[1] || m[0]).multiplyScalar(SCALE / 2);
-    eye.set(c.x, -c.z, c.y).addScaledVector(d, -11.5).addScaledVector(V(0, 1, 0).applyQuaternion(view), I.gun % 2 ? -2.6 : 2.9);
-  } else eye.copy(v.p).addScaledVector(out, 4.4);
+  const g = ship.turrets[I.gun], a = I.aim ||= (d => ({ yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y) }))(plan(g.dir()));
+  a.yaw -= I.mx * .0016; a.pitch = THREE.MathUtils.clamp(a.pitch - I.my * .0016, -1.5, 1.5); I.mx = I.my = 0;
+  const want = V(-Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), -Math.cos(a.yaw) * Math.cos(a.pitch)); gunDir.set(want.x, want.z, -want.y);
+  // Not wound up beyond where the gun can follow.
+  const can = plan(g.aim(gunDir).clone()), over = want.angleTo(can); if (over > .25) { want.lerp(can, 1 - .25 / over).normalize(); a.yaw = Math.atan2(-want.x, -want.z); a.pitch = THREE.MathUtils.clamp(Math.asin(want.y), -1.5, 1.5); }
+  gunDir.copy(g.dir()); const d = plan(gunDir.clone()), view = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), Math.atan2(-d.x, -d.z), 0, 'YXZ'));
+  // Over the barrels, from behind the breech, on the side away from the mount.
+  const m = g.muzzles(), up = V().setFromMatrixColumn(g.base, 1), eye = plan(m[0].clone().add(m[1]).multiplyScalar(SCALE / 2)).addScaledVector(d, -11.5).addScaledVector(up.addScaledVector(d, -up.dot(d)).normalize(), 2.8);
   return { feet: I.p.clone(), eye, view, visible: false };
 }
-const gunFires = () => mode === 'flight' && !paused && !dead && !warp && inside?.gun != null && (keys.Space || mouse.down);
+// A shot that would strike the ship is held back.
+const gunClear = () => { const g = gunOf(); if (!g?.free()) return false; const d = plan(g.dir().clone()); return g.muzzles().every(m => !ship.panelsInWay(plan(m).multiplyScalar(SCALE), d)); };
+const gunFires = () => mode === 'flight' && !paused && !dead && !warp && inside?.gun != null && !!(keys.Space || mouse.down) && gunClear();
 let gunBarrel = 0;
-function gunFrom() { const m = ship.turrets?.[inside.gun]?.muzzles?.(); if (!m?.length) return null; if (gunBarrel % 2) ship.turrets[inside.gun].recoil?.(); return fromShip(m[gunBarrel++ % m.length]); }
+function gunFrom() { const g = gunOf(), k = gunBarrel++ % 2; if (!g) return null; g.recoil(k); return { p: fromShip(g.muzzles()[k]), dir: gunDir.clone().applyQuaternion(ship.group.quaternion), at: out => out.copy(fromShip(g.muzzles()[k])) }; }
+function gunMarks(on) { gunsight.classList.toggle('lock', on && !gunClear()); let s = 0;
+  if (on && HOST.on) { const dir = gunDir.clone().applyQuaternion(ship.group.quaternion), w = bots.leadMark(camPos.clone(), dir, WEAPONS.turret), v = w && w.clone().applyQuaternion(cam.quaternion.clone().invert()); if (v && v.z < 0 && w.angleTo(dir) > 1e-4) { const t = Math.tan(cam.fov * Math.PI / 360); s = 1; leadEl.style.transform = `translate(${(1 - v.x / v.z / t / cam.aspect) / 2 * innerWidth}px,${(1 + v.y / v.z / t) / 2 * innerHeight}px)`; } }
+  leadEl.className = s ? 'on' : ''; }
 function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } I.buck = false; I.p.copy(CAPS).add(V(1.6, -1.9, 1.9)); I.boom = undefined; I.v.set(0, 0, 0); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < 3.4) { I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
 function showParked(pose,b,dt){
   rover.position.copy(b.pos).sub(camPos).add(pose.pos);
@@ -1110,7 +1128,7 @@ function board(direct = false) { if(cave || walk.diving) {toast(cave?'E · Retur
 let gz = null, beamHits = 0, beamWas = false, coronaT = 0, holeT = 0, jetT = 0, scanT = 0, hudT = 0, envT = 0, wx = { k: 'clear', i: 0, f: 0 }, lit = 0;
 // No objectives for now: discoveries no longer award lights.
 function gain() {}
-function die(msg) { if (dead || warp) return; if (inside) leaveInside(); site = null; leaving = null; dead = 1; flashC.set(1, .9, .8); flash = 1.2; audio.boom(.9, 900); banner('Unmade', msg); ship.group.visible = false; glide = gaze = false; const near0 = nb || sys.main; setTimeout(() => { dead = 0; ship.group.visible = true; const b = bodies.includes(near0) ? near0 : sys.main, k0 = b.kind === 'star' ? 4 : b.kind === 'blackhole' || b.kind === 'quasar' ? 24 : b.kind === 'pulsar' ? 200 : 2.4; const u = b.sunDir && b.sunDir.lengthSq() ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .8) : V(.3, .25, 1).normalize(); P.pos.copy(b.pos).addScaledVector(u, Math.max(b.R * k0, safeR(b) * 1.5)); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); P.w = 0; P.drift.set(0, 0, 0); P.hull = 100; P.inv = 3; P.state = 'fly'; P.thr = .2; hold = null; EN.last = 0; EN.skip = true; trails.reset(); }, 2200); }
+function die(msg) { if (dead || warp) return; harm.reset(); if (inside) leaveInside(); site = null; leaving = null; dead = 1; flashC.set(1, .9, .8); flash = 1.2; audio.boom(.9, 900); banner('Unmade', msg); ship.group.visible = false; glide = gaze = false; const near0 = nb || sys.main; setTimeout(() => { dead = 0; ship.group.visible = true; const b = bodies.includes(near0) ? near0 : sys.main, k0 = b.kind === 'star' ? 4 : b.kind === 'blackhole' || b.kind === 'quasar' ? 24 : b.kind === 'pulsar' ? 200 : 2.4; const u = b.sunDir && b.sunDir.lengthSq() ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .8) : V(.3, .25, 1).normalize(); P.pos.copy(b.pos).addScaledVector(u, Math.max(b.R * k0, safeR(b) * 1.5)); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); P.w = 0; P.drift.set(0, 0, 0); P.hull = 100; P.inv = 3; P.state = 'fly'; P.thr = .2; hold = null; EN.last = 0; EN.skip = true; trails.reset(); }, 2200); }
 function ascend() { if (warp) return; setMode('warp'); flashC.set(1, 1, 1); flash = 2; goWarp(async () => { Object.assign(st, fresh(st.n + 1), { origin: undefined, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT }); loadGalaxy(); drawSpectrum(); spawn(); await ready(); setMode('flight'); banner('Universe ' + roman(st.n), 'The light you carried becomes its first dawn.'); }, 5); }
 async function ready() { for (let i = 0; i < 200; i++) { simulate(0.0001); if (bodies.every(b => !b.terrain || b.terrain.ready)) break; await new Promise(r => setTimeout(r, 20)); } await renderer.compileAsync(scene, cam).catch(() => { }); }
 
@@ -1520,7 +1538,7 @@ function camera(dt, move) {
     if (I.ride) { const p0 = I.p.clone(); stepBody(I, gI, { ...inp, f: 0, r: 0, u: 0 }, dt, inn.iris, inn.solids); I.p.copy(p0); if (stepRide(I, dt)) { audio.tone(330, .2, .07, 'sine', 330); I.boom = undefined; } }
     else if (I.eva) evaStep(I, inp, dt);
     else if (I.gun == null) stepBody(I, gI, inp, dt, inn.iris, inn.solids);
-    if (inn.car) { inn.car.visible = !!I.ride; inn.car.position.copy(I.p); inn.liftGlass.uniforms.uRun.value = I.ride ? 1 : 0; }
+    if (inn.car) { inn.car.visible = !!I.ride && !I.ride.climb; inn.car.position.copy(I.p); inn.liftGlass.uniforms.uRun.value = I.ride ? 1 : 0; }
     if (I.room !== was && I.room && !I.buck && !I.ride && !I.room.tunnel && I.room.name !== was?.name) toast(I.room.name);
     if (I.bump > 1.5) { audio.tone(70 + Math.random() * 30, .12, Math.min(.12, I.bump * .02), 'sine', 45); I.bump = 0; }
     I.idleT = I.free ? (I.idleT || 0) + dt : 0; I.spot = I.buck || I.ride || (I.eva && !inLock(I.p)) ? null : inn.reach(I.p);
@@ -1561,7 +1579,7 @@ function camera(dt, move) {
   const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); const far = nb ? 1 : starShare(P.pos.distanceTo(sys.main.pos)); let sI = 3 * far, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .04 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .012 + .03 * Math.min(1, far); } sunL.intensity = sunNow += (sI - sunNow) * (Math.abs(sI - sunNow) > .01 && mode === 'flight' ? 1 - Math.exp(-dt * 2.5) : 1);
   // The ship's own floodlights: full in the dark, held back in bright sun.
   flood.uFloodOn.value = 1 - .6 * Math.min(1, sunNow / 3);
-  gunsight.classList.toggle('on', !!inside && inside.gun != null);
+  gunsight.classList.toggle('on', !!inside && inside.gun != null); if (inside?.gun != null || leadEl.className) gunMarks(inside?.gun != null);
   // The rooms take shape between frames, so that the first step inside is instant.
   if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 1.5 && !ship.interior.built) ship.interior.prepare(5);
   // Through the windows from outside: the rooms behind those nearby.
@@ -1639,8 +1657,9 @@ function cabinPrompt(I){
   }
   if(I.ride)return ['→',ROOM[I.ride.to].name];
   if(I.gun!=null)return ['Space','Fire · E leaves the gun'];
+  if(harm.near)return ['E',harm.state(harm.near)==='burning'?'Hold · put out the fire':'Hold · mend'];
   if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · W S push · A D roll · Space X up down · ← → sideways · L light':'Reel in'];
-  if(transit.isOpen)return ['E','Go · mouse or wheel picks'];
+  if(transit.isOpen)return ['E',(transit.shut?transit.walk?'On foot':'Climb by hand':'Go')+' · mouse or wheel picks'];
   const stop=atStop();
   if(I.spot && (!stop || atDesk(I))){
     const prompts={wardrobe:'Choose a suit and helmet',map:'Open the star map',solar:'Solar arrays',gaze:'Look through the telescope',hatch:!inLock(I.p)?'Step into the airlock':lock.phase==='open'?'Close the airlock':lock.busy?lock.phase==='drain'?'Stop · letting the air out':'Letting the air in':P.state==='landed'?'Step outside':'Go outside'};
@@ -1669,7 +1688,7 @@ function hud(dt) {
   $('#near').innerHTML = lastList.slice(0, 3).map(o => { relOf(o, r0); const l = Math.max(r0.length(), 1), c = o.d * contracted(r0) / l; return `<div><b>${dist(o.d)}</b><span>${o.name}${gamma > 1.02 ? ` <i>aboard ${dist(c)}</i>` : ''}</span></div>`; }).join('');
   const eOn = (P.state === 'fly' || P.state === 'descend') && (EN.idle < 45 || trip || GH.on); $('#energy').classList.toggle('on', !!eOn); if (eOn) $('#energy').innerHTML = `<b>${EN.idle < .6 ? (EN.sign > 0 ? 'Accelerating' : 'Decelerating') + ' ' + si(EN.power, 'W') : 'Drive idle'}</b><br>${EN.idle < .6 ? 'This' : 'Last'} ${EN.sign < 0 ? 'braking' : 'burn'} ${si(EN.burn, 'J')} = ${mass(EN.burn)}<br>${EN.idle < .6 ? `Now ${gees(EN.a)}, max` : 'Max'} ${gees(EN.gmax)}` + (EN.prev ? `<br>Before: ${EN.prev.s < 0 ? 'braking' : 'burn'} ${si(EN.prev.E, 'J')} = ${mass(EN.prev.E)}, max ${gees(EN.prev.g)}` : '') + (GH.on && GH.b ? `<br><b>${GH.over ? 'Gravity overwhelming, falling' : 'Gravity hold'}</b> ${gees(GH.a)} toward ${GH.b.name}<br>${GH.over ? 'Thrusters at full power' : `Thrusters push away at ${gees(GH.hold)}`}, ${si(GH.P, 'W')}<br>Held so far ${si(GH.E, 'J')} = ${mass(GH.E)}` : '') + (trip ? `<br>Journey ${si(trip.E, 'J')} = ${mass(trip.E)}` : `<br>Total ${si(EN.total, 'J')} = ${mass(EN.total)}`);
   const iq = P.q.clone().invert(), seen = new Set(), rl = []; const src = lastList.map(o => { const r = relOf(o, V()), c = r.length(); return { o: o.b || o.s || o.g.star, name: o.name, star: !!(o.s || o.g) || ['star', 'pulsar', 'blackhole', 'quasar'].includes(o.b?.kind), small: !!o.b?.swarm, hue: o.b ? hueOf(o.b) : o.g ? '#b9c8ff' : '#cfe3ff', g: !!o.g, d: Math.max(1, o.d), dir: r.divideScalar(Math.max(c, 1)).applyQuaternion(iq) }; }).sort((a, b) => a.d - b.d); let sw = 0; for (const t of src) { if (t.small && ++sw > 6 && t.o !== target) continue; if (t.g && !voidT && t.o !== target?.star) continue; if (rl.length < 22 || t.o === target || t.o === sys.main) rl.push(t); } radar.draw(rl, target); drawGears();
-  { const o = P.state !== 'fly' ? nb : hover?.b || hover?.s || target?.star || target, sh = $('#sheet'); sh.classList.toggle('on', !!(sheetOn && o)); if (o && o !== sheetKey && sheetOn) { sheetKey = o; const isB = !!o.kind; sh.innerHTML = `<h3>${isB ? o.name : starName(o)}</h3><p>${isB ? o.label : starClass(o)}</p><dl>${html(isB ? bodyRows(o, bodies.includes(o) ? sys : null) : starObjRows(o))}</dl>`; } }
+  { const o = P.state !== 'fly' ? nb : hover?.b || hover?.s || target?.star || target, sh = $('#sheet'); sh.classList.toggle('on', !!(sheetOn && o)); if (o && (o !== sheetKey || sheetHost !== HOST.on) && sheetOn) { sheetKey = o; sheetHost = HOST.on; const isB = !!o.kind; sh.innerHTML = `<h3>${isB ? o.name + threatMark(o) : starName(o)}</h3><p>${isB ? o.label : starClass(o)}</p><dl>${html(isB ? bodyRows(o, bodies.includes(o) ? sys : null) : starObjRows(o))}</dl>`; } }
   { const el = $('#grav'), f = GH.a / HOLDMAX; let s = '', c = ''; if (GH.on && f > .1 && GH.b && !hole) { const into = P.drift.dot(GH.n), name = GH.b.name; if (GH.over) { c = 'red'; s = `<b>Gravity exceeds your thrust</b><p>${name} pulls ${gees(GH.a)}, your thrusters give at most ${gees(HOLDMAX)} (${si(FMAX, 'N')}). You are falling inward at ${dist(Math.max(0, into))}/s.</p>`; } else { c = 'amber'; s = `<b>Particularly strong gravity</b><p>${name} pulls ${gees(GH.a)}: ${Math.round(f * 100)} % of your engines' limit (${si(FMAX, 'N')}). Leave the field as soon as you can.</p>`; } s += escapeG ? '<p class="act">Escaping… <kbd>Y</kbd> stops</p>' : '<button id="gesc">Escape the field <kbd>Y</kbd></button>'; }
     el.className = s ? 'on ' + c : ''; if (c !== gravSaid) { if (c === 'amber') say('Warning. Strong gravity. Leave the field as soon as possible.'); if (c === 'red') say('Danger. Gravity exceeds maximum thrust.', true); gravSaid = c; } if (el.dataset.s !== s) { el.dataset.s = s; el.innerHTML = s; const bt = el.querySelector('#gesc'); if (bt) bt.onmousedown = e => { e.stopPropagation(); startEscape(); }; } }
   { const el = $('#hole'); let s = ''; const nf = x => x < 1e5 ? Math.round(x).toLocaleString('en') : sci(x);
@@ -1682,7 +1701,7 @@ function hud(dt) {
       const pack=walk.pack ?? {charge:1};
       const status=astronaut.wake.ports.some(p=>p.level>.1) && !pack.locked ? ' · thrust' : pack.locked ? (pack.charge<.25 ? ' · recharging' : ' · release controls') : pack.delay>0 && pack.charge<1 ? ' · cooling' : '';
       const range=parkingDistance(walk,b);
-      surfaceHUD(e,walk,{
+      surfaceHUD(e,walk,{threat:threatMark(b),
         roverHint:walk.rover?'R dismount':!walk.parked?'R deploy':range<=boardingRange?'R remount':dist(range)+' · Shift+R recall',
         sea:!cave && swimmable(b) && b.terrain.raw(u)<-.2,oxygen:1-walkT/28800,time:span(Math.max(0,28800-walkT)),temperature:Math.round(Tl),
         pressure:pr.toFixed(pr<.1?3:2),gravity:(b.g/9.80665).toFixed(2),air:a?air:null,safe:ok,
@@ -1691,7 +1710,7 @@ function hud(dt) {
         pitch:walk.rover?Math.asin(THREE.MathUtils.clamp(V(0,0,-1).applyQuaternion(rover.quaternion).dot(u),-1,1))*57.3:0
       }); } else walkT = P.state === 'walk' ? walkT : 0; }
   const b = nb, on = P.state !== 'walk' && b && (alt < Math.max(b.atm ? b.atm.top * 1.6 : 0, Math.min(b.R * .4, 150000))); $('#alt').classList.toggle('on', !!on);
-  if (on) { const fA = P.state === 'walk' ? walk.pos.distanceTo(P.pos) : 0, hh = P.pos.distanceTo(b.pos) - b.R, d = b.atm ? Math.exp(-Math.max(0, hh) / b.atm.H) * b.atm.press : 0; $('#alt b').textContent = P.state === 'walk' ? dist(fA) + ' to ship' : P.state === 'landed' ? 'On the ground' : dist(Math.max(0, alt - 14)); const vs = upAt(b, P.pos).dot(D) * P.w + upAt(b, P.pos).dot(P.drift); $('#alt p').innerHTML = [P.state === 'fly' ? `${vs < 0 ? '↓' : '↑'} ${dist(Math.abs(vs))}/s` : '', `${b.name}, ${b.label.toLowerCase()}`, `Radius ${dist(b.R)}, gravity ${b.grav} g`, b.atm ? (d > 900 ? 'Crushing pressure' : d < .005 ? 'Edge of the atmosphere' : `Pressure ${d < .1 ? d.toFixed(3) : d.toFixed(2)} atm`) : 'No atmosphere', b.T !== undefined ? `${Math.round(b.T)} °C` : '', b.atm && b.kind === 'rock' && hh < b.atm.cloudH * 1.5 ? WEATHER[wx.f > .05 ? wx.k : 'clear'] : ''].filter(Boolean).join('<br>'); }
+  if (on) { const fA = P.state === 'walk' ? walk.pos.distanceTo(P.pos) : 0, hh = P.pos.distanceTo(b.pos) - b.R, d = b.atm ? Math.exp(-Math.max(0, hh) / b.atm.H) * b.atm.press : 0; $('#alt b').textContent = P.state === 'walk' ? dist(fA) + ' to ship' : P.state === 'landed' ? 'On the ground' : dist(Math.max(0, alt - 14)); const vs = upAt(b, P.pos).dot(D) * P.w + upAt(b, P.pos).dot(P.drift); $('#alt p').innerHTML = [P.state === 'fly' ? `${vs < 0 ? '↓' : '↑'} ${dist(Math.abs(vs))}/s` : '', `${b.name}, ${b.label.toLowerCase()}${threatMark(b)}`, `Radius ${dist(b.R)}, gravity ${b.grav} g`, b.atm ? (d > 900 ? 'Crushing pressure' : d < .005 ? 'Edge of the atmosphere' : `Pressure ${d < .1 ? d.toFixed(3) : d.toFixed(2)} atm`) : 'No atmosphere', b.T !== undefined ? `${Math.round(b.T)} °C` : '', b.atm && b.kind === 'rock' && hh < b.atm.cloudH * 1.5 ? WEATHER[wx.f > .05 ? wx.k : 'clear'] : ''].filter(Boolean).join('<br>'); }
   const l = $('#land'), t = inside ? cabinPrompt(inside) : gaze ? ['E', gazeFrom ? 'Leave the telescope' : 'Leave the orbit view'] : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
   { const e = $('#energy'), r = e.classList.contains('on') ? e.getBoundingClientRect().bottom + 18 : 230; $('#sheet').style.top = Math.max(230, r) + 'px'; } $('#reticle .hull').style.strokeDasharray = `${P.hull < 99 ? P.hull / 100 : 0} 1`;
 }
@@ -1848,6 +1867,7 @@ function touchState() {
     if (transit.isOpen) return { kind: 'transit', main: [B('open', 'Go', 'KeyE'), B('close', 'Cancel', '', { run: () => transit.close() })], top: [MENU[1]] };
     if (I.gun != null) return { kind: 'gun', main: [B('back', 'Leave the gun', 'KeyE')], holds: [H('fire', 'Fire', 'Space')], top: [MENU[1]] };
     if (I.buck) return { kind: 'seat', main: [B('exit', 'Outside view', 'KeyE'), B('person', 'Stand up', 'KeyU')], top: MENU };
+    if (harm.near) return { kind: 'mend', stick: true, main: [], holds: [H(harm.state(harm.near) === 'burning' ? 'flame' : 'wrench', harm.state(harm.near) === 'burning' ? 'Put out the fire' : 'Mend', 'KeyE')], tray: [view, out], top: MENU };
     const p = cabinPrompt(I), can = p && p[0] === 'E' ? B(p[1] === 'Transit' ? 'open' : 'hand', p[1], 'KeyE') : p && p[0] === 'U' ? B('seat', 'Sit down', 'KeyU') : null;
     const hand = ship.interior.hands, grab = hand.held ? B('down', 'Let go', '', { run: handAct }) : hand.aimed ? B('hand', 'Take ' + thing(hand.aimed).slice(4), '', { run: handAct }) : null, use = can && !/^(Take|Let go)/.test(p[1]) ? can : null;
     return { kind: 'cabin', stick: true, sprint: true, main: [grab, use].filter(Boolean), holds: [...(I.free ? [H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')] : []), ...(hand.held ? [H('throw', 'Throw', 'throw', v => { if (v) windT = performance.now(); else if (windT) throwIt(); })] : [])], tray: [view, out, B('seat', 'Pilot seat', '', { run: () => $('#visit-seat').click() }), B('person', 'Wardrobe', '', { run: () => $('#visit-wardrobe').click() })], top: MENU }; }
@@ -2006,4 +2026,4 @@ if (import.meta.env.DEV && devSurface !== null) {
     goSurface(b, devSurface === 'ship' ? 'ship' : 'walk');
   },200);
 }
-if (import.meta.env.DEV) window.__g = { set photo(f) { photo = f; }, best() { quality.sample = () => false; renderer.setPixelRatio(2); resize(); post.configure({ scale: 1, samples: 8, economy: false }); post.u.uSharp.value = 0; return [post.rt.width, post.rt.height, post.rt.samples]; }, set wx(v) { wxOver = v; }, set fog(v) { fogOver = v; }, title, begin, goStar, ship, elev, D, F, bots, HOST, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };
+if (import.meta.env.DEV) window.__g = { set photo(f) { photo = f; }, best() { quality.sample = () => false; renderer.setPixelRatio(2); resize(); post.configure({ scale: 1, samples: 8, economy: false }); post.u.uSharp.value = 0; return [post.rt.width, post.rt.height, post.rt.samples]; }, set wx(v) { wxOver = v; }, set fog(v) { fogOver = v; }, title, begin, goStar, ship, elev, D, F, bots, harm, HOST, laser, rockStats, quality, gpuTimer, holeView, shadows, props, rockHit: (b, blast) => { const t = performance.now(); const r = breakApart(b, st.earthT || 0, true, blast); console.log("breakApart", r, (performance.now() - t).toFixed(0) + "ms"); return r; }, devLand, goSurface, goAsteroid, adminMenu, laser, breakBody, keys, get camPos() { return camPos; }, st, P, V, LY, post, cam, stars, sky, shared, renderer, setAnchor, startLanding, stepOut, walk, gain, get bodies() { return bodies; }, get anchor() { return anchor; }, get alt() { return alt; }, get nb() { return nb; }, get mode() { return mode; }, get warp() { return warp; }, get avg() { return avg; }, get gamma() { return gamma; }, get target() { return target; }, set target(b) { target = b; }, set gaze(v) { gaze = v; gz = null; }, get glide() { return glide; }, set glide(v) { glide = v; }, get wx() { return wx; }, get list() { return lastList; }, get dbgGlide() { return dbgG; }, matchV, get matching() { return matching; }, matchRef, track, say, get tracking() { return tracking; }, FELT, ENG, buckle, get W() { return W; }, AMAX, safeR, CREW, get escapeG() { return escapeG; }, startEscape, GH, get inside() { return inside; }, get land() { return land; }, get site() { return site; }, pickSite, goInside, leaveInside, ACC, get THR() { return THR; }, tut, ship, get leaving() { return leaving; }, get coast() { return coast; }, leavePlanet, get hole() { return hole; }, get nearHole() { return nearHole; }, props, shadows, scene, afterTurn, saveTarget, speedAt, look, get D() { return D; }, get F() { return F; }, get locked() { return locked; }, get head() { return head; }, gearAt, gid, gearName, setSpeed, get picked() { return picked; }, gearPos, gals, gmap, get uni() { return uni; }, get cur() { return cur; }, uniPos, EN, SET, get hold() { return hold; }, get paused() { return paused; }, get hover() { return hover; }, get trip() { return trip; }, get beta() { return beta; } };
