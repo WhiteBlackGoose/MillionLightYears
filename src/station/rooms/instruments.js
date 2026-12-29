@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { of, PLASTIC, SOFT, GLASSY } from '../surface.js';
-import { Bin } from '../kit.js';
+import { Bin, round } from '../kit.js';
 import { moving, movingMesh } from '../moving.js';
 
 export const PI = Math.PI, H = PI / 2, TAU = 2 * PI, D = PI / 180, signs = [-1, 1];
@@ -48,13 +48,14 @@ function cover(k,f,x,y,z,w,h,d,c,e=0) {
   },f,x,y,z,w,h,d,c,e);
 }
 export function C(k,f,x,y,z,r,h,c,e=0,n=16) {
+  n=round(r,n);
   primitive(k,'c'+n,()=>new THREE.CylinderGeometry(1,1,1,n),f,x,y,z,r,h,r,c,e);
 }
 export function O(k,f,x,y,z,w,h,d,c,e=0,n=8) {
   primitive(k,'o'+n,()=>new THREE.SphereGeometry(1,n,Math.ceil(n*.6)),f,x,y,z,w,h,d,c,e);
 }
 export function T(k,f,r,t,c,e=0,n=32,arc=TAU) {
-  k.put(new THREE.TorusGeometry(r,t,5,n,arc),f,c,e);
+  k.put(new THREE.TorusGeometry(r,t,t>.05?10:t>.02?7:5,n,arc),f,c,e);
 }
 export function ring(k,f,y,r,t,c,e=0,n=32) { T(k,M(f,0,y,0,0,H),r,t,c,e,n); }
 export function block(k,f,x,y,z,w,h,d,c) {

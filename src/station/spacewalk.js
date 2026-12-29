@@ -2,6 +2,7 @@
 // ship's own metres (plan.js), so that the ship's flight carries one along.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { cameraOrbit } from '../free-look.js';
+import { stretch, twist } from './body.js';
 import { VOLS, volDist, SKIN, LOCK } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = new Quaternion(), H = .02;
 export const LINE = 130; // metres on the winch
@@ -64,7 +65,7 @@ export function stepSpace(I, inp, dt, line, { reel = false, touch = null } = {})
   // At its end the line gives a little, then turns one round.
   if (line.over > 0) { const to = line.lead(1), l = to.length(); if (l > 1e-3) { to.divideScalar(l); const out = -I.v.dot(to); I.v.addScaledVector(to, (line.over * 7 + Math.max(0, out) * 3.2) * dt); } }
   I.push = any; I.near = near; I.stroke = near && any && !I.held ? 1 : Math.max(0, I.stroke - dt * 1.6); I.held = any; I.touch = Math.max(0, I.touch - dt);
-  I.body.slerp(I.q, I.pov ? 1 : 1 - Math.exp(-dt * 5)).normalize();
+  jets.twist = twist(I, inp.roll * 1.4); stretch(I, dt);
   const n = Math.max(1, Math.ceil(I.v.length() * dt / .16)), h = dt / n, nrm = V(), at = V(), axis = V();
   for (let s = 0; s < n; s++) { I.p.addScaledVector(I.v, h); axis.copy(Y).applyQuaternion(I.body);
     const hit = (nn, d) => { I.p.addScaledVector(nn, d); const vn = I.v.dot(nn); if (vn < 0) { if (vn < -.7) { I.bump = Math.max(I.bump || 0, -vn); I.touch = .5; } I.v.addScaledVector(nn, -vn * 1.15); } };

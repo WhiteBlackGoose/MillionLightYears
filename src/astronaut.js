@@ -184,7 +184,44 @@ export function makeAstronaut() {
     drum(socket,trim,0,r*.62,0,r*.85,r*.86,r*.12);
     drum(socket,rubber,0,r*.71,0,r*.73,r*.73,r*.08);
     const fire=exhaust(socket,V(0,r*.77,0),V(0,1,0),r*.78,wake);
-    outlets.push((v,t,dt)=>fire(sign*v[component],t,dt));
+    // Rolling: the lift jets of opposite sides against each other.
+    const twist=component==='y'?sign*Math.sign(at[0]||parent.position.x):0;
+    outlets.push((v,t,dt)=>fire(sign*v[component]+twist*(v.twist||0),t,dt));
+  }
+  // A boot, over a foot: cut across every few centimetres from heel to toe.
+  // rows: z, half the width, bottom, top; the inner side runs straighter.
+  function boot(foot,s) {
+    const sole=[[.107,.03,-.088,-.066],[.099,.053,-.097,-.063],[.075,.066,-.1,-.06],[.035,.067,-.1,-.06],[-.005,.062,-.099,-.059],
+      [-.05,.069,-.1,-.06],[-.1,.08,-.1,-.061],[-.14,.083,-.1,-.062],[-.175,.074,-.096,-.062],[-.2,.054,-.09,-.063],[-.216,.026,-.082,-.066]];
+    const upper=[[.099,.022,-.066,-.03],[.09,.05,-.067,.04],[.06,.067,-.067,.075],[.02,.07,-.067,.079],[-.02,.069,-.067,.067],
+      [-.055,.071,-.067,.042],[-.095,.076,-.067,.015],[-.135,.077,-.067,-.006],[-.17,.068,-.067,-.02],[-.194,.049,-.066,-.034],[-.208,.022,-.066,-.05]];
+    const at=(rows,z)=>{ let i=1; while(i<rows.length-1 && rows[i][0]>z) i++; const a=rows[i-1],b=rows[i],t=THREE.MathUtils.clamp((z-a[0])/(b[0]-a[0]),0,1); return a.map((v,k)=>k?v+(b[k]-v)*t:z); };
+    // Part of the same shape, a little proud of it: caps, straps, seams.
+    const over=(from,to,out,low=null,n=5)=>Array.from({length:n},(_,i)=>{ const r=at(upper,from+(to-from)*i/(n-1)); return [r[0],r[1]+out,low??r[2],r[3]+out]; });
+    const last=(mat,rows,round,ends=true)=>{
+      const pos=[],index=[],n=28, bend=z=>-s*.012*Math.sin(THREE.MathUtils.clamp((z+.216)/.323,0,1)*Math.PI);
+      for(const [z,w,lo,hi] of rows) for(let i=0;i<n;i++) {
+        const t=i/n*Math.PI*2, c=Math.cos(t), q=Math.sin(t), f=v=>Math.sign(v)*Math.abs(v)**round;
+        pos.push(bend(z)+w*f(c)*(q>0?1-.1*q:1),(lo+hi)/2+(hi-lo)/2*f(q),z);
+      }
+      for(let k=1;k<rows.length;k++) for(let i=0;i<n;i++) { const a=(k-1)*n+i,b=(k-1)*n+(i+1)%n; index.push(a,a+n,b,b,a+n,b+n); }
+      if(ends) for(const k of [0,rows.length-1]) for(let i=1;i<n-1;i++) index.push(k*n,k*n+(k?i+1:i),k*n+(k?i:i+1));
+      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(index); g.computeVertexNormals(); add(foot,mat,g);
+    };
+    last(rubber,sole,.42);
+    last(trim,sole.map(([z,w,,hi])=>[z*.995,w+.002,hi-.009,hi+.001]),.35);
+    last(fabric,upper,.72);
+    last(shell,over(-.213,-.146,.005,-.064,7),.7);
+    last(rubber,over(-.149,-.143,.0065,-.064,2),.7);
+    last(shell,over(.103,.045,.005,-.064,6).map(r=>[r[0],r[1],r[2],Math.min(r[3],.018)]),.62);
+    last(orange,over(.1,.047,.0065,-.02,5).map(r=>[r[0],r[1],-.012,-.003]),.5);
+    for(const [z,mat] of [[-.103,trim],[-.062,trim]]) {
+      last(mat,over(z+.012,z-.012,.006,-.064,3),.7);
+      const r=at(upper,z); box(foot,metal,s*(r[1]*.62),r[3]-.004,z,.026,.012,.03,.004,-s*.42);
+    }
+    for(let i=0;i<9;i++) { const z=.088-i*.0345; if(i===3) continue; const [,w,low]=at(sole,z); box(foot,rubber,-s*.012*Math.sin((z+.216)/.323*Math.PI),low+.001,z,w*1.72,.011,.017,.003); }
+    band(foot,metal,.045,.08,.086,.03,.02); band(foot,rubber,.024,.083,.088,.014,.02);
+    line(foot,rubber,.007,[0,-.03,.103],[0,.02,.106],[0,.062,.1]);
   }
   const limbs=[];
   for(const s of [-1,1]) {
@@ -301,16 +338,7 @@ export function makeAstronaut() {
     }
     for(let j=0;j<3;j++) band(knee,fabric,-.327-j*.016,.078,.086,.011);
     const foot=joint(knee,0,-.392,0);
-    box(foot,rubber,0,-.075,-.056,.174,.059,.318,.023);
-    box(foot,fabric,0,-.033,-.061,.17,.1,.30,.043);
-    oval(foot,metal,0,-.026,-.14,.086,.051,.081);
-    box(foot,trim,0,-.006,.047,.169,.114,.115,.029);
-    for(let i=0;i<3;i++) box(foot,rubber,0,.009-i*.013,-.092-i*.016,.115,.008,.015,.003);
-    box(foot,metal,0,-.004,.101,.106,.032,.01);
-    band(foot,metal,.021,.086,.092,.04);
-    box(foot,metal,0,-.055,-.055,.176,.013,.314,.005);
-    for(let j=-2;j<=2;j++) box(foot,fabric,j*.028,-.087,.103,.013,.025,.008);
-    box(foot,rubber,0,-.018,.107,.09,.008,.004);
+    boot(foot,s);
     limbs.push({s,arm,elbow,thigh,knee,foot});
   }
   // Distinct rigid fittings follow their own joints. Hidden sets are skipped

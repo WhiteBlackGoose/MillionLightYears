@@ -2,6 +2,7 @@
 // windows, hatches, doors, the transit car, the pilot's capsule, everything in
 // the rooms (rooms/*.js) and the light on it, baked into the vertices.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V, clock } from '../glsl.js';
 import { nanoGlass } from '../glass-tube.js';
 import { tagLD } from '../ship.js';
@@ -109,7 +110,7 @@ export class Station {
       const out = [[0, 0], ...section(v.w, v.h, v.c), [v.w, 0], [-v.w, 0], [0, v.h], [0, -v.h]].map(q => leaves(...q)), s0 = Math.min(...out), s1 = Math.max(...out); if (s1 >= 8) continue;
       const P = v.a.clone().addScaledVector(v.t, e ? v.L - (s0 + s1) / 2 : (s0 + s1) / 2), deep = s1 - s0 + .3, S = new THREE.Shape(section(v.w + .34, v.h + .3, v.c + .2).map(q => new THREE.Vector2(...q))); S.holes.push(new THREE.Path(section(v.w - .06, v.h - .02, v.c).map(q => new THREE.Vector2(...q))));
       const m = new M4().makeBasis(v.side, v.up, V().crossVectors(v.side, v.up)).setPosition(P), kit = this.kits[v.id];
-      kit.bin.put(new THREE.ExtrudeGeometry(S, { depth: deep, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }).translate(0, 0, -deep / 2), m, 0x4a515d);
+      kit.bin.put(toCreasedNormals(new THREE.ExtrudeGeometry(S, { depth: deep, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }), .5).translate(0, 0, -deep / 2), m, 0x4a515d);
       for (const k of [-1, 1]) kit.bin.put(new THREE.BoxGeometry(.05, v.h * 1.3, deep + .08).translate(k * (v.w + .02), 0, 0), m, 0x9fdcff, 1.1);
     }
   }
@@ -119,7 +120,7 @@ export class Station {
       const S = new THREE.Shape(section(g.w + .05, g.h + .02, .6).map(([a, b]) => new THREE.Vector2(a, b + g.h))), o = new THREE.Path(); o.moveTo(-door, .02); o.lineTo(-door, top - .4); o.lineTo(-door + .4, top); o.lineTo(door - .4, top); o.lineTo(door, top - .4); o.lineTo(door, .02); o.closePath(); S.holes.push(o);
       const m = kit.at(s, 0, 0, -Math.PI / 2); kit.bin.put(new THREE.ExtrudeGeometry(S, { depth: .24, bevelEnabled: false }).translate(0, 0, -.12), m, 0xbfc4cb);
       const F = new THREE.Shape(), rim = (P, k) => { P.moveTo(-door - k, -.01); P.lineTo(-door - k, top - .4 + k * .4); P.lineTo(-door + .4 - k * .4, top + k); P.lineTo(door - .4 + k * .4, top + k); P.lineTo(door + k, top - .4 + k * .4); P.lineTo(door + k, -.01); }; rim(F, .2); { const p = new THREE.Path(); rim(p, 0); F.holes.push(p); }
-      kit.bin.put(new THREE.ExtrudeGeometry(F, { depth: .42, bevelEnabled: false }).translate(0, 0, -.21), m, 0x4a515d);
+      kit.bin.put(toCreasedNormals(new THREE.ExtrudeGeometry(F, { depth: .42, bevelEnabled: false }), .5).translate(0, 0, -.21), m, 0x4a515d);
       for (const k of [-1, 1]) kit.bin.put(new THREE.BoxGeometry(.04, 1.5, .44).translate(k * (door + .21), 1.2, 0), m, 0x9fdcff, 1.1);
       for (const k of [-1, 1]) kit.solid(kit.at(s, k * (g.w + door) / 2, g.h), .12, H / 2, (g.w - door) / 2 + .1); kit.solid(kit.at(s, 0, (H + top) / 2), .12, (H - top) / 2, door + .2); }
   }
@@ -164,7 +165,7 @@ export class Station {
     const slab = this.metal('#59616e', .5), edge = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb060').multiplyScalar(1.3) }), blade = this.metal('#8a95a3', .3); this.blades = []; this.irisRim = edge;
     for (const h of HATCHES) { const S = new THREE.Shape(); S.absarc(0, 0, h.R - .06, 0, Math.PI * 2); const o = new THREE.Path(); o.absarc(h.p.x - h.c.x, -(h.p.z - h.c.z), h.r, 0, Math.PI * 2, true); S.holes.push(o);
       if (h.R > 3) { const l = new THREE.Path(); l.absarc(LIFT_AXIS.x, -LIFT_AXIS.z, LIFT_AXIS.r, 0, Math.PI * 2, true); S.holes.push(l); }
-      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(S, { depth: .3, bevelEnabled: false, curveSegments: 48 }).rotateX(-Math.PI / 2), slab); g.position.set(h.c.x, h.p.y - .13, h.c.z); this.group.add(g);
+      const g = new THREE.Mesh(toCreasedNormals(new THREE.ExtrudeGeometry(S, { depth: .3, bevelEnabled: false, curveSegments: 72 }).rotateX(-Math.PI / 2), .5), slab); g.position.set(h.c.x, h.p.y - .13, h.c.z); this.group.add(g);
       for (const y of [.155, -.155]) { const t = new THREE.Mesh(new THREE.TorusGeometry(h.r + .06, .035, 6, 56).rotateX(Math.PI / 2), edge); t.position.set(h.p.x, h.p.y + y, h.p.z); this.group.add(t); }
       const N = 8, W = new THREE.Shape(); W.moveTo(0, 0); for (let i = 0; i <= 6; i++) { const a = (i / 6 - .5) * Math.PI * 2 / N; W.lineTo(Math.sin(a) * h.r * 1.02, Math.cos(a) * h.r * 1.02); } W.closePath(); const wg = new THREE.ExtrudeGeometry(W, { depth: .1, bevelEnabled: true, bevelSize: .008, bevelThickness: .02, bevelSegments: 1 }).rotateX(-Math.PI / 2).translate(0, -.05, 0);
       for (let i = 0; i < N; i++) { const b = new THREE.Mesh(wg, blade), a = i / N * Math.PI * 2; b.rotation.y = a; b.userData = { p: h.p, a, r: h.r }; this.group.add(b); this.blades.push(b); } }

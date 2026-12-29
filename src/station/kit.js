@@ -15,6 +15,10 @@ export class Bin {
     for (let i = 0; i < p.count; i++) { const j = flip ? i - i % 3 + [0, 2, 1][i % 3] : i; this.p.push(p.getX(j), p.getY(j), p.getZ(j)); this.n.push(n.getX(j), n.getY(j), n.getZ(j)); this.c.push(tmp.r, tmp.g, tmp.b); this.k.push(e, kind, 0, 0); } }
 }
 
+// Sides for a round thing of radius r: its outline stays within a finger's
+// breadth of a true circle (far less for thin ones). Up to six: corners are meant.
+export const round = (r, n) => n <= 6 || r < .05 ? n : Math.max(n, Math.min(64, Math.ceil(Math.PI / Math.acos(1 - Math.min(.5, .0035 / r + .0022)))));
+
 export class Kit {
   constructor(station, room) {
     this.st = station; this.room = room; this.bin = new Bin(); this.lights = []; this.group = new THREE.Group(); this.group.name = room.id; this.ticks = [];
@@ -41,11 +45,11 @@ export class Kit {
   // A box with its edges taken off, for padded and moulded things.
   soft(m, w, h, l, col, r = .06, glow = 0, x = 0, y = 0, z = 0) { r = Math.min(r, w / 2.01, h / 2.01, l / 2.01); const S = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; S.moveTo(-a, -h / 2); S.lineTo(a, -h / 2); S.lineTo(w / 2, -b); S.lineTo(w / 2, b); S.lineTo(a, h / 2); S.lineTo(-a, h / 2); S.lineTo(-w / 2, b); S.lineTo(-w / 2, -b); S.closePath();
     const g = new THREE.ExtrudeGeometry(S, { depth: l - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * .8, bevelOffset: -r * .8, bevelSegments: 2 }); this.put(g.translate(x, y, z - l / 2 + r), m, col, glow); }
-  cyl(m, r0, r1, h, col, glow = 0, n = 20, x = 0, y = 0, z = 0, open = false) { this.put(new THREE.CylinderGeometry(r1, r0, h, n, 1, open).translate(x, y, z), m, col, glow); }
+  cyl(m, r0, r1, h, col, glow = 0, n = 20, x = 0, y = 0, z = 0, open = false) { n = round(Math.max(r0, r1), n); this.put(new THREE.CylinderGeometry(r1, r0, h, n, 1, open).translate(x, y, z), m, col, glow); }
   ball(m, r, col, glow = 0, n = 20, x = 0, y = 0, z = 0) { this.put(new THREE.SphereGeometry(r, n, Math.ceil(n * .6)).translate(x, y, z), m, col, glow); }
-  torus(m, R, r, col, glow = 0, n = 40, arc = Math.PI * 2) { this.put(new THREE.TorusGeometry(R, r, 8, n, arc), m, col, glow); } // in the local XY plane
+  torus(m, R, r, col, glow = 0, n = 40, arc = Math.PI * 2) { this.put(new THREE.TorusGeometry(R, r, r > .05 ? 12 : 8, n, arc), m, col, glow); } // in the local XY plane
   // A pipe or cable through points given as frames or vectors in ship metres.
-  pipe(points, r, col, glow = 0, n = 6) { const P = points.map(p => p.isMatrix4 ? V().setFromMatrixPosition(p) : p); this.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, false, 'catmullrom', .2), Math.max(2, P.length * 4), r, n), new M4(), col, glow); }
+  pipe(points, r, col, glow = 0, n = 6) { const P = points.map(p => p.isMatrix4 ? V().setFromMatrixPosition(p) : p); this.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, false, 'catmullrom', .2), Math.max(2, P.length * (P.length > 2 ? 6 : 2)), r, r > .03 ? Math.max(n, 10) : Math.max(n, 7)), new M4(), col, glow); }
   // Hand rail between two frames, with standoffs along `out` (a frame's -Z).
   rail(a, b, col = PAL.blue) { const A = V().setFromMatrixPosition(a), B = V().setFromMatrixPosition(b), n = Math.max(2, Math.round(A.distanceTo(B) / .9) + 1); this.pipe([A, A.clone().lerp(B, .5), B], .019, col, 0, 6);
     for (let i = 0; i < n; i++) { const m = new M4().extractRotation(a).setPosition(A.clone().lerp(B, i / (n - 1))); this.box(m, .05, .05, .11, PAL.steel, 0, 0, 0, .055); } }

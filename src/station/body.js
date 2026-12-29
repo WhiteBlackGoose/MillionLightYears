@@ -33,10 +33,21 @@ export class Solids {
 
 export const newBody = () => ({ p: CAPS.clone(), v: V(0, 0, 0), q: new Quaternion(), body: new Quaternion(), pitch: 0, buck: true, mx: 0, my: 0, room: null, ground: false, free: false, touch: 0, stroke: 0, spin: V(0, 0, 0) });
 
+// The suit follows the view, and stretches out head first along the flight:
+// the same in the rooms and outside.
+export function stretch(I, dt) {
+  const s = I.v.length(), lean = I.pov ? 0 : MathUtils.smoothstep(s, .8, 5) * 1.12, dir = s > .1 ? I.v.clone().divideScalar(s) : V(0, 0, 0), w = q1.copy(I.q);
+  const lf = dir.dot(V(0, 0, -1).applyQuaternion(I.q)), ls = dir.dot(X.clone().applyQuaternion(I.q));
+  w.multiply(q0.setFromAxisAngle(X, -lean * MathUtils.clamp(lf, -.35, 1))).multiply(q0.setFromAxisAngle(Z, -lean * .45 * ls));
+  I.body.slerp(w, I.pov ? 1 : 1 - Math.exp(-dt * 3.4)).normalize();
+}
+// The jets that start and stop a roll; an even one needs none.
+export const twist = (I, want) => { const d = want - I.spin.z; return Math.abs(d) < .12 ? 0 : MathUtils.clamp(d * 16, -26, 26); };
+
 // inp: { f, r, u, roll, run, dyaw, dpitch }; grav: felt gravity (m/s²).
 export function stepBody(I, grav, inp, dt, open, solids) {
   const gm = grav.length(), heavy = gm > .15, up = heavy ? grav.clone().divideScalar(-gm) : null;
-  I.free = !heavy;
+  I.free = !heavy; I.jets = null;
   // Look. On the feet: yaw about the vertical and pitch. Floating: all axes,
   // with a little inertia, and a slow return to the room's own level.
   if (heavy) {
@@ -72,11 +83,8 @@ export function stepBody(I, grav, inp, dt, open, solids) {
       const side = I.v.clone().addScaledVector(a, -I.v.dot(a)); I.v.addScaledVector(side, -(1 - Math.exp(-dt * 1.7))); if (reach && !I.held) I.stroke = 1; }
     else I.v.multiplyScalar(Math.exp(-dt * (reach ? 1.5 : .28)));
     I.held = any; I.stroke = Math.max(0, I.stroke - dt * 1.6);
-    // The suit follows the view, and stretches out head first along the flight.
-    const s = I.v.length(), lean = I.pov ? 0 : MathUtils.smoothstep(s, .8, 5) * 1.12, dir = s > .1 ? I.v.clone().divideScalar(s) : fw, w = q1.copy(I.q);
-    const lf = dir.dot(V(0, 0, -1).applyQuaternion(I.q)), ls = dir.dot(X.clone().applyQuaternion(I.q));
-    w.multiply(q0.setFromAxisAngle(X, -lean * MathUtils.clamp(lf, -.35, 1))).multiply(q0.setFromAxisAngle(Z, -lean * .45 * ls));
-    I.body.slerp(w, I.pov ? 1 : 1 - Math.exp(-dt * 3.4)).normalize();
+    I.jets = any && !reach ? a.multiplyScalar(15) : a.set(0, 0, 0); I.jets.twist = twist(I, inp.roll * 1.7);
+    stretch(I, dt);
   }
   // Never through a wall, however fast: short steps, three points of the body.
   const n = Math.max(1, Math.ceil(I.v.length() * dt / .16)), h = dt / n; I.ground = false;

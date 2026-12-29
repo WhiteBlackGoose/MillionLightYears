@@ -949,6 +949,8 @@ function evaEnd(I) { I.eva = null; lock.drop(); ship.setInside(true); ship.inter
 function reelIn() { const E = inside?.eva; if (!E) return; E.reel = !E.reel; E.stuck = 0; audio.tone(E.reel ? 160 : 120, .3, .07, 'sawtooth', E.reel ? 240 : 80); toast(E.reel ? 'The winch pulls you in · F stops it' : 'Winch stopped'); }
 // The suit's flashlight, on the ground and in space: L, aimed where you look.
 function suitLamp() { walk.torch = !walk.torch; toast(walk.torch ? 'Flashlight on' : 'Flashlight off'); audio.tone?.(880, .05, .03, 'square', 880); }
+// Weightless aboard: the same jets as outside, in the suit's own axes.
+const cabinJets = I => { if (!I.free || I.buck || !I.jets) return null; const t = I.jets.twist; I.jets.applyQuaternion(I.body.clone().invert()); I.jets.twist = t; return I.jets; };
 const evaIn = V(), evaOut = V();
 // The finer parts of the hull: station metres to the ship's place and back.
 const touchHull = (p, r) => { evaIn.set(p.x, p.z, -p.y).applyQuaternion(camQ); const n = exterior.shipOnly(evaIn, r); if (!n) return false; evaIn.applyQuaternion(evaOut.q); p.set(evaIn.x, -evaIn.z, evaIn.y); return true; };
@@ -958,7 +960,7 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   if (E.reel && (inp.f || inp.r || inp.u) && E.t - (E.t0 || 0) > .4 && !inLock(I.p)) { E.reel = false; toast('Winch stopped'); }
   const n = Math.max(1, Math.ceil(dt / .02)), h = dt / n; let jets = null;
   for (let i = 0; i < n; i++) { jets = stepSpace(I, i ? { ...inp, dyaw: 0, dpitch: 0 } : inp, h, lock.line, { reel: E.reel, touch: i ? null : touchHull }); lock.line.step(V(0, -.12, .16).applyQuaternion(I.body).add(I.p), h, E.reel ? 9 : 0); }
-  E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert());
+  { const t = jets.twist || 0; E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert()); E.jets.twist = t; }
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
 function useSpot() { const I = inside; if (I.ride) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
@@ -1389,7 +1391,7 @@ function weatherStep(dt, dens, inAir, h, move) {
 let gravSaid = '', walkT = 0, THR = 0, cloudIn = 0, takeT = 0, kickF = 0; const shipRel = V(), u_fog = V(), camMove = V(), lastCam = V(), camQ = new THREE.Quaternion();
 function camera(dt, move) {
   ship.group.quaternion.copy(P.q).multiply(dq.setFromEuler(eul.set(0, 0, P.state === 'fly' ? P.roll : 0)));
-  if (P.state !== 'walk' && !evaOn() && astronaut.wake.points.visible) astronaut.wake.reset();
+  if (P.state !== 'walk' && !evaOn() && !(inside?.free && !inside.buck) && astronaut.wake.points.visible) astronaut.wake.reset();
   rover.visible=false; hazeShell.visible=false;
   crosshair.hidden=P.state!=='walk' || !walk.rover || dead || !helpHidden();
   if(P.state!=='walk' || !walk.rover || dead) {salvo.clear();keys.roverTap=keys.roverFire=false;}
@@ -1509,8 +1511,9 @@ function camera(dt, move) {
     // braking and turns): one falls to a floor or floats, never to a wall.
     { const pull = Math.max(0, -gI.y); I.weight = pull > (I.weight ? .35 : .9); gI.set(0, I.weight ? -Math.min(pull, 14) : 0, 0); }
     if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
+    const afloat = !!I.eva || I.free && !I.buck;
     const mv = ok && !I.ride && !transit.isOpen && I.gun == null, look0 = I.gun == null && !transit.isOpen;
-    const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD && !I.eva || keys.ArrowRight ? 1 : 0) - (keys.KeyA && !I.eva || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ || keys.KeyA && I.eva ? 1 : 0) - (keys.KeyR || keys.KeyD && I.eva ? 1 : 0) : 0, // outside A and D roll, as they do the ship
+    const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD && !afloat || keys.ArrowRight ? 1 : 0) - (keys.KeyA && !afloat || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ || keys.KeyA && afloat ? 1 : 0) - (keys.KeyR || keys.KeyD && afloat ? 1 : 0) : 0, // weightless, A and D roll, as they do the ship
       run: keys.ShiftLeft, dyaw: look0 ? -I.mx * .0022 : 0, dpitch: look0 ? -I.my * .0022 : 0 };
     if (look0) I.mx = I.my = 0; // used up: the view stops when the mouse does
     if (mv && fingers) { inp.f ||= fingers.stick.y; inp.r ||= fingers.stick.x; }
@@ -1533,8 +1536,9 @@ function camera(dt, move) {
     const speed=I.buck || I.ride || I.free?0:Math.hypot(I.v.x,I.v.z);
     astronaut.view.free=I.free && !I.buck && !I.ride?{speed:I.v.length(),stroke:I.stroke,near:I.near}:null;
     astronaut.view.pov += ((walk.pov && !I.buck ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10); astronaut.view.hold = inn.hands.hold;
-    astronaut.animate(dt,speed,false,I.eva?.jets||null,I.buck,I.buck);
-    if(I.eva){ lock.drawLine(); astronaut.wake.update(dt,suit,V(I.v.x,I.v.z,-I.v.y).applyQuaternion(camQ),0); astronaut.wake.points.visible&&=suit.visible; }
+    astronaut.animate(dt,speed,false,I.eva?.jets||cabinJets(I),I.buck,I.buck);
+    if(I.eva) lock.drawLine();
+    if(I.eva || I.free && !I.buck){ astronaut.wake.update(dt,suit,V(I.v.x,I.v.z,-I.v.y).applyQuaternion(camQ),0); astronaut.wake.points.visible&&=suit.visible; }
     { const H = inn.hands, able = ok && !I.buck && !I.eva && I.gun == null && !dead; if (!able && H.held) { H.drop(); windT = 0; }
       if (able && !I.ride) H.look(I, eye, V(0, 0, -1).applyQuaternion(qc), feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(I.body), 1.5), dt); else H.aimed = null;
       const back = cabinQ.clone().invert(), palm = astronaut.palm(V()).applyQuaternion(back).add(eye); H.step(dt, palm, I.body); $('#grabdot').className = able && !I.ride && !transit.isOpen && walk.pov ? H.aimed || H.held ? 'on near' : 'on' : ''; $('#grabdot').style.setProperty('--w', H.held ? windUp() : 0); }
@@ -1651,7 +1655,7 @@ function cabinPrompt(I){
   if(H.held)return ['E','Let go of '+thing(H.held)+' · Hold click to throw'];
   if(H.aimed)return ['E','Take '+thing(H.aimed)];
   if(I.p.distanceTo(CAPS)<3.4)return ['U','Buckle in'];
-  if(I.free && I.idleT<9)return ['0 g','WASD push · Space X up down · Shift harder'];
+  if(I.free && I.idleT<9)return ['0 g','W S push · A D roll · Space X up down · ← → sideways · Shift harder'];
   return null;
 }
 function hud(dt) {
