@@ -103,7 +103,7 @@ ${hullBody}
     `).replace('#include <logdepthbuf_fragment>', '#ifndef ABOARD\n#include <logdepthbuf_fragment>\n#endif')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;\n{vec3 nw=inverseTransformDirection(normal,viewMatrix);reflectedLight.directDiffuse+=diffuseColor.rgb*floods(vPlace,nw);if(uLampOrigin.w>.5)reflectedLight.directDiffuse+=diffuseColor.rgb*headlight(vPlace,nw);}')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(rough,.05,1.);diffuseColor.rgb=max(diffuseColor.rgb,vec3(0.));')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\n#ifdef RELIEF\nnormal=normalize(normal+gT);\n#endif\n#endif')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*glow;');
   };

@@ -107,8 +107,9 @@ vec2 relief(vec2 st,vec2 x,vec2 y,vec3 a,vec3 b,vec3 eye,vec3 sun,float k,out fl
  float up=max(dot(eye,N),.18);vec2 go=-vec2(dot(eye,S),dot(eye,B))/up*k;float z=0.,D=.064,was=0.,h=0.;vec2 q=st;
  for(int i=0;i<14;i++){h=deep(q);if(z>=h)break;was=h-z;z+=D/14.;q=st+go*z;}
  if(z>0.&&z>=h){float o=z-h;z-=D/14.*o/max(o+was,1e-5);q=st+go*z;}
- const float s=.003;float h0=deep(q);gT=((deep(q+vec2(s,0.))-deep(q-vec2(s,0.)))*S+(deep(q+vec2(0.,s))-deep(q-vec2(0.,s)))*B)/(2.*s)*k;
- float su=dot(sun,N);if(su>.03){vec2 to=vec2(dot(sun,S),dot(sun,B))/max(su,.12);float dark=0.;for(int i=1;i<7;i++){float r=h0*float(i)/7.;dark=max(dark,h0-r-deep(q+to*r));}lit=1.-k*smoothstep(.0008,.004,dark);}
+ const float s=.003;float h0=deep(q);gT=((deep(q+vec2(s,0.))-deep(q-vec2(s,0.)))*S+(deep(q+vec2(0.,s))-deep(q-vec2(0.,s)))*B)/(2.*s)*k;gT*=min(1.,1.1/max(length(gT),1e-4));
+ float su=dot(sun,N);lit=mix(1.,smoothstep(0.,.05,su),k); // the plate's own back keeps the sun off its gaps
+ if(su>.03){vec2 to=vec2(dot(sun,S),dot(sun,B))/max(su,.12);float dark=0.;for(int i=1;i<7;i++){float r=h0*float(i)/7.;dark=max(dark,h0-r-deep(q+to*r));}lit*=1.-k*smoothstep(.0008,.004,dark);}
  return q;}`;
 export const hullBody = /* glsl */`{
  float px=max(length(dFdx(st0)),length(dFdy(st0))),near=1.-smoothstep(.004,.014,px),mid=1.-smoothstep(.02,.055,px),ld=log2(px*512.+1e-6);
@@ -121,7 +122,9 @@ export const hullBody = /* glsl */`{
    if(r>.42){vec2 h=T*.5,q=abs((f-.5)*T);float w=max(q.x-h.x*.62,q.y-h.y*.55);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.004,.009+px,abs(w)))*mid;gH+=.004*smoothstep(.006,-.006,w)*mid*flatK;}
    diffuseColor.rgb*=1.-.3*exp(-d*14.)*(.4+a.b)*mid;
    if(near>0.&&d<.08){float o=mod(e.x<e.y?st.y:st.x,.19)-.095,s=length(vec2(o,d-.055));diffuseColor.rgb*=1.-.4*(1.-smoothstep(.009,.013+px,s))*near;gH+=.002*(1.-smoothstep(.006,.012,s))*near*flatK;
-    float chip=(1.-smoothstep(0.,.03*a.b,d-.012))*smoothstep(.5,.62,a.r)*near;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.4,.42),chip*.7);shine=mix(shine,.9,chip);}
+    float chip=(1.-smoothstep(0.,.03*a.b,d-.012))*smoothstep(.5,.62,a.r)*smoothstep(.009,.014,d)*near;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.4,.42),chip*.7);shine=mix(shine,.9,chip);}
+   // Down in a gap: dark and dull, whatever the plates around it are.
+   float pit=(1.-smoothstep(.009,.014,d))*mid;diffuseColor.rgb*=1.-.75*pit;shine*=1.-pit;rough=mix(rough,.95,pit);
    diffuseColor.rgb*=1.-.22*smoothstep(.55,.85,textureLod(uGrain,vec2(st.x*.9,st.y*.03),ld-.2).b)*(1.-f.y)*mid;
   }
   rough=clamp(rough,.12,1.);
