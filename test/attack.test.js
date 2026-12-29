@@ -61,3 +61,9 @@ test('hard: they come everywhere and often; easy leaves peaceful worlds alone',(
   const seen=level=>{HOST.level=level;let n=0;const g=game({threat:0}),ids=new Set();for(let t=0;t<240;t+=2){g.run(2);for(const m of g.bots.bots)ids.add(m.id);}n=ids.size;HOST.level='normal';return n;};
   assert.equal(seen('easy'),0);assert.ok(seen('hard')>3);assert.deepEqual(Object.values(LEVELS).map(l=>l.name),['Easy','Medium','Hard']);assert.ok(LEVELS.hard.every*2<LEVELS.normal.every);
 });
+test('a pistol shot ends where the sight was: on the ground, on a tree, never behind it',()=>{
+  const g=game({threat:0,state:'walk',inside:false}),{c,bots}=g;HOST.level='easy';HOST.on=false;const ends=[];bots.probe=e=>ends.push(e.clone());bots.update(c);
+  const from=V(160,R+1.6,0),ground=V(200,Math.sqrt(R*R-200*200),0);
+  for(const [t,stop] of [[ground,0],[ground,ground.distanceTo(from)+.1],[V(190,R+4,0),V(190,R+4,0).distanceTo(from)]]){c.handGun={p:from.clone(),dir:t.clone().sub(from).normalize(),stop};bots.update(c);c.handGun=null;for(let i=0;i<5;i++)bots.update(c);const e=ends.at(-1);assert.ok(e.distanceTo(t)<1,`${e.distanceTo(t)} m off`);}
+  assert.equal(ends.length,3);HOST.on=true;HOST.level='normal';
+});

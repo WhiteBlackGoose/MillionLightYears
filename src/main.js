@@ -41,7 +41,8 @@ import * as THREE from 'three';
 import { clock, V, C, rng } from './glsl.js';
 import { C0, LY, AU, FAR, shared, mat, REL, dist, span, FAR_ABOARD } from './core.js';
 import { Post } from './post.js';
-import { Patient } from './patient.js';
+import { Patient, Slots } from './patient.js';
+import { consume, EDIBLE, GARDENS, HUNGRY, PICK } from './food.js';
 import { Battle } from './combat/battle.js';
 import { Sky, skyMesh } from './sky.js';
 import { Universe } from './universe.js';
@@ -50,7 +51,7 @@ import { GMap } from './map.js';
 import { Stars, starName, starClass, starRadius } from './stars.js';
 import { buildSystem, materialize, dematerialize, WEATHER } from './system.js';
 import { shipLaser } from './laser.js';
-import { hostiles, HOST, saveHost, LEVELS, KINDS_UI } from './hostiles.js';
+import { hostiles, HOST, saveHost, nextLevel, LEVELS, KINDS_UI } from './hostiles.js';
 import { HoleView } from './holes.js';
 import { splitBody, spinAt, kickAt, components, pieceBodies } from './split.js';
 import { pump, Terrain } from './terrain.js';
@@ -158,7 +159,7 @@ const sunL = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereL
 // Light of the system's star at distance d, 1 where Earth would be.
 let sunNow = 3;
 const starShare = d => Math.min(1.7, Math.pow((anchor?.k === 'star' ? anchor.L : 1) * (AU / Math.max(d, 1e9)) ** 2, .3));
-const cabinLamp = new THREE.PointLight('#fff0de', 22, 13, 1.5); cabinLamp.visible = false; scene.add(cabinLamp);
+const cabinLamp = new THREE.PointLight('#fff0de', 22, 13, 1.5); cabinLamp.visible = false; cabinLamp.name = 'Cabin lamp'; scene.add(cabinLamp);
 // plasma sheath on atmospheric entry
 const plasma = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20).scale(6.6, 2.6, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: clock, uI: { value: 0 } }, vertexShader: 'varying vec3 vP,vN,vV;void main(){vP=position;vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vP,vN,vV;uniform float uTime,uI;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));float n=.6+.4*sin(vP.x*3.+uTime*31.)*sin(vP.z*2.-uTime*47.);float e=pow(f,3.)*smoothstep(3.,-6.,vP.z)*n;gl_FragColor=vec4(mix(vec3(1.,.25,.05),vec3(1.,.7,.4),e)*e*uI*1.8,1.);}' })); ship.group.add(plasma); tagLD(plasma);
 // unresolved planets and the local star's glare
@@ -220,7 +221,8 @@ function saveData() { return { crew: st.crew, outfit:st.outfit, suit:st.suit, la
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } }; }
 const saveNow = () => { if ((mode === 'flight' || mode === 'map') && !warp && !dead && started && anchor) persist(); };
 setInterval(saveNow, 3000); addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
-let hover = null, hovT = 0, sheetOn = true, sheetKey = null, sheetHost = false;
+let hover = null, hovT = 0, sheetOn = true, sheetKey = null, sheetHost = false, infoAt = 0, infoOf = '';
+const INFO = 11000; // ms the facts about a place stay in view; I brings them back
 let mode = 'title', uni, cur, anchor, sys, bodies = [], target = null, gaze = false, glide = false, warp = null, dead = 0, started = false;
 const gal = V(), sysG = new THREE.Group(); scene.add(sysG);
 let flash = 0, flashC = V(1, 1, 1), shake = 0, near = [], nb = null, alt = Infinity, nearD = Infinity, gamma = 1, beta = 0, yearsShip = 0;
@@ -452,7 +454,7 @@ function armStep(dt, b, suit, able) {
   if (!shot) return;
   const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(V().crossVectors(dir, up).normalize(), .24).addScaledVector(dir, .75); }, from = muzzle(V()), d = away > 2.5 ? target.clone().applyQuaternion(q).add(b.pos).sub(from).normalize() : dir.clone();
   shake = Math.max(shake, shot === 'blast' ? .16 : .04); audio.shot?.(shot);
-  if (shot === 'pistol') handShot = { p: from, dir: d, at: muzzle };
+  if (shot === 'pistol') handShot = { p: from, dir: d, at: muzzle, stop: away > 2.5 && target.distanceTo(eye) < 2990 ? target.clone().applyQuaternion(q).add(b.pos).distanceTo(from) + .1 : 0 };
   else { const p = from.sub(b.pos).applyQuaternion(qi), v = d.applyQuaternion(qi); salvo.lob(p, v, target); tellCharge(b, 'blast', p, v, target); }
 }
 // Charges by hand, out of the rover and the ship's missiles, told to the others (combat/battle.js).
@@ -477,12 +479,12 @@ function botsStep(dt) {
   showArms(P.state === 'walk' && !inside && !walk.rover && !walk.diving && !walk.swimming && !dead && mode === 'flight');
   if (!paused && mode === 'flight') suitStep(dt);
   { const u = nb?.terrain && alt < 2e5 ? upAt(nb, P.pos) : null, air = nb?.atm ? Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H) * nb.atm.press * 2) : 0;
-    const burn = harm.step({ dt, I: inside, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; banner('Too hot', 'The crew pulled you out of the fire.'); goInside('pilot'); } }
+    const burn = harm.step({ dt, I: inside, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0) pain('Burnt by the fire aboard', burn); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; carried('The crew pulled you out'); goInside('pilot'); } }
   const walking = P.state === 'walk', free = !paused && !dead && !warp && helpHidden();
   bots.update({ dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
     aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, walkPos: walk.pos, rover: !!walk.rover,
     ...(gunFires() ? { aimDir: gunDir.clone().applyQuaternion(ship.group.quaternion), gunFrom } : {}), shipGun: gunFires() || weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
-    people: multi.host && multi.live ? crewOut() : null, hit: (a, dir, kind, h, id) => { if (kind !== 'ship' && id !== 'me') battle.ouch(id, a, dir, kind); else playerHit(a, dir, kind, h); }, say, toast }); handShot = null; battle.step(performance.now());
+    people: multi.host && multi.live ? crewOut() : null, hit: (a, dir, kind, h, id, by) => { if (kind !== 'ship' && id !== 'me') battle.ouch(id, a, dir, kind, by); else playerHit(a, dir, kind, h, by); }, say, toast }); handShot = null; battle.step(performance.now());
 }
 // ---------- the suit (suit.js): air, power, health, and the place around it
 const visor = new SuitHud($('#hud')), suitOf = () => st.suitNow ||= newSuit(st.suit);
@@ -494,11 +496,12 @@ function suitStep(dt) {
   const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
   const d = stepSuit(s, dt, { aboard: !out && !eva, rover: out && !!walk.rover, breathable: !!around?.breathable, temp: around?.temp, radiation: around?.radiation, lamp: !!walk.torch }, bots.suit.hp);
-  st.suit = { o2: s.o2, power: s.power, rover: s.rover };
+  st.suit = { o2: s.o2, power: s.power, rover: s.rover, food: s.food };
   if (d > 0) bots.suit.hp = Math.min(100, bots.suit.hp + d);
-  else if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { banner('Suit empty', 'The crew pulled you back aboard.'); if (inside?.eva) { inside.p.copy(LOCK.mid); inside.v.set(0, 0, 0); lock.reset(); evaEnd(inside); } else goInside('pilot'); } }
+  if (d < 0) pain(!out && !eva && s.food <= 0 ? 'Hunger' : s.o2 <= 0 ? 'No air left' : s.power <= 0 ? 'Suit without power' : around?.radiation > 60 ? 'Radiation' : around?.temp > 45 ? 'Heat' : around?.temp < -10 ? 'Cold' : 'Suit failure', -d);
+  if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { carried('The crew pulled you back aboard'); if (inside?.eva) { inside.p.copy(LOCK.mid); inside.v.set(0, 0, 0); lock.reset(); evaEnd(inside); } else goInside('pilot'); } }
   if (s.power <= 0 && walk.torch) { walk.torch = false; toast('Batteries empty'); }
-  for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
+  for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low'], ['food', 'Hungry']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
 }
 // The others of the crew, in ship metres aboard or in the turning frame of the ground.
 const others = k => !multi.on ? [] : [...multi.peers.entries()].filter(([, p]) => p.now?.k === k && (k === 'in' || p.now.b === nb?.name)).map(([id, p]) => ({ id, name: p.name, p: { x: p.now.p[0], y: p.now.p[1], z: p.now.p[2] }, sit: !!(p.now.f & FLAG.sit), gun: !!(p.now.f & FLAG.gun), still: !!(p.now.f & (FLAG.ride | FLAG.seat | FLAG.rover)) }));
@@ -522,26 +525,42 @@ function shipMap() {
 function drawVisor() {
   const body = P.state === 'walk' && !inside || inside && !inside.buck && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
   if (walking && around) { const u = upAt(nb, walk.pos), f = V(0, 0, -1).applyQuaternion(cam.quaternion), n = V(0, 1, 0).addScaledVector(u, -u.y), e = n.clone().cross(u); wind = around.windTo - Math.atan2(f.dot(e), f.dot(n)); }
+  drawFood(!!body && !dead && mode === 'flight');
   visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: walk.pack?.charge ?? 1, locked: !!walk.pack?.locked, rover: walking && !!walk.rover, env: phone ? null : around, g: walking ? nb.g / 9.80665 : (inside?.g || 0) / 9.80665, wind,
     map: inside && !phone ? shipMap() : null,
     ways: walking && !cave ? props.guide(walk.pos, cam.getWorldDirection(V()), upAt(nb, walk.pos), P.pos, nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))).map(way).join('') + threatMark(nb) : '' });
 }
 const heldKit = () => { const H = ship.interior.hands; return H?.held?.obj.userData.what === 'first-aid kit' ? H.held.obj.userData : null; };
 function healUp() { const k = heldKit(); if (!k) return false; if (!useKit(suitOf(), k, performance.now() / 1000, bots.suit.hp)) return false; toast('Patching up'); audio.tone(420, .5, .08, 'sine', 840); return true; }
+// ---------- eating and drinking (food.js): what one holds, or something ripe in the gardens
+let pickAt = 0; const heldFood = () => { const o = ship.interior.hands?.held; return o && EDIBLE[o.obj.userData.what] ? o : null; };
+const ripe = () => !!inside && !inside.ride && !inside.eva && GARDENS.has(inside.room?.id) && suitOf().food < .97;
+function eat() { const o = heldFood(), s = suitOf(), now = performance.now() / 1000; if (!o) return false; const what = o.obj.userData.what, r = consume(s, o.obj.userData, now); if (!r) { toast('Empty · it fills up again'); return true; }
+  if (r === 'eaten') { ship.interior.hands.drop(); ship.interior.loose.eat(o, EDIBLE[what].gone); audio.tone(190, .09, .07, 'triangle', 120); setTimeout(() => audio.tone(170, .09, .06, 'triangle', 110), 190); } else audio.tone(300, .35, .05, 'sine', 520); return true; }
+function pickRipe() { if (!ripe()) return false; const now = performance.now(); if (now < pickAt) { toast('Nothing ripe here just now'); return true; } pickAt = now + PICK.wait * 1000; const s = suitOf(); s.food = Math.min(1, s.food + PICK.fill); audio.tone(420, .07, .05, 'triangle', 260); setTimeout(() => audio.tone(180, .09, .06, 'triangle', 115), 220); toast('Fresh from the plant'); return true; }
+// The gauge at the left edge.
+const foodEl = document.createElement('div'); foodEl.id = 'food'; foodEl.setAttribute('role', 'img'); foodEl.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="bed" cx="24" cy="24" r="20"/><circle class="val" cx="24" cy="24" r="20" pathLength="1" transform="rotate(-90 24 24)"/><path class="s" d="M24 19c-2.500-3.500-10-3-10 4.500C14 30 19 35 21.500 35c1.200 0 1.500-.7 2.500-.7s1.300.7 2.500.7C29 35 34 30 34 23.500 34 16 26.500 15.500 24 19zM24 18c0-3 1-5.500 3.500-7"/></svg>'; $('#hud').append(foodEl); let foodSaid = '';
+function drawFood(on) { const f = suitOf().food, k = (on ? 'on' : '') + (f < HUNGRY ? ' low' : f < .5 ? ' mid' : ''), v = (1 - f).toFixed(2); if (k + v === foodSaid) return; foodSaid = k + v; foodEl.className = k; foodEl.style.setProperty('--v', v); foodEl.setAttribute('aria-label', `Food ${Math.round(f * 100)} %`); }
 // How dangerous it is here, 0..4 (combat/threat.js).
 const worldThreat = () => nb?.name && (P.state === 'landed' || P.state === 'walk' || alt < 1e6) ? threatOf(st.seed, nb.name) : OPEN_SPACE;
 const threatMark = b => HOST.on && b?.terrain ? threatIcon(threatOf(st.seed, b.name)) : '';
-function playerHit(a, dir, kind, h) {
+// What took one's health lately, so that being carried home is never a riddle.
+let pains = [];
+function pain(what, a) { const t = clock.value, l = pains.at(-1); if (l && l.what === what && t - l.t < 3) { l.a += a; l.t = t; } else pains.push({ what, a, t }); if (pains.length > 12) pains.shift(); }
+function carried(rest) { const sum = {}; for (const p of pains) if (clock.value - p.t < 40) sum[p.what] = (sum[p.what] || 0) + p.a; const l = Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 2); pains = [];
+  trace.tell({ k: 'down', by: l.map(([w, a]) => w + ' ' + Math.round(a)) }); banner('Out of action', `${l.map(e => e[0]).join(' + ') || 'Suit failure'} · ${rest}`, '#ff8a6a'); say(`Out of action: ${l[0]?.[0] || 'suit failure'}. ${rest}`); }
+function playerHit(a, dir, kind, h, by) {
   if (dead || warp) return;
   // Away from the ship one hears and sees it from there; it is hurt but never lost while it stands.
   if (kind === 'ship' && P.state === 'walk') { harm.hit(a, h); return; }
   flashC.set(1, .25, .15); flash = Math.max(flash, Math.min(.12, .03 + a * .015)); shake = Math.max(shake, Math.min(.8, a * .08)); audio.boom(Math.min(.45, .08 + a * .02), 260);
   if (kind === 'ship') { if (P.inv > 0) return; harm.hit(a, h); P.hull -= a; P.hitT = performance.now(); if (P.state === 'landed') P.hull = Math.max(20, P.hull); if (P.hull <= 0) die('Shot down.'); return; }
   suitOf().hurt = 0;
+  pain('Shot by ' + (by || 'a drone').toLowerCase(), kind === 'rover' ? a * .45 : a);
   if (bots.hurtSuit(kind === 'rover' ? a * .45 : a)) {
     bots.suit.hp = 100;
     if (cave || walk.diving) { bots.suit.hp = 8; return; }
-    banner('Suit breached', 'The crew pulled you back aboard.'); goInside('pilot');
+    carried('The crew pulled you back aboard'); goInside('pilot');
   }
 }
 function setAnchor(s) {
@@ -876,7 +895,7 @@ addEventListener('keydown', e => {
     // H: missile (held: keeps firing). Shift+H: the two-stage splitting charge.
     case 'KeyH': if (!e.repeat && P.state === 'walk' && walk.rover && !inside && !dead && !warp) { keys.roverFire = keys.roverTap = true; break; }
       if (!e.repeat && P.state !== 'walk' && !inside) pressMissile(e.shiftKey ? 'splitter' : 'missile'); break;
-    case 'KeyI': sheetOn = !sheetOn; toast(sheetOn ? 'Data sheet on' : 'Data sheet off'); break;
+    case 'KeyI': infoAt = performance.now() - infoAt < INFO ? -1e9 : performance.now(); break;
     case 'KeyQ':
       if(P.state==='walk' && walk.rover && !warp){ walk.burstMode=!walk.burstMode; updateRoverAim(); toast(walk.burstMode?'Burst ×5':'Single'); }
       break;
@@ -1107,14 +1126,14 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   { const t = jets.twist || 0; E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert()); E.jets.twist = t; }
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
-function useSpot() { const I = inside; if (I.ride) return; if (healUp()) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
+function useSpot() { const I = inside; if (I.ride) return; if (healUp()) return; if (!transit.isOpen && !harm.near && eat()) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { I.gun = null; toast('Left the gun'); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
   const s = I.spot, stop = atStop();
   if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
     if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { if (multi.guest) toast('Telescope: only for the host'); else if (multi.remote) multi.hint(true); else { telescope(); toast('Telescope on ' + target.name); } } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
     else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { const n = +s.id.slice(6), o = atGun(n, others('in'), roomAt); if (o) { toast(`${o.name} is at this gun`); return; } I.gun = n; I.aim = null; toast('Mouse aims · Space or click fires · E leaves'); }
     return; }
   if (stop) { transit.open(stop, harm.damage.any ? harm.damage : null); return; }
-  if (handAct()) return;
+  if (handAct()) return; if (pickRipe()) return;
   toast('Nothing to use here'); }
 // ---------- manning a turret: the view from its blister, the mouse aims
 const gunsight = document.createElement('div'); gunsight.id = 'gunsight'; gunsight.innerHTML = '<svg viewBox="-50 -50 100 100"><circle r="30"/><circle r="2" class="dot"/><path d="M-46 0h12M46 0h-12M0-46v12M0 46v-12M-21-21l5 5M21-21l-5 5M-21 21l5-5M21 21l-5-5"/></svg>'; document.body.append(gunsight);
@@ -1215,7 +1234,8 @@ function elevStep(dt) {
 // done to a person. The suit takes most of it.
 function fallHit(f) {
   suitOf().hurt = 0; const a = fallHurt(f.speed, f.water); shake = Math.max(shake, Math.min(.7, a * .012)); flashC.set(1, .2, .1); flash = Math.max(flash, Math.min(.14, .03 + a * .002));
-  if (bots.hurtSuit(a)) { if (cave || P.state !== 'walk') { bots.suit.hp = 8; return; } bots.suit.hp = 100; banner('Hard landing', 'The crew carried you back aboard.'); goInside('pilot'); }
+  pain('Fell too hard', a);
+  if (bots.hurtSuit(a)) { if (cave || P.state !== 'walk') { bots.suit.hp = 8; return; } bots.suit.hp = 100; carried('The crew carried you back aboard'); goInside('pilot'); }
 }
 const falls = new FallWatch();
 function fallHud() {
@@ -1278,7 +1298,9 @@ function gain() {}
 function die(msg) { if (dead || warp) return; harm.reset(); if (inside) leaveInside(); site = null; leaving = null; dead = 1; flashC.set(1, .9, .8); flash = 1.2; audio.boom(.9, 900); banner('Unmade', msg); ship.group.visible = false; glide = gaze = false; const near0 = nb || sys.main; setTimeout(() => { dead = 0; ship.group.visible = true; const b = bodies.includes(near0) ? near0 : sys.main, k0 = b.kind === 'star' ? 4 : b.kind === 'blackhole' || b.kind === 'quasar' ? 24 : b.kind === 'pulsar' ? 200 : 2.4; const u = b.sunDir && b.sunDir.lengthSq() ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .8) : V(.3, .25, 1).normalize(); P.pos.copy(b.pos).addScaledVector(u, Math.max(b.R * k0, safeR(b) * 1.5)); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); P.w = 0; P.drift.set(0, 0, 0); P.hull = 100; P.inv = 3; P.state = 'fly'; P.thr = .2; hold = null; EN.last = 0; EN.skip = true; trails.reset(); }, 2200); }
 function ascend() { if (warp) return; setMode('warp'); flashC.set(1, 1, 1); flash = 2; goWarp(async () => { Object.assign(st, fresh(st.n + 1), { origin: undefined, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT }); loadGalaxy(); drawSpectrum(); spawn(); await ready(); setMode('flight'); banner('Universe ' + roman(st.n), 'The light you carried becomes its first dawn.'); }, 5); }
 async function ready() { for (let i = 0; i < 200; i++) { simulate(0.0001); if (bodies.every(b => !b.terrain || b.terrain.ready)) break; await new Promise(r => setTimeout(r, 20)); } if (!phone) try { ship.interior.build(); } catch (e) { console.error(e); } // its shaders too, not at the door
-  await renderer.compileAsync(scene, cam).catch(() => { }); post.patient ||= new Patient(renderer); if (!post.patient.able) post.patient.settle(); }
+  // With the lamps as they will be, and for the picture they will be drawn in.
+  const pt = post.patient ||= new Patient(renderer, undefined, new Slots(scene)), was = renderer.getRenderTarget(), into = f => { renderer.setRenderTarget(post.rt); try { return f(); } finally { renderer.setRenderTarget(was); } };
+  into(() => pt.after(pt.before(scene, cam))); await into(() => renderer.compileAsync(scene, cam)).catch(() => { }); if (!pt.able) pt.settle(); await pt.load(scene, cam); }
 
 function scanBodies() { // materialise what is big enough to see, rank the nearest surfaces
   let best = Infinity; nb = null; nearD = Infinity; const list = [];
@@ -1541,6 +1563,8 @@ const arrive = b => Math.max(safeR(b), arrive0(b));
 const arrive0 = b => b.type === 'asteroid' ? b.R * 2.2 + 120 : b.kind === 'rock' ? b.R * 1.35 + (b.atm ? b.atm.top : 0) + 300 : b.kind === 'gas' ? b.R * (b.ring ? 3 : 1.9) : b.kind === 'star' ? b.R * 3.2 : b.kind === 'pulsar' ? b.R * 60 : b.R * 18;
 // Set from the Insert menu: a fixed weather (kind, intensity) and extra fog.
 let wxOver = null, fogOver = 0, shotWanted = false, fogNow = 0, cloudFog = 0;
+// Inside the hull, away from the big windows: no rain, no dust, no haze, and hardly a sound of it.
+const shelter = () => !!inside && !inside.survey && inside.gun == null && inside.room?.id !== 'cockpit';
 function weatherStep(dt, dens, inAir, h, move) {
   const b = nb; let k = 'clear', i = 0; const here = P.state === 'walk' ? walk.pos : P.pos;
   if (b && inAir && b.weather.length && h < b.atm.cloudH * 1.2 + 500 && b.kind === 'rock') { const u = upAt(b, here), n = noise(u.x * 7 + clock.value * .004, u.y * 7, u.z * 7 + clock.value * .003, 5) + .12; k = b.weather[Math.min(b.weather.length - 1, Math.floor((noise(u.x * 3, u.y * 3, u.z * 3, 9) * .7 + .5) * b.weather.length))] || b.weather[0]; i = Math.max(0, Math.min(1, (n + .25) * 2.2)) * Math.max(0, Math.min(1, (b.atm.cloudH * 1.2 + 500 - h) / 1500)); if (k === 'clear') i = 0; }
@@ -1548,7 +1572,7 @@ function weatherStep(dt, dens, inAir, h, move) {
   if (k !== wx.k) { wx.f -= dt * .8; if (wx.f <= 0) { wx.k = k; wx.f = 0; } } else wx.f += (i - wx.f) * dt * .8; const f = Math.max(0, wx.f), K = wx.k, u = weather.u;
   const S = { rain: [34, .022, [.6, .7, .85], .4, .00009, 0], storm: [44, .026, [.6, .68, .8], .55, .00016, 0], snow: [3.5, .03, [1, 1, 1], .9, .00018, 1.2], blizzard: [16, .016, [1, 1, 1], .9, .0009, 1.5], dust: [22, .02, [.8, .55, .32], .5, .00045, .8], ash: [2.5, .03, [.5, .42, .4], .8, .00012, 1.2], acid: [32, .032, [.74, .94, .29], .76, .009, 0], mist: [0, 0, [1, 1, 1], 0, .03, 0], diamond: [1.2, .04, [.8, .95, 1], 1, .00003, 1.5] }[K];
   let fog = 0, fl = 0;
-  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400; u.uMin.value = inside ? 9.5 : 1; /* past the widest deck (8 m): rain shows only through the windows */ fog = S[4] * (K === 'mist' ? f * f : f); if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
+  if (S && f > .01 && b?.terrain && b.atm) { const up = upAt(b, here), side = V().crossVectors(up, Math.abs(up.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(); const wind = K === 'dust' || K === 'blizzard' ? 1.4 : .25; u.uVel.value.copy(up).multiplyScalar(-S[0] * (wind > 1 ? .15 : 1)).addScaledVector(side, S[0] * wind); u.uLen.value = S[1]; u.uCol.value.set(...S[2]); const day = Math.max(.05, Math.min(1, up.dot(b.sunDir) * 2 + .5)); u.uCol.value.multiplyScalar(.25 + .75 * day); if (K === 'lava' || K === 'ash') u.uCol.value.addScalar(.02); u.uInt.value = f * S[3]; u.uSway.value = S[5]; const v = u.uVel.value; u.uCam.value.x = ((u.uCam.value.x + camMove.x - v.x * dt) % 70 + 70) % 70; u.uCam.value.y = ((u.uCam.value.y + camMove.y - v.y * dt) % 70 + 70) % 70; u.uCam.value.z = ((u.uCam.value.z + camMove.z - v.z * dt) % 70 + 70) % 70; weather.mesh.visible = S[0] > 0 && P.w < 400 && !shelter(); u.uMin.value = inside ? 9.5 : 1; /* past the widest deck (8 m): rain shows only through the windows */ fog = S[4] * (K === 'mist' ? f * f : f); if (K === 'storm') { lit -= dt; if (lit < -2 - Math.random() * 9) { lit = .35; setTimeout(() => inside && !inside.survey ? audio.boom(.05, 90) : audio.boom(.5, 260), 500 + Math.random() * 1500); } if (lit > 0) fl = Math.random() * lit * 4; } const t = b.atm.tau, m = Math.max(t.x, t.y, t.z); u_fog.copy(K === 'dust' || K === 'ash' || K === 'acid' ? V(...S[2]).multiplyScalar(.5) : V(.5, .52, .55).multiplyScalar(.7).addScaledVector(t, .3 / m)).multiply(b.sunCol).multiplyScalar(day * .75); }
   else weather.mesh.visible = false;
   const inC = b?.terrain ? b.terrain.probe(renderer, dt) : 0; cloudIn = inC;
   if (inC > .01 && b?.atm) { const up = upAt(b, here), mu = up.dot(b.sunDir), d = Math.max(.03, Math.min(1, mu * 2.2 + .35)), c = b.atm.cloudC, g = inC / (inC + .25); u_fog.lerp(V(c.x * b.sunCol.x, c.y * b.sunCol.y, c.z * b.sunCol.z).multiplyScalar(.62 * d), g); }
@@ -1794,7 +1818,7 @@ function camera(dt, move) { ear = null;
   // Here, with the camera placed for this frame: the planet covers hundreds of
   // metres between frames, so an older position would be off by that much.
   { const b = nb, on = b?.terrain && b.atm && !cave && !walk.diving, up = on && upAt(b, camPos);
-    mist.set(on ? { ground: fogNow * (inside?.survey ? .12 : 1), even: cloudFog * (inside?.survey ? .12 : 1), height: camPos.distanceTo(b.pos) - b.R - b.terrain.height(up), from: inside ? 14 : 0, up, colour: u_fog } : {}); }
+    mist.set(on && !shelter() ? { ground: fogNow * (inside?.survey ? .12 : 1), even: cloudFog * (inside?.survey ? .12 : 1), height: camPos.distanceTo(b.pos) - b.R - b.terrain.height(up), from: inside ? 14 : 0, up, colour: u_fog } : {}); }
   pump(); props.update(nb ? camPos.clone().sub(nb.pos) : V(1, 0, 0), nb, P.state === 'fly' ? alt : Math.min(alt, 100), P.w);
   // Natural caves around wherever you are near the ground.
   if (nb?.terrain && nb.terrain.edits) { const loc = camPos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi); if (loc.length() < nb.R + 20000) (nb.caves ||= new Caves(nb)).update(loc, nb.terrain.edits); }
@@ -1834,8 +1858,10 @@ function cabinHint(I){
   if(stop)return ['E','Transit'];
   const H=ship.interior.hands;
   if(heldKit() && bots.suit.hp<99)return (heldKit().ready??0)>performance.now()/1000?['Right click','The kit is refilling · puts it down']:['E','Patch yourself up · right click puts it down'];
+  if(heldFood()){const u=H.held.obj.userData,w=u.what;return (u.ready??-1)>performance.now()/1000?['Right click','Empty, it fills up again · puts it down']:['E',(w==='cup'||w==='bottle'?'Drink':'Eat')+' · right click puts it down'];}
   if(H.held)return ['E','Let go of '+thing(H.held)+' · Hold right mouse to throw'];
   if(H.aimed)return ['E','Take '+thing(H.aimed)];
+  if(ripe() && performance.now()>pickAt)return ['E','Pick something ripe'];
   if(I.p.distanceTo(CAPS) < CAPREACH && !(multi.passenger && multi.pilot))return ['U','Buckle in'];
   if(I.free && I.idleT<9)return ['0 g','W S push · A D roll · Space X up down · ← → sideways · Shift harder'];
   return null;
@@ -1855,7 +1881,10 @@ function hud(dt) {
   $('#near').innerHTML = lastList.slice(0, 3).map(o => { relOf(o, r0); const l = Math.max(r0.length(), 1), c = o.d * contracted(r0) / l; return `<div><b>${dist(o.d)}</b><span>${o.name}${gamma > 1.02 ? ` <i>aboard ${dist(c)}</i>` : ''}</span></div>`; }).join('');
   const eOn = (P.state === 'fly' || P.state === 'descend') && (EN.idle < 45 || trip || GH.on); $('#energy').classList.toggle('on', !!eOn); if (eOn) $('#energy').innerHTML = `<b>${EN.idle < .6 ? (EN.sign > 0 ? 'Accelerating' : 'Decelerating') + ' ' + si(EN.power, 'W') : 'Drive idle'}</b><br>${EN.idle < .6 ? 'This' : 'Last'} ${EN.sign < 0 ? 'braking' : 'burn'} ${si(EN.burn, 'J')} = ${mass(EN.burn)}<br>${EN.idle < .6 ? `Now ${gees(EN.a)}, max` : 'Max'} ${gees(EN.gmax)}` + (EN.prev ? `<br>Before: ${EN.prev.s < 0 ? 'braking' : 'burn'} ${si(EN.prev.E, 'J')} = ${mass(EN.prev.E)}, max ${gees(EN.prev.g)}` : '') + (GH.on && GH.b ? `<br><b>${GH.over ? 'Gravity overwhelming, falling' : 'Gravity hold'}</b> ${gees(GH.a)} toward ${GH.b.name}<br>${GH.over ? 'Thrusters at full power' : `Thrusters push away at ${gees(GH.hold)}`}, ${si(GH.P, 'W')}<br>Held so far ${si(GH.E, 'J')} = ${mass(GH.E)}` : '') + (trip ? `<br>Journey ${si(trip.E, 'J')} = ${mass(trip.E)}` : `<br>Total ${si(EN.total, 'J')} = ${mass(EN.total)}`);
   const iq = P.q.clone().invert(), seen = new Set(), rl = []; const src = lastList.map(o => { const r = relOf(o, V()), c = r.length(); return { o: o.b || o.s || o.g.star, name: o.name, star: !!(o.s || o.g) || ['star', 'pulsar', 'blackhole', 'quasar'].includes(o.b?.kind), small: !!o.b?.swarm, hue: o.b ? hueOf(o.b) : o.g ? '#b9c8ff' : '#cfe3ff', g: !!o.g, d: Math.max(1, o.d), dir: r.divideScalar(Math.max(c, 1)).applyQuaternion(iq) }; }).sort((a, b) => a.d - b.d); let sw = 0; for (const t of src) { if (t.small && ++sw > 6 && t.o !== target) continue; if (t.g && !voidT && t.o !== target?.star) continue; if (rl.length < 22 || t.o === target || t.o === sys.main) rl.push(t); } radar.draw(rl, target); drawGears();
-  { const o = P.state !== 'fly' ? nb : hover?.b || hover?.s || target?.star || target, sh = $('#sheet'); sh.classList.toggle('on', !!(sheetOn && o)); if (o && (o !== sheetKey || sheetHost !== HOST.on) && sheetOn) { sheetKey = o; sheetHost = HOST.on; const isB = !!o.kind; sh.innerHTML = `<h3>${isB ? o.name + threatMark(o) : starName(o)}</h3><p>${isB ? o.label : starClass(o)}</p><dl>${html(isB ? bodyRows(o, bodies.includes(o) ? sys : null) : starObjRows(o))}</dl>`; } }
+  { const o = P.state !== 'fly' ? nb : hover?.b || hover?.s || target?.star || target, sh = $('#sheet'), ground = P.state === 'landed' || P.state === 'walk';
+    // What this place is: said on arrival, then out of the way.
+    const of = `${sys?.name}/${o?.name ?? o?.id ?? ''}/${ground}`; if (of !== infoOf) { infoOf = of; infoAt = performance.now(); } const told = performance.now() - infoAt < INFO;
+    $('#hud').classList.toggle('told', told); $('#hud').classList.toggle('ground', ground); sh.classList.toggle('on', !!(sheetOn && o && told)); if (o && (o !== sheetKey || sheetHost !== HOST.on) && sheetOn) { sheetKey = o; sheetHost = HOST.on; const isB = !!o.kind; sh.innerHTML = `<h3>${isB ? o.name + threatMark(o) : starName(o)}</h3><p>${isB ? o.label : starClass(o)}</p><dl>${html(isB ? bodyRows(o, bodies.includes(o) ? sys : null) : starObjRows(o))}</dl>`; } }
   { const el = $('#grav'), f = GH.a / HOLDMAX; let s = '', c = ''; if (GH.on && f > .1 && GH.b && !hole) { const into = P.drift.dot(GH.n), name = GH.b.name; if (GH.over) { c = 'red'; s = `<b>Gravity exceeds your thrust</b><p>${name} pulls ${gees(GH.a)}, your thrusters give at most ${gees(HOLDMAX)} (${si(FMAX, 'N')}). You are falling inward at ${dist(Math.max(0, into))}/s.</p>`; } else { c = 'amber'; s = `<b>Particularly strong gravity</b><p>${name} pulls ${gees(GH.a)}: ${Math.round(f * 100)} % of your engines' limit (${si(FMAX, 'N')}). Leave the field as soon as you can.</p>`; } s += escapeG ? '<p class="act">Escaping… <kbd>Y</kbd> stops</p>' : '<button id="gesc">Escape the field <kbd>Y</kbd></button>'; }
     el.className = s ? 'on ' + c : ''; if (c !== gravSaid) { if (c === 'amber') say('Warning. Strong gravity. Leave the field as soon as possible.'); if (c === 'red') say('Danger. Gravity exceeds maximum thrust.', true); gravSaid = c; } if (el.dataset.s !== s) { el.dataset.s = s; el.innerHTML = s; const bt = el.querySelector('#gesc'); if (bt) bt.onmousedown = e => { e.stopPropagation(); startEscape(); }; } }
   { const el = $('#hole'); let s = ''; const nf = x => x < 1e5 ? Math.round(x).toLocaleString('en') : sci(x);
@@ -1974,7 +2003,7 @@ function frameBody(now) { fingers?.update(now);
   measureFrame(raw); traceFrame(raw);
   solarStep(dt);
   if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; Promise.resolve(warp.fn()).catch(e => console.error(e)).then(() => { warp.ready = true; warp.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
-  flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * 700 : 0, post.u.uBend.value > .2);
+  flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * (inside && !inside.survey ? 25 : 700) : 0, post.u.uBend.value > .2);
   if (mode === 'flight' || (mode === 'warp' && started && warp?.done && anchor)) {
     const recording=profile && !document.hidden && !warp;
     if(recording) profile.start(inside ? 'cabin' : P.state!=='walk' ? P.state :
@@ -1999,8 +2028,8 @@ function frameBody(now) { fingers?.update(now);
   const on = $('#host-on'), lvl = $('#host-level'), kinds = $('#host-kinds');
   for (const [k, v] of Object.entries(LEVELS)) lvl.append(Object.assign(document.createElement('option'), { value: k, textContent: v.name }));
   for (const [k, name, how] of KINDS_UI) { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" data-k="${k}"> ${name} <small>${how}</small>`; kinds.append(l); }
-  const sync = () => { on.textContent = 'Hostiles · ' + (HOST.on ? 'On' : 'Off'); lvl.value = HOST.level; for (const i of kinds.querySelectorAll('input')) { i.checked = !!HOST[i.dataset.k]; i.disabled = !HOST.on; } lvl.disabled = !HOST.on; };
-  on.onclick = () => { HOST.on = !HOST.on; saveHost(); bots.settingsChanged(); sync(); toast(HOST.on ? 'Hostiles on' : 'No hostiles: every craft and turret gone'); };
+  const sync = () => { on.textContent = 'Hostiles · ' + (HOST.on ? LEVELS[HOST.level].name : 'Off'); lvl.value = HOST.level; for (const i of kinds.querySelectorAll('input')) { i.checked = !!HOST[i.dataset.k]; i.disabled = !HOST.on; } lvl.disabled = !HOST.on; };
+  on.onclick = () => { nextLevel(); saveHost(); bots.settingsChanged(); sync(); toast(HOST.on ? 'Hostiles · ' + LEVELS[HOST.level].name : 'No hostiles: every craft and turret gone'); };
   lvl.onchange = () => { HOST.level = lvl.value; saveHost(); sync(); };
   kinds.onchange = e => { const k = e.target.dataset?.k; if (!k) return; HOST[k] = e.target.checked; saveHost(); bots.settingsChanged(); sync(); };
   for (const e of [lvl, kinds]) e.addEventListener('keydown', ev => ev.stopPropagation());
@@ -2136,7 +2165,7 @@ const multi = new Multi({ battle: net => battle.wire(net), scene, st, toast, sav
   place() { if (!started || !anchor || warp || dead || hole) return null; const t = Date.now(); if (P.state === 'walk') return nb?.terrain ? { t, k: 'walk', car: elev.car, x: JSON.parse(JSON.stringify(saveExcursion(nb, P, walk, walkT))) } : null; return { t, k: 'in', a: savedPlace() || { p: CAPS.toArray(), q: [0, 0, 0, 1], pitch: 0, buck: true } }; },
   // A moment at which starting again loses nothing.
   calm: () => mode === 'flight' && !warp && !dead && !hole && !wardrobe.active && !inside?.ride && !elev.ride && (!inside || lock.phase === 'in' || lock.phase === 'open') && (P.state === 'walk' ? walk.grounded && walk.velocity.length() < .5 : multi.guest || P.state === 'landed' || P.state === 'fly' && !glide && !leaving && !matching && P.w < 5e3) && !(multi.host && multi.out) });
-const battle = new Battle(multi, { bots, harm, HOST, charge: otherCharge, hurt: (a, d, k) => playerHit(a, V().fromArray(d), k) });
+const battle = new Battle(multi, { bots, harm, HOST, charge: otherCharge, hurt: (a, d, k, by) => playerHit(a, V().fromArray(d), k, null, by) });
 // The ship left while one was on foot: it took one along.
 function pickedUp() { if (cave) { cave.dispose(); cave = null; walk.caveEntry = null; } walk.rover = walk.diving = walk.swimming = false; walk.parked = null; P.state = 'landed'; goInside('hatch'); toast('The ship took you along'); }
 // A guest's world: planets by the host's clock, the ship where the host's is.

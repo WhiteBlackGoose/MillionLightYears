@@ -11,7 +11,7 @@ export function cleanEvent(e, host) {
   if (!e || typeof e !== 'object') return null;
   if (e.t === 'hurt') return id(e.id) && num(e.a, 5000) && e.a > 0 ? { t: 'hurt', id: e.id, a: e.a } : null;
   if (e.t === 'dead') return host && id(e.id) ? { t: 'dead', id: e.id } : null;
-  if (e.t === 'shot') return (e.dom === 's' || e.dom === 'g') && v3(e.p) && v3(e.v, 1e6) && v3(e.col, 40) && num(e.w, 5) && num(e.len, 500) && num(e.life, 20) ? { t: 'shot', dom: e.dom, b: typeof e.b === 'string' ? e.b.slice(0, 60) : null, own: e.own ? 1 : 0, k: e.k | 0, p: e.p, v: e.v, col: e.col, w: e.w, len: e.len, life: e.life } : null;
+  if (e.t === 'shot') return (e.dom === 's' || e.dom === 'g') && v3(e.p) && v3(e.v, 1e6) && v3(e.col, 40) && num(e.w, 5) && num(e.len, 500) && num(e.life, 20) ? { t: 'shot', dom: e.dom, b: typeof e.b === 'string' ? e.b.slice(0, 60) : null, own: e.own ? 1 : 0, k: e.k | 0, p: e.p, v: e.v, col: e.col, w: e.w, len: e.len, life: e.life, stop: num(e.stop, 1e5) && e.stop > 0 ? e.stop : 0 } : null;
   return null;
 }
 export const cleanWork = e => e?.t === 'work' && typeof e.id === 'string' && num(e.dt, 1) && e.dt > 0 ? { t: 'work', id: e.id, dt: e.dt } : null;
@@ -31,10 +31,10 @@ export class Battle {
       for (const e of list(m.e)) { const c = cleanEvent(e, host); if (c && (c.t !== 'hurt' || this.net.host)) game.bots.applyEvent(c); }
       for (const e of list(m.d)) { if (this.net.host) { const c = cleanWork(e); if (c) game.harm.damage.work(c.id, c.dt); } else if (host) { const c = cleanWound(e); if (c) game.harm.damage.applyEvent(c); } }
       for (const z of list(m.z).slice(0, 12)) game.charge(z); });
-    net.on('ouch', (m, who) => { if (live() && fromHost(who) && num(m.a, 500) && m.a > 0 && KINDS.has(m.k) && v3(m.d, 2)) game.hurt(m.a, m.d, m.k); });
+    net.on('ouch', (m, who) => { if (live() && fromHost(who) && num(m.a, 500) && m.a > 0 && KINDS.has(m.k) && v3(m.d, 2)) game.hurt(m.a, m.d, m.k, typeof m.by === 'string' ? m.by.slice(0, 30) : undefined); });
   }
   // Somebody else on foot was hit.
-  ouch(who, a, dir, k) { this.net.send('ouch', { a: Math.round(a * 100) / 100, d: dir.toArray().map(v => Math.round(v * 100) / 100), k }, who); }
+  ouch(who, a, dir, k, by) { this.net.send('ouch', { by, a: Math.round(a * 100) / 100, d: dir.toArray().map(v => Math.round(v * 100) / 100), k }, who); }
   step(now) {
     const { net, game } = this, role = !net.on ? '' : net.guest ? 'guest' : 'host';
     if (role !== this.role) { this.role = role; game.bots.share(!!role); game.bots.follow(role === 'guest'); game.harm.damage.follow = role === 'guest'; this.e = []; this.z = []; this.wounds = -1; }

@@ -40,6 +40,8 @@ export const LEVELS = {
   normal: { name: 'Medium', pd: 1, dmg: 1, err: .022, rate: 1, hp: 1, react: .45, every: .8, max: 5, turn: 1, floor: 0, nests: 1 },
   hard: { name: 'Hard', pd: 1.4, dmg: 1.5, err: .011, rate: 1.35, hp: 1.3, react: .22, every: .3, max: 8, turn: 1.3, floor: 2, nests: 1.5 },
 };
+// One button for all of it: off, easy, medium, hard, off.
+export function nextLevel() { const k = Object.keys(LEVELS), i = HOST.on ? k.indexOf(HOST.level) : -1; HOST.on = i + 1 < k.length; HOST.level = k[HOST.on ? i + 1 : 0]; }
 export const KINDS_UI = [
   ['traders', 'Freighters', 'never attack'], ['patrols', 'Patrols', 'only fire back'], ['raiders', 'Raiders', 'strike first, flee when hurt'],
   ['hunters', 'Hunters', 'never give up'], ['turrets', 'Ground turrets', 'static defences'], ['hover', 'Hover drones', 'armed, on the ground'],
@@ -207,15 +209,16 @@ export function hostiles(scene, audio, laser) {
   // A fast bolt may be gone before it was ever in a picture: the streak it
   // leaves shows for a moment where it came from and where it struck.
   const streaks = [], STREAK = .13;
-  function streak(s, end) { if (!s.own || s.dom === 's' && s.age > .12) return; if (streaks.length > 60) streaks.shift(); const l = s.v.length() || 1, k = Math.min(end.distanceTo(s.from), 90); streaks.push({ dom: s.dom, b: s.b, a: end.clone().addScaledVector(s.v, -k / l), p: end.clone(), v: s.dom === 's' ? vp.clone() : null, col: s.col, w: s.w, t: 0 }); }
-  function shoot(dom, b, own, p, dir, v0, gun, dmgK, at) {
+  let probe = null; // for tests: told where shots end
+  function streak(s, end) { probe?.(end, s.b); if (!s.own || s.dom === 's' && s.age > .12) return; if (streaks.length > 60) streaks.shift(); const l = s.v.length() || 1, k = Math.min(end.distanceTo(s.from), 90); streaks.push({ dom: s.dom, b: s.b, a: end.clone().addScaledVector(s.v, -k / l), p: end.clone(), v: s.dom === 's' ? vp.clone() : null, col: s.col, w: s.w, t: 0 }); }
+  function shoot(dom, b, own, p, dir, v0, gun, dmgK, at, stop = 0) {
     stats.shots = (stats.shots || 0) + 1; if (bolts.length >= MAXB) bolts.shift();
     const v = dir.clone().multiplyScalar(gun.speed).add(v0), w = gun.w || (dom === 's' ? .3 : .06);
-    bolts.push({ dom, b, own, p: p.clone(), p0: p.clone(), from: p.clone(), v, age: 0, life: gun.range / gun.speed * 1.25, dmg: gun.dmg * dmgK, col: gun.col, w, len: gun.len || (dom === 's' ? 40 : 3), mining: gun.mining, heavy: gun.heavy });
+    bolts.push({ dom, b, own, p: p.clone(), p0: p.clone(), from: p.clone(), v, age: 0, life: gun.range / gun.speed * 1.25, dmg: gun.dmg * dmgK, col: gun.col, w, len: gun.len || (dom === 's' ? 40 : 3), mining: gun.mining, heavy: gun.heavy, stop });
     if (flares1.length < 24) flares1.push({ dom, b, p: p.clone(), d: dir.clone(), col: gun.col, w: w * (gun.heavy ? 1.6 : 1.5), t: 0, at });
     const f = dom === 's' ? frameOf(ref) : b;
     if (own && (gun.heavy || w < .1)) laser.flash?.(f, p, gun.col, gun.heavy ? 26 : .5);
-    if (share && !(follow && !own)) out.push({ t: 'shot', dom, b: dom === 'g' ? b.name : null, own: own ? 1 : 0, p: dom === 's' ? arr(t3.copy(p).sub(lp)) : arr(p), v: dom === 's' ? arr(t3.copy(v).sub(vp)) : arr(v), k: gun.id || 0, col: gun.col, w, len: gun.len || 0, life: gun.range / gun.speed * 1.25 });
+    if (share && !(follow && !own)) out.push({ t: 'shot', dom, b: dom === 'g' ? b.name : null, own: own ? 1 : 0, p: dom === 's' ? arr(t3.copy(p).sub(lp)) : arr(p), v: dom === 's' ? arr(t3.copy(v).sub(vp)) : arr(v), k: gun.id || 0, col: gun.col, w, len: gun.len || 0, life: gun.range / gun.speed * 1.25, stop: stop ? +stop.toFixed(1) : undefined });
   }
 
   // ---- space AI
@@ -458,13 +461,15 @@ export function hostiles(scene, audio, laser) {
   function stepBolts(dt, c) {
     for (let i = bolts.length - 1; i >= 0; i--) {
       const s = bolts[i]; s.age += dt; s.p0.copy(s.p); s.p.addScaledVector(s.v, dt);
+      // stop: how far off lies what the sight was on. It ends there, also on a tree or a wall.
+      const last = s.stop > 0 && s.p.distanceTo(s.from) >= s.stop; if (last) s.p.copy(s.v).setLength(s.stop).add(s.from);
       if (s.age > s.life || (s.dom === 'g' && s.b !== gBody)) { bolts.splice(i, 1); continue; }
       let hit = false, end = null;
       if (s.own === 0 && (s.dmg > 0 || follow)) for (const t of c.targets) { const at = t[s.dom]; if (!at || s.dom === 'g' && t.b !== s.b) continue;
         const a = t0.copy(s.p0).sub(at.p0), b = t1.copy(s.p).sub(at.p), big = t.kind === 'ship' && c.strike; let k = -1, h = null;
         if (big) { if (segDist(a, b)[0] < 180) { if (s.dom === 'g') { a.applyQuaternion(s.b.spinQ); b.applyQuaternion(s.b.spinQ); } h = c.strike(a, b); if (h) k = h.t; } }
         else { const [dd, tt] = segDist(a, b); if (dd < t.r) k = tt; }
-        if (k < 0) continue; hit = true; const w = V().copy(s.v); if (s.dom === 'g') w.applyQuaternion(s.b.spinQ); if (!follow) c.hit?.(s.dmg, w.normalize(), t.kind, h, t.id); if (t.kind === 'ship' && s.by && (s.by.did = (s.by.did || 0) + 1) >= ENOUGH(s.by, c)) { if (s.by.dom === 'g' && c.targets.length > 1) pick(s.by, c); else s.by.fleeing = true; }
+        if (k < 0) continue; hit = true; const w = V().copy(s.v); if (s.dom === 'g') w.applyQuaternion(s.b.spinQ); if (!follow) c.hit?.(s.dmg, w.normalize(), t.kind, h, t.id, s.by?.cls.name); if (t.kind === 'ship' && s.by && (s.by.did = (s.by.did || 0) + 1) >= ENOUGH(s.by, c)) { if (s.by.dom === 'g' && c.targets.length > 1) pick(s.by, c); else s.by.fleeing = true; }
         const n = h ? V().copy(h.out) : null; if (n && s.dom === 'g') n.applyQuaternion(s.b.terrain.qi); sparkAt(s.dom, s.b, t2.copy(s.p0).lerp(s.p, k), t.kind === 'ship' ? 16 : 6, s.col, t.kind === 'ship' ? (s.dom === 's' ? .5 : 2) : .35, n, at.v); break; }
       if (!hit && s.own) for (const m of bots) { if (!m.alive) continue; let p = m.p, q = m.pp; if (m.dom !== s.dom || m.b !== s.b && s.dom === 'g') { if (!gBody || !m.o) continue; p = m.o; q = m.op; }
         const [dd, tt] = segDist(t0.copy(s.p0).sub(q), t1.copy(s.p).sub(p)); if (dd < Math.max(1.5, m.R || (m.dom === 's' ? 10 : 2)) + s.w) { hit = true; const at = end = V().copy(s.p0).lerp(s.p, tt); damage(m, s.dmg, true, null); sparkAt(s.dom, s.b, at, s.heavy ? 46 : 26, s.col, s.dom === 's' ? .8 : 1.2, null, m.dom === s.dom ? m.v : ZERO); break; } }
@@ -481,6 +486,7 @@ export function hostiles(scene, audio, laser) {
           let lo = 0, hi = 1; for (let k = 0; k < 9; k++) { const c = (lo + hi) / 2, q = t1.copy(s.p0).lerp(s.p, c), r = q.length(); q.divideScalar(r); if (r < b.R + Ed.height(q.x, q.y, q.z, 2)) hi = c; else lo = c; }
           end = V().copy(s.p0).lerp(s.p, hi); u.copy(end).normalize(); const n = V().copy(u); sparkAt('g', b, u.copy(end).addScaledVector(n, .2), s.heavy ? 50 : 14, s.col, s.heavy ? 4 : .8, n); if (s.heavy) laser.flash?.(b, u, s.col, 9); } }
       }
+      if (!hit && last) { hit = true; end = s.p.clone(); sparkAt(s.dom, s.b, end, 14, s.col, .8, V().copy(s.v).normalize().negate()); }
       if (hit) { bolts.splice(i, 1); if (end) streak(s, end); }
     }
   }
@@ -580,7 +586,7 @@ export function hostiles(scene, audio, laser) {
     // c.handGun: { p: the muzzle, dir } in the world, for the frame in which it fires.
     if (c.handGun && gBody) {
       const b = gBody, q = b.terrain.qi, { p, dir } = c.handGun, d = assist(p, dir, HAND_GUN, ZERO, .012).applyQuaternion(q), from = p.clone().sub(b.pos).applyQuaternion(q);
-      shoot('g', b, 1, from, d, ZERO, HAND_GUN, 1, c.handGun.at); c.handGun.sent?.(from, d);
+      shoot('g', b, 1, from, d, ZERO, HAND_GUN, 1, c.handGun.at, c.handGun.stop || 0);
     }
   }
 
@@ -717,9 +723,9 @@ export function hostiles(scene, audio, laser) {
     else if (e.t === 'dead') { const m = bots.find(q => q.id === e.id); if (m) { m.hp = 0; kill(m); } }
     else if (e.t === 'shot' && (e.dom === 's' || gBody && (!e.b || e.b === gBody.name))) { const p = vec(e.p), v = vec(e.v); if (e.dom === 's') { p.add(lp); v.add(vp); } if (bolts.length >= MAXB) bolts.shift(); { const at = p.clone(), d = V().copy(e.dom === 's' ? v.clone().sub(vp) : v).normalize(), far = (e.dom === 's' ? V().copy(at).add(O()) : V().copy(at).applyQuaternion(gBody.spinQ).add(gBody.pos)).distanceTo(camPos);
         if (flares1.length < 24) flares1.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, p: at, d, col: e.col, w: e.w * 1.5, t: 0 }); if (e.own && far < 900) audio.shot?.(e.k === 3 ? 'pistol' : e.k === 1 ? 'turret' : 'nose', 1 / (1 + far / 60)); }
-      bolts.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, own: e.own ? 2 : 0, p, p0: p.clone(), from: p.clone(), v, age: 0, life: e.life, dmg: 0, col: e.col, w: e.w, len: e.len || (e.dom === 's' ? 40 : 3) }); } }
+      bolts.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, own: e.own ? 2 : 0, p, p0: p.clone(), from: p.clone(), v, age: 0, life: e.life, stop: e.stop || 0, dmg: 0, col: e.col, w: e.w, len: e.len || (e.dom === 's' ? 40 : 3) }); } }
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };
   const counts = () => ({ shots: stats.shots || 0, now: +now.toFixed(2), bots: bots.length, far: groups.filter(g => g.far).length, bolts: bolts.length, streaks: streaks.length });
-  return { update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, roverHit, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
+  return { set probe(f) { probe = f; }, update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, roverHit, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
 }
