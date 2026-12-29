@@ -53,6 +53,7 @@ import { groundBlast } from './craft.js';
 import { buildShip, LIFT } from './station/hull.js';
 import { Station } from './station/station.js';
 import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, nearestStop } from './station/plan.js';
+import { liftTime, smooth, unsmooth } from './station/motion.js';
 import { stepBody, newBody, clearance } from './station/body.js';
 import { cabinView, startRide, stepRide, rideView, TransitHolo } from './station/aboard.js';
 import { turnNose } from './attitude.js';
@@ -1008,7 +1009,6 @@ function elevStep(dt) {
 // The walker and the capsule, after the suit's own step. Step into the
 // capsule and stand: it goes to the other end. Stand on the empty landing
 // and it comes to you. Heights are deck-relative, +down, ship units.
-const LIFT_TIME = 1;
 // Shown right of the view after a hard landing: what that fall would have
 // done. Nobody gets hurt.
 const falls = new FallWatch();
@@ -1026,14 +1026,12 @@ function elevRide(dt) {
   if (P.state !== 'walk' || walk.rover || elev.out < .99) { elev.ride = null; return; }
   const l = toShip(walk.pos), feet = l.z - LIFT.zd + 1.75 / SCALE, carZ = elev.car * elev.len;
   const col = Math.hypot(l.x, l.y - LIFT.y) < LIFT.cr * .95;
-  // 30 m/s, easing in and out over the last ten metres.
   // Leaving the top, the capsule first waits for the lift-house doors to shut.
   const moveCar = to => { elev.leaving = to > .5; if (to > .5 && elev.car < .004 && (elev.cab || 0) > .02) { elev.moving = true; return false; }
-    // One second end to end whatever the height, on a cosine ease: car is
-    // (1 - cos πu) / 2 for u running linearly from 0 to 1.
+    // Soft at both ends (station/motion.js); an empty capsule may hurry.
     const m = elev.len * SCALE; if (Math.abs(to - elev.car) * m < .01) { elev.car = to; return true; }
-    const u = Math.acos(THREE.MathUtils.clamp(1 - 2 * elev.car, -1, 1)) / Math.PI, u2 = THREE.MathUtils.clamp(u + Math.sign(to - elev.car) * dt / LIFT_TIME, 0, 1);
-    elev.car = (1 - Math.cos(Math.PI * u2)) / 2; elev.moving = true; return Math.abs(to - elev.car) * m < .01; };
+    const T = liftTime(m, elev.ride ? 30 : 60), u = THREE.MathUtils.clamp(unsmooth(elev.car) + Math.sign(to - elev.car) * dt / T, 0, 1);
+    elev.car = smooth(u); elev.moving = true; return Math.abs(to - elev.car) * m < .01; };
   if (elev.ride) {
     const done = moveCar(elev.ride.to), z = elev.car * elev.len;
     const p = V(THREE.MathUtils.clamp(l.x, -.4 / SCALE, .4 / SCALE), LIFT.y + THREE.MathUtils.clamp(l.y - LIFT.y, -.4 / SCALE, .4 / SCALE), LIFT.zd + z - 1.75 / SCALE);

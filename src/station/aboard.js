@@ -4,6 +4,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { cameraOrbit } from '../free-look.js';
 import { clearance, FEET } from './body.js';
 import { VOLS, NODES, STOPS, ROOM, ROOMS, RING_A, RING_B, LIFT_AXIS, route, nearestStop, roomAt } from './plan.js';
+import { gentleRide } from './motion.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), q0 = new Quaternion(), probe = V(), arm = V();
 
 export function cabinView(I, st, dt, pov) {
@@ -21,16 +22,16 @@ export function cabinView(I, st, dt, pov) {
 }
 
 // ---- riding: a car follows the network's path, any direction
-const ease = u => u * u * u * (u * (6 * u - 15) + 10);
 export function startRide(I, to) {
   const { id: from, d } = nearestStop(I.p); if (from === to || d > 2.2) return null;
   const { pts, L } = route(from, to), at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  return I.ride = { to, from, pts, at, L, t: 0, T: MathUtils.clamp(.8 + L / 85, 1, 4.6), s: 0, dir: Y.clone(), start: I.p.clone() };
+  const go = gentleRide(s => ridePoint({ pts, at, L }, s), L);
+  return I.ride = { to, from, pts, at, L, go, t: 0, T: go.T, s: 0, dir: Y.clone(), start: I.p.clone() };
 }
 const raw = (R, s, out) => { s = MathUtils.clamp(s, 0, R.L); let i = 1; while (i < R.at.length - 1 && R.at[i] < s) i++; const a = R.at[i - 1], b = R.at[i]; return out.lerpVectors(R.pts[i - 1], R.pts[i], b > a ? (s - a) / (b - a) : 0); };
-const tmp = V();
-export function ridePoint(R, s, out = V()) { out.set(0, 0, 0); for (const k of [-.9, -.3, .3, .9]) out.add(raw(R, s + k * Math.min(1, s, R.L - s), tmp)); return out.multiplyScalar(.25); } // corners rounded off
-export function stepRide(I, dt) { const R = I.ride; R.t += dt; const u = Math.min(1, R.t / R.T), old = I.p.clone(); R.s = ease(u) * R.L; ridePoint(R, R.s, I.p); if (R.t < .3) I.p.lerp(R.start, 1 - R.t / .3);
+const tmp = V(), BEND = Array.from({ length: 17 }, (_, i) => (i - 8) * .375);
+export function ridePoint(R, s, out = V()) { out.set(0, 0, 0); for (const k of BEND) out.add(raw(R, s + k * Math.min(1, s / 2, (R.L - s) / 2), tmp)); return out.divideScalar(BEND.length); } // corners rounded off
+export function stepRide(I, dt) { const R = I.ride; R.t += dt; const u = Math.min(1, R.t / R.T), old = I.p.clone(); R.s = R.go.at(R.t); ridePoint(R, R.s, I.p); if (R.t < .7) I.p.lerp(R.start, 1 - MathUtils.smootherstep(R.t, 0, .7));
   I.v.copy(I.p).sub(old); if (I.v.lengthSq() > 1e-6) R.dir.lerp(I.v.clone().normalize(), 1 - Math.exp(-dt * 8)).normalize(); I.v.set(0, 0, 0); I.body.slerp(I.q, 1 - Math.exp(-dt * 6)); I.room = roomAt(I.p); if (u >= 1) { I.ride = null; return true; } return false; }
 // The chase camera stays outside the car: trailing it through the tunnels,
 // beside it in the glass shaft.
@@ -39,7 +40,7 @@ export function rideView(I, R, dt) {
   const want = shaft ? V(I.p.x + .5, I.p.y + .55, -2.6) : ridePoint(R, Math.max(0, R.s - 4.4)).addScaledVector(Y, .75); if (!shaft && want.distanceTo(I.p) < 2.2) want.copy(I.eye0 || want);
   I.eye0 = (I.eye0 || want.clone()).lerp(want, 1 - Math.exp(-dt * (shaft ? 14 : 11))); if (I.eye0.distanceTo(I.p) > 9) I.eye0.sub(I.p).setLength(9).add(I.p);
   const z = I.eye0.clone().sub(I.p); if (z.length() < .8) z.set(0, .3, 3); z.normalize(); const x = V().crossVectors(Y, z); if (x.lengthSq() < 1e-3) x.set(1, 0, 0); x.normalize(); const y = V().crossVectors(z, x), m = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
-  I.view0 = (I.view0 || m.clone()).slerp(m, 1 - Math.exp(-dt * 12)).normalize();
+  I.view0 = (I.view0 || m.clone()).slerp(m, 1 - Math.exp(-dt * 6)).normalize();
   return { feet: I.p.clone().addScaledVector(Y, -FEET), eye: I.eye0.clone(), view: I.view0.clone(), visible: true };
 }
 
