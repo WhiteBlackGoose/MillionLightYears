@@ -5,6 +5,11 @@ Play: https://million-light-years.wbg.gg (deployed from `main` by GitHub Actions
 
 ![She stands taller than the forest](public/shots/ship-mist.webp)
 
+## Play together in one local network
+One person runs `npx github:WhiteBlackGoose/MillionLightYears` (Node 20 or newer; in this repository `npm run lan`) and opens http://localhost:19456. The others open the address it prints, or http://million-light-years.local:19456.
+
+It serves the newest published version, keeps it for playing offline and changes over by itself. `npm run lan -- --local` serves the working copy instead and builds it again when it changes; `--port` and `--name` set the port and the name others see. A firewall must let in TCP and UDP 19456. Only computers of the local network are served.
+
 ## Gallery
 
 All captured in the game (headless Chromium, Quality preset); nothing painted over. The lead picture and the atmosphere entry are staged in the [photo studio](studio/README.md): same engine, with a placed rock, denser woods and a stronger entry glow than in play. The same shots are on the landing page.
