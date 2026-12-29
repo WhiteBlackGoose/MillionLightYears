@@ -69,11 +69,11 @@ export function buildShip() {
   const setLift=dockLift(body);
   const st={spread:1,gear:0,spin:0,pow:0,lift:0,open:-.28,ch:0};
   const ship={
-    group,body,glow,thrust,st,setLift,
+    group,body,plan,glow,thrust,st,setLift,
     legs:gear.legs,legCount:gear.legCount,footAt:gear.footAt,
     // The inner wall of the airlock porch goes when the real airlock is there.
     setInside(v,outside=false) {ship.inside=v; panes.visible=!v||outside; setLift.back.visible=!v;},
-    turrets:guns.turrets,clearPanes,
+    turrets:guns.turrets,clearPanes,panelsInWay:solar.inWay,
     // How close the camera is decides about the plates' relief.
     watch(camera) {
       const p=eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(flood.uToShip.value), r=Math.hypot(p.x,p.z), far=hullIsClose()?44:38;

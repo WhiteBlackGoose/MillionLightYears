@@ -127,10 +127,12 @@ for (const s of [1, -1]) { node(s > 0 ? 'starArray' : 'portArray', V(s * (REACH 
 for (let k = 0; k < 4; k++) { const a = (45 + 90 * k) * D; node('turret' + k, polar(a, 17.3, 96 + RIDE), true); const side = a > Math.PI ? -1 : 1; edge('defence', 'turret' + k, k === 0 || k === 3 ? [polar(a, 5, 96 + RIDE)] : [polar(side * 90 * D, 5.2, 96 + RIDE), polar(a, 5, 96 + RIDE)]); }
 for (const n of Object.values(NODES)) n.stop = !/^s\d/.test(n.id);
 export const STOPS = ['cockpit', 'command', 'defence', 'turret0', 'turret1', 'turret2', 'turret3', 'science', 'lab', 'observatory', 'data', 'hydro', 'power', 'starArray', 'portArray', 'atrium', 'galley', 'lounge', 'gym', 'medical', 'quarters', 'wardrobe', 'garden', 'workshop', 'core', 'dock'];
-export function route(from, to) {
+// shut(node, edge): ways that must not be taken. Null when there is none left.
+export function route(from, to, shut) {
   const dist = { [from]: 0 }, prev = {}, open = new Set([from]);
   while (open.size) { let u = null; for (const k of open) if (u === null || dist[k] < dist[u]) u = k; open.delete(u); if (u === to) break;
-    for (const e of NODES[u].to) { const d = dist[u] + e.L; if (d < (dist[e.b] ?? Infinity)) { dist[e.b] = d; prev[e.b] = [u, e]; open.add(e.b); } } }
+    for (const e of NODES[u].to) { if (shut?.(u, e)) continue; const d = dist[u] + e.L; if (d < (dist[e.b] ?? Infinity)) { dist[e.b] = d; prev[e.b] = [u, e]; open.add(e.b); } } }
+  if (dist[to] === undefined) return null;
   const legs = []; for (let k = to; k !== from; k = prev[k][0]) legs.unshift(prev[k]);
   const pts = [NODES[from].p.clone()]; for (const [, e] of legs) pts.push(...e.via.map(p => p.clone()), NODES[e.b].p.clone());
   return { pts, L: dist[to] };

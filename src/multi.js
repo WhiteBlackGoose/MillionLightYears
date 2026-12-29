@@ -128,10 +128,20 @@ export class Multi {
   // ---- in the pause menu: the address, and who is here
   show() {
     const el = this.panel; if (!el) return; el.hidden = !this.on; document.body.classList.toggle('guest', this.guest); document.body.classList.toggle('passenger', this.passenger); if (!this.on) return; const i = this.net?.info || this.info || { ips: [], port: 19456 }, hosts = i.ips.length ? i.ips : [location.hostname];
+    const was = document.activeElement?.closest?.('#crew .nick') ? document.activeElement : null; // being typed in: keep it
     el.replaceChildren(); const row = document.createElement('div'); row.className = 'addr';
     for (const ip of hosts.slice(0, 3)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.title = 'Copy the address'; b.setAttribute('aria-label', `Copy http://${ip}:${i.port}`); const t = document.createElement('span'); t.innerHTML = '<b></b><i></i>'; t.children[0].textContent = ip; t.children[1].textContent = ':' + i.port; b.append(t); b.insertAdjacentHTML('beforeend', icon('copy')); b.onclick = async () => { const ok = await copy(`http://${ip}:${i.port}`); b.classList.toggle('done', ok); b.querySelector('.ico').outerHTML = icon(ok ? 'check' : 'close'); setTimeout(() => { b.classList.remove('done'); const s = b.querySelector('.ico'); if (s) s.outerHTML = icon('copy'); }, 1400); }; row.append(b); }
-    const who = document.createElement('ul'); const add = (name, flies, me) => { const li = document.createElement('li'); li.innerHTML = icon(flies ? 'ship' : 'person'); li.append(name); if (me) li.className = 'me'; if (flies) li.title = 'Flies the ship'; who.append(li); };
+    const who = document.createElement('ul'); const add = (name, flies, me) => { const li = document.createElement('li'); li.innerHTML = icon(flies ? 'ship' : 'person'); li.append(me ? was || this.nick() : name); if (me) li.className = 'me'; if (flies) li.title = 'Flies the ship'; who.append(li); };
     add(this.me.name || 'Crew', !this.passenger, true); for (const p of this.peers.values()) add(p.name, p.id === this.pilot, false); el.append(row, who); if (this.net && !this.net.open) el.classList.add('off'); else el.classList.remove('off');
+    if (was) { this.keeping = true; was.focus({ preventScroll: true }); this.keeping = false; }
+  }
+  // One's own name in the list is a field: type, Enter, and everybody sees it.
+  nick() {
+    const f = document.createElement('input'); f.className = 'nick'; f.maxLength = 16; f.spellcheck = false; f.autocomplete = 'off'; f.value = this.me.name || 'Crew'; f.setAttribute('aria-label', 'Your name'); f.title = 'Your name · click to change';
+    const fit = () => { f.style.width = Math.max(4, f.value.length + 1.5) + 'ch'; }; fit(); f.oninput = fit; f.onfocus = () => { if (!this.keeping) f.select(); };
+    f.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') f.value = this.me.name || 'Crew'; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); f.blur(); } }; f.onkeyup = e => e.stopPropagation();
+    f.onblur = () => { if (!f.isConnected) return; const name = cleanName(f.value); if (name && name !== this.me.name) { this.setMe({ name }); } f.value = this.me.name || 'Crew'; fit(); };
+    return f;
   }
 }
 // Also without a secure context (plain http on the home network).

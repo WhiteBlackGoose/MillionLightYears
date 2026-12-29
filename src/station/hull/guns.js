@@ -1,8 +1,11 @@
 import * as T from 'three';
 import { polar, SCALE, VOLS } from '../plan.js';
+import { MASKS, LOW, lookup, straight, wayRound } from './gun-mask.js';
 import { V, Yard, fleet, both, tau, deg, W, P, S, D, K, O, G, C, I, TILE, METAL, LAMP } from './yard.js';
 
 const length=10.16, track=1.09;
+export const TOP=1.5; // pitch: over the table's own edge, to all but straight up
+
 function yoke() {
   const b=new Yard();
   b.cyl(D,-2.05,.73,2.52,2.3,20);
@@ -35,10 +38,11 @@ function breech() {
   }
   return b;
 }
-function barrels() {
+// One barrel on its slide: each recoils by itself.
+function barrel() {
   const b=new Yard();
-  for(const s of both) {
-    const f=b.at(V(s*track,0,0),0,Math.PI/2);
+  {
+    const f=b.at(V(),0,Math.PI/2);
     f.cyl(D,3.34,2.81,.61,.52,12,METAL);
     for(let j=0;j<4;j++) f.cyl(j?S:O,2.49+j*.36,.19,.68,.68,12,METAL);
     f.cyl(S,6.51,4.68,.46,.39,12,METAL);
@@ -57,7 +61,7 @@ function barrels() {
 export function artillery(plan,b,mat) {
   const swivel=fleet(plan,yoke(),mat,'Azimuth tables',4,125);
   const carriage=fleet(plan,breech(),mat,'Trunnions',4,125);
-  const slides=fleet(plan,barrels(),mat,'Recoil slides',4,125);
+  const slides=fleet(plan,barrel(),mat,'Recoil slides',8,125);
   const mounts=Array.from({length:4},(_,i)=>{
     const a=deg*(45+90*i), top=!(i%2), s=top?1:-1;
     const ball=VOLS.find(v=>v.id==='turret'+i);
@@ -87,34 +91,56 @@ export function artillery(plan,b,mat) {
       root.box(K,2.39*d,0,.26,.61,4.28,5.98);
       for(let j=0;j<4;j++) root.box(P,2.75*d,0,j*1.41-1.82,.33,3.48,.78);
     }
-    let yaw=s*.59,pitch=.29,wantYaw=yaw,wantPitch=pitch,travel=0;
-    const table=new T.Matrix4(), gun=new T.Matrix4(), tube=new T.Matrix4();
-    const inverse=new T.Quaternion().setFromRotationMatrix(base).invert();
+    // Full circle; up and down as far as the ship lets it. The mask says for
+    // every direction: free, a shot would strike the ship (it is held back), or
+    // the barrels themselves would (they do not go there, they rise over it).
+    const mask=MASKS[i], solid=(y,p)=>lookup(mask,y,p)===2;
+    const lift=(y,p)=>{ while(p<TOP&&solid(y,p)) p=Math.min(TOP,p+.02); return p; };
+    const turnTo=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+    let yaw=s*.59,pitch=lift(yaw,.29),wantYaw=yaw,wantPitch=pitch,still=false;
+    const travel=[0,0];
+    const table=new T.Matrix4(), gun=new T.Matrix4(), tubes=[new T.Matrix4(),new T.Matrix4()];
+    const turn=new T.Quaternion().setFromRotationMatrix(base), inverse=turn.clone().invert();
+    const toShip=(y,p)=>{ const d=V(Math.sin(y)*Math.cos(p),Math.sin(p),Math.cos(y)*Math.cos(p)).applyQuaternion(turn); return V(d.x,d.z,-d.y); };
+    const pose=()=>{
+      table.multiplyMatrices(base,table.makeRotationY(yaw));
+      gun.multiplyMatrices(table,gun.makeRotationX(-pitch));
+      swivel(i,table); carriage(i,gun);
+      both.forEach((sign,k)=>{ tubes[k].multiplyMatrices(gun,tubes[k].makeTranslation(sign*track,0,-travel[k])); slides(i*2+k,tubes[k]); });
+    };
     return {
       turret:{
+        base,
+        // dir: ship axes. Gives back the nearest direction the gun can take.
         aim(dir) {
           const d=V(dir.x,-dir.z,dir.y).applyQuaternion(inverse);
-          wantYaw=T.MathUtils.clamp(Math.atan2(d.x,d.z),-1.66,1.66);
-          wantPitch=T.MathUtils.clamp(Math.asin(T.MathUtils.clamp(d.y,-1,1)),top?.055:-.09,1.41);
+          wantYaw=Math.atan2(d.x,d.z);
+          wantPitch=lift(wantYaw,T.MathUtils.clamp(Math.asin(T.MathUtils.clamp(d.y,-1,1)),LOW,TOP));
+          return toShip(wantYaw,wantPitch);
         },
+        // Where the barrels point now, and whether a shot that way passes the ship.
+        dir:()=>toShip(yaw,pitch),
+        free:()=>lookup(mask,yaw,pitch)===0,
         muzzles() {
           return both.map(sign=>{
-            const p=V(sign*track,0,length).applyMatrix4(tube);
+            const p=V(sign*track,0,length).applyMatrix4(gun);
             return V(p.x,p.z,-p.y).divideScalar(SCALE);
           });
         },
-        recoil(){ travel=.74; }
+        recoil(k){ travel[k%2]=1.05; }
       },
       step(dt) {
-        const gain=1-Math.exp(-dt*6.4);
-        yaw+=(wantYaw-yaw)*gain; pitch+=(wantPitch-pitch)*gain;
-        table.multiplyMatrices(base,table.makeRotationY(yaw));
-        gun.multiplyMatrices(table,gun.makeRotationX(-pitch));
-        tube.multiplyMatrices(gun,tube.makeTranslation(0,0,-travel));
-        swivel(i,table); carriage(i,gun); slides(i,tube);
-        travel*=Math.exp(-dt*12);
-      }
+        const moved=Math.abs(turnTo(yaw,wantYaw))>1e-5||Math.abs(wantPitch-pitch)>1e-5||travel[0]+travel[1]>1e-4;
+        const rest=!moved&&still; still=!moved; if(rest) return false;
+        const to=straight(mask,yaw,pitch,wantYaw,wantPitch)?null:wayRound(mask,yaw,pitch,wantYaw,wantPitch);
+        const dy=turnTo(yaw,to?to[0]:wantYaw), dp=(to?to[1]:wantPitch)-pitch, l=Math.hypot(dy,dp);
+        const k=l>1e-9?Math.min(to?1:1-Math.exp(-dt*15),dt*3.6/l):0, y=yaw+dy*k, p=pitch+dp*k;
+        if(!solid(y,p)) {yaw=y;pitch=p;}
+        travel[0]*=Math.exp(-dt*10); travel[1]*=Math.exp(-dt*10);
+        return true;
+      },
+      pose
     };
   });
-  return {turrets:mounts.map(m=>m.turret),step(dt){for(const m of mounts) m.step(dt);}};
+  return {turrets:mounts.map(m=>m.turret),step(dt){ let any=false; for(const m of mounts) any=m.step(dt)||any; if(any) for(const m of mounts) m.pose(); }};
 }

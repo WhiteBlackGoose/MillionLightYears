@@ -59,6 +59,7 @@ export function collector(plan,b,mat) {
   const rotor=fleet(plan,joint,mat,'Collector slip rings',2,96);
   const panels=fleet(plan,leaf(),mat,'Bifacial silicon blankets',6*leaves,104);
   const states=Array.from({length:6},()=>({on:true,out:1,exposure:0,area:leaves*4*(panelW*panelH-2*.28**2)}));
+  const places=Array.from({length:6*leaves},()=>new T.Matrix4());
   const angles=[.34,.34], sun=V(), q=new T.Quaternion(), normal=V();
   const base=new T.Matrix4(), blade=new T.Matrix4(), fold=new T.Matrix4(), m=new T.Matrix4();
   for(const s of both) {
@@ -81,6 +82,17 @@ export function collector(plan,b,mat) {
   return {
     setArray(k,on) { if(k<0) states.forEach(a=>a.on=on); else if(states[k]) states[k].on=on; },
     arrays:()=>states.map(a=>({...a})),
+    // Does the straight way from p along d (station metres) strike a panel as they stand now?
+    inWay(p,d) {
+      for(const {elements:e} of places) {
+        const x=p.x-e[12],y=p.y-e[13],z=p.z-e[14], dz=d.x*e[8]+d.y*e[9]+d.z*e[10];
+        if(Math.abs(dz)<1e-6) continue;
+        const t=-(x*e[8]+y*e[9]+z*e[10])/dz; if(t<0) continue;
+        const X=x+d.x*t,Y=y+d.y*t,Z=z+d.z*t;
+        if(Math.abs(X*e[0]+Y*e[1]+Z*e[2])<10&&Math.abs(X*e[4]+Y*e[5]+Z*e[6])<2.7) return true;
+      }
+      return false;
+    },
     step(dt,worldSun) {
       if(worldSun) sun.copy(worldSun).applyQuaternion(plan.getWorldQuaternion(q).invert()).normalize();
       for(let j=0;j<2;j++) {
@@ -110,7 +122,7 @@ export function collector(plan,b,mat) {
           for(let l=0;l<leaves;l++) {
             fold.makeRotationX(l%2?-theta:theta).setPosition(66,5.83+(l+.5)*dy,dz/2);
             m.multiplyMatrices(blade,fold);
-            panels(k*leaves+l,m);
+            panels(k*leaves+l,m); places[k*leaves+l].copy(m);
             if(l<2) a.exposure+=a.out*.5*Math.abs(normal.setFromMatrixColumn(m,2).dot(sun));
           }
         }

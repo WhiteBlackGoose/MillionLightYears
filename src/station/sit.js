@@ -7,7 +7,8 @@ const HIP = .6; // from the soles of a standing suit to the underside of a seate
 const REACH = 1.75;
 // m: the middle of the seat's top, y up, looking along -z.
 export function makeSeat(m, room) { const p = new Vector3(), q = new Quaternion(); m.decompose(p, q, new Vector3()); return { p, q, room, at: p.clone().addScaledVector(Y.clone().applyQuaternion(q), FEET - HIP) }; }
-export function seatNear(seats, p) { let best = null, d = REACH; for (const s of seats) { const l = s.at.distanceTo(p); if (l < d) { d = l; best = s; } } return best; }
+// taken(s): somebody else sits there.
+export function seatNear(seats, p, taken = null) { let best = null, d = REACH; for (const s of seats) { const l = s.at.distanceTo(p); if (l < d && !taken?.(s)) { d = l; best = s; } } return best; }
 export function sitDown(I, s) { I.sit = { seat: s, from: I.p.clone() }; I.p.copy(s.at); I.v.set(0, 0, 0); I.spin.set(0, 0, 0); I.q.copy(s.q); I.body.copy(s.q); I.pitch = 0; I.boom = undefined; I.jets = null; }
 // Back to where one stood: that place was free.
 export function standUp(I) { if (!I.sit) return; I.p.copy(I.sit.from); I.v.set(0, 0, 0); I.boom = undefined; I.sit = null; }

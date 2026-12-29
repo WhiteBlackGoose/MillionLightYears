@@ -20,7 +20,7 @@ function panel(w,env,r) {
   const speed=w.velocity.length(), fuel=w.pack?.charge??1;
   const level=r ? w.vent ? 1-w.vent/2.4 : w.pressure : fuel;
   const label=r ? w.vent ? 'Tap to hop' : w.pressure ? 'Release to jump' : 'Hold Space' : 'Jetpack'+status;
-  const content=`<header><i></i>${r?'Magnetic drive':'Life support'}<span>${r?w.home?'Homing':'Manual':w.diving?'Dive':w.swimming?'Swim':w.flying?'Flight':'EVA'}</span></header>
+  const content=`<header><i></i>${r?'Magnetic drive':'Life support'}<span>${r?w.home?'Homing':'Manual':w.diving?'Dive':w.swimming?'Swim':w.flying?'Flight':'EVA'}</span>${env.threat&&!r?env.threat:''}</header>
     <section>
       ${r?gauge(speed.toFixed(1),'m/s',speed/40):gauge(pct(oxygen)+'%','O₂',oxygen)}
       <div class="telemetry">${r?`<svg viewBox="0 0 120 54">
