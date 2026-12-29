@@ -18,10 +18,14 @@ const P = {
     ['float dd=length(vWq),', 'float dd=length(vWq)/uLens,', 2],
     ['uniform float uHzK,uFq;', 'uniform float uHzK,uFq,uLens;'],
     // Undergrowth and loose stones reach further out from the place in the picture.
-    ['const add = (geo, matO, o) => {', 'const add = (geo, matO, o) => { if (this.photo && !o.g && !o.tree && !o.studio) { const k = matO.rock ? 1.5 : 2.2; o = { ...o, rad: Math.round(o.rad * k), max: Math.round((o.max || 500) * k * k) }; if (!matO.rock && o.near) o.near *= 3; if (!matO.rock && o.far) o.far *= 3; }'],
+    ['const add = (geo, matO, o) => {', 'const add = (geo, matO, o) => { const dense = globalThis.__studio?.dense; if (this.photo && o.tree && !o.g && dense) o = { ...o, cell: o.cell * dense, rad: Math.round(o.rad / dense), max: Math.max(4000, o.max) }; if (this.photo && !o.g && !o.tree && !o.studio) { const k = matO.rock ? 1.5 : 2.2; o = { ...o, rad: Math.round(o.rad * k), max: Math.round((o.max || 500) * k * k) }; if (!matO.rock && o.near) o.near *= 3; if (!matO.rock && o.far) o.far *= 3; }'],
     ['    // boulders and landmarks on a coarse grid', `    if (this.photo) add(rock(s + 9, 11, 0), { color: RC.clone(), rock: 1, rough: .92, c2: G2, fq: .3 }, { studio: true, g: 0, cell: 8, rad: 0, p: -1, s: [1, 1], pow: 1, surface: true, seedK: 999, max: 4 });\n    // boulders and landmarks on a coarse grid`],
     ['continue; const H = t => hash01(i, j, s.seedK * 10 + t, seed + f); if (H(0) > s.p) continue;', `continue; const H = t => hash01(i, j, s.seedK * 10 + t, seed + f); if (H(0) > (s.tree && !s.g ? Math.min(1, s.p * (${S}?.trees || 1)) : s.p)) continue;`],
     ['if (s.reg) { const w = noise(', `if (s.reg && !(s.tree && ${S}?.trees)) { const w = noise(`], // woods everywhere, not only in groves
+    ['this.clr.r) continue; const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow);', `this.clr.r) continue; const sc = (s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow)) * (${S}?.grow?.(up, s, s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow), h, H(8)) || 1);`],
+    ['rad:Math.round(420/po.cell),max:1600', `rad:Math.round((${S}?.woods||420)/po.cell),max:${S}?.woods?9000:1600`],
+    ['if (s.slope && s.slope < 1) { const e = 2.5 / R, h2 = T.hf(d[0] + e, d[1], d[2] + e, 3)', `if (s.slope && s.slope < 1 && !(s.tree && ${S}?.grow)) { const e = 2.5 / R, h2 = T.hf(d[0] + e, d[1], d[2] + e, 3)`],
+    ['< .4) continue; if (s.wet && (', `< .4) continue; if (s.wet && !(s.tree && ${S}?.grow) && (`],
     ['pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); const dist', `pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); if (${S}?.clear?.(pos, sc, s)) continue; const dist`],
     ["      if(s.vent) {\n        const g=this.plumes.geometry;", `      if (s.studio) for (const m of ${S}?.rocks?.(this.base) || []) { s.keys.push('studio'); s.m.setMatrixAt(s.n++, m); s.surfaces.push(instanceSurface(s.m.geometry, m, m.getMaxScaleOnAxis())); }\n      if(s.vent) {\n        const g=this.plumes.geometry;`],
     ['this.grass?.update(cam,', 'this.grass?.update(eye,'],
@@ -44,10 +48,13 @@ const P = {
   'astronaut.js': [
     ['    if(swim.weight)swim.pose(hips,chest,head,limbs);', `    ${S}?.pose?.({hips,chest,head,limbs,group,upper,lower});\n    if(swim.weight)swim.pose(hips,chest,head,limbs);`]],
   'main.js': [
+    // Entry heat as a soft cap on the nose streaming back, not a shell with a rim.
+    ['float e=pow(f,3.)*smoothstep(3.,-6.,vP.z)*n;gl_FragColor=vec4(mix(vec3(1.,.25,.05),vec3(1.,.7,.4),e)*e*uI*1.8,1.);', 'float c=1.-f,z=-vP.z/7.,cap=pow(c,2.2)*smoothstep(.35,1.,z),wake=pow(c,3.)*smoothstep(-1.,.9,z)*(.75+.25*sin(atan(vP.x,vP.y)*17.+sin(vP.z*2.)*.6));gl_FragColor=vec4((vec3(1.,.42,.16)*wake*.34+mix(vec3(1.,.36,.12),vec3(1.,.86,.7),cap)*cap*1.5)*uI,1.);'],
+    [`plasma.material.uniforms.uI.value += (heat - plasma`, `plasma.material.uniforms.uI.value += ((${S}?.heat ?? heat) - plasma`],
     ['best() { quality.sample = () => false; renderer.setPixelRatio(2); resize(); post.configure({ scale: 1, samples: 8,', 'best(ratio = 2, samples = 8) { quality.sample = () => false; renderer.setPixelRatio(ratio); resize(); post.configure({ scale: 1, samples,'],
     ['if (paused) { post.render(scene, cam); return; }', `if (paused || ${S}?.freeze) { post.render(scene, cam); return; }`],
     ['from: inside ? 14 : 0', 'from: photo?.from ?? (inside ? 14 : 0)'],
-    ['if (import.meta.env.DEV) window.__g = {', `window.__land = async db => { toCockpit(); const b = nb, u = db.clone().applyQuaternion(b.spinQ); P.pos.copy(b.pos).addScaledVector(u, b.R + b.terrain.raw(u) + 600); P.w = 0; P.ref = b; await new Promise(r => setTimeout(r, 1200)); devLand(db.clone()); await new Promise(r => setTimeout(r, 600)); stepOut(); };\nif (import.meta.env.DEV) window.__g = { suit, mist,`]],
+    ['if (import.meta.env.DEV) window.__g = {', `window.__land = async db => { toCockpit(); const b = nb, u = db.clone().applyQuaternion(b.spinQ); P.pos.copy(b.pos).addScaledVector(u, b.R + b.terrain.raw(u) + 600); P.w = 0; P.ref = b; await new Promise(r => setTimeout(r, 1200)); devLand(db.clone()); await new Promise(r => setTimeout(r, 600)); stepOut(); };\nif (import.meta.env.DEV) window.__g = { plasma, rover, mist,`]],
   // Ambient occlusion, which the game itself does not have: laid under the mist
   // in the same pass, from the same depth. A small radius for blades, stones and
   // boots, a large one for the shade under crowns.

@@ -20,9 +20,9 @@ try {
   await p.evaluate(() => { __g.wx = { k: 'clear', i: 1 }; }); if (!draft) log('size', await p.evaluate(() => __g.best(3, 4)));
   await p.waitForFunction(() => __g.P.state === 'walk' && __g.nb?.terrain && __g.alt < 200, null, { timeout: 20000 }); await wait(800);
   let sites = fs.existsSync(SF) && !has('search') ? JSON.parse(fs.readFileSync(SF)) : null;
-  if (!sites) { const r = await rig('search', o, +(opt('seconds') || 30) * 1000); log('searched', r.tried, 'hits', r.hits, JSON.stringify(r.why)); sites = r.pick; fs.writeFileSync(SF, JSON.stringify(sites, null, 1)); }
+  if (!sites) { const r = await rig(o.D ? 'hills' : 'search', o, +(opt('seconds') || 30) * 1000); log('searched', r.tried, 'hits', r.hits, JSON.stringify(r.why)); sites = r.pick; fs.writeFileSync(SF, JSON.stringify(sites, null, 1)); }
   for (const i of (opt('sites') || String(o.site ?? 0)).split(',').map(Number)) {
-    const s = sites[i]; if (!s) continue; const id = `${name}-${i}`; log(id, JSON.stringify({ D: s.D, back: s.back, up: s.up, green: s.green, hide: s.hide }));
+    const s = sites[i]; if (!s) continue; const id = `${name}-${i}`; log(id, JSON.stringify({ D: s.D, back: s.back, up: s.up, green: s.green, hide: s.hide, ridges: s.ridges, hidden: s.hidden }));
     await rig('land', s); await wait(300); await rig('dress', s, o); await p.waitForFunction(() => __g.props.sets.some(x => x.studio), null, { timeout: 15000 }); await wait(500);
     const r = await rig('rock'); if (!r) { log('no level place on the rock'); continue; } log('rock', JSON.stringify(r));
     await wait(400); await rig('stand'); await wait(draft ? 2500 : 4000);

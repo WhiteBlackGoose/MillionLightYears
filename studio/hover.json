@@ -1,0 +1,39 @@
+{
+ "world": "terran",
+ "seed": 519817853,
+ "site": 0,
+ "fov": 16,
+ "lift": 0.06,
+ "side": 0.42,
+ "fog": 0.38,
+ "from": 105,
+ "rock": 5.6,
+ "trees": 2.4,
+ "gap": 0.24,
+ "pose": {
+  "turn": 66,
+  "head": 20,
+  "hip": -1
+ },
+ "meadow": 0.55,
+ "tall": 64,
+ "hover": 0.3,
+ "back": [
+  95,
+  115
+ ],
+ "up": [
+  12,
+  16,
+  20
+ ],
+ "dense": 0.7,
+ "green": 0,
+ "show": 0.32,
+ "grow": 1.25,
+ "crowns": 1.6,
+ "shift": 10.5,
+ "eye": 2.5,
+ "woods": 620,
+ "far": 0.62
+}

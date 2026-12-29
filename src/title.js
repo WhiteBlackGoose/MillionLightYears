@@ -7,6 +7,7 @@ import { PlayButton } from './play-button.js';
 
 export const SHOTS = [
   ['ship-mist', 'She stands taller than the forest'],
+  ['entry', 'Down through the first blue air'],
   ['landing', 'Touchdown on an ice moon'],
   ['split-cut', 'A splitting charge cuts in'],
   ['split-charge', 'And the asteroid comes apart'],

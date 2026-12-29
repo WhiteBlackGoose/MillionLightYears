@@ -1,0 +1,48 @@
+{
+ "world": "terran",
+ "seed": 519817853,
+ "shots": [
+  {
+   "sun": 38,
+   "place": 40,
+   "round": 35,
+   "pan": 1,
+   "nose": -1,
+   "roll": 20,
+   "burn": false,
+   "fov": 50,
+   "heat": 1,
+   "height": 0.36,
+   "away": 1050,
+   "x": 0.05
+  },
+  {
+   "sun": 38,
+   "place": 40,
+   "round": 35,
+   "pan": 2,
+   "nose": -1,
+   "roll": 20,
+   "burn": false,
+   "fov": 50,
+   "heat": 1,
+   "height": 0.32,
+   "away": 1350,
+   "x": 0.04
+  },
+  {
+   "sun": 38,
+   "place": 32,
+   "round": 35,
+   "pan": 1,
+   "nose": -1,
+   "roll": 20,
+   "burn": false,
+   "fov": 55,
+   "heat": 1,
+   "height": 0.3,
+   "away": 1050,
+   "x": 0.05
+  }
+ ]
+}

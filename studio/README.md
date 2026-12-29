@@ -12,6 +12,9 @@ Takes the game's pictures through a very long lens and measures each one against
 | File | What it does |
 | --- | --- |
 | `lead.json` | The scene: lens, mist, rock, woods, pose. `sites/` keeps the places found for it. |
+| `hills.json` | The lead picture: the hover on a rock, wooded ridges, the ship to the left with its feet buried. `D` in a scene switches to the search for rolling country. |
+| `hover.json` | The same rider over flat forest. |
+| `entry.mjs`, `entry.json` | The ship going down through the edge of the atmosphere: `node studio/entry.mjs [--full] [--only 0,1] [--out folder]`. No checklist; judge by eye. |
 | `patches.mjs` | Changes the game's source only while shooting; the game itself is untouched. Fails loudly when a patch no longer fits. |
 | `rig.js` | In the page: finds the place, plants the woods, sets the rock, poses the figure, aims the lens. |
 | `check.py` | The checklist. Hides one thing at a time and measures the difference. |
