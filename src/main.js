@@ -1,6 +1,7 @@
 import {beginLook,dragLook,endLook,looking} from './free-look.js';
 import {fittingRoom} from './wardrobe.js';
 import {aimLights} from './headlights.js';
+import {flood} from './station/hull/flood-light.js';
 import {reticleY,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
 import {forecastEvening} from './daylight.js';
 import {strutReach,anchorShip,placeAnchoredShip,validLanding} from './landing.js';
@@ -136,6 +137,9 @@ const fx = new THREE.Group(); const blast = groundBlast(); fx.add(ship.group, bl
 const shadows = new Shadows(); ship.group.traverse(o => { if (o.isMesh && !o.material.isShaderMaterial && o.geometry.attributes.position.count > 160) o.layers.enable(1); });
 const sunL = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#8fa4c8', '#2a2622', .25); scene.add(sunL, sunL.target, hemi);
 // Lights the crew and loose things around the camera, inside only.
+// Light of the system's star at distance d, 1 where Earth would be.
+let sunNow = 3;
+const starShare = d => Math.min(1.7, Math.pow((anchor?.k === 'star' ? anchor.L : 1) * (AU / Math.max(d, 1e9)) ** 2, .3));
 const cabinLamp = new THREE.PointLight('#fff0de', 22, 13, 1.5); cabinLamp.visible = false; scene.add(cabinLamp);
 // plasma sheath on atmospheric entry
 const plasma = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20).scale(6.6, 2.6, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: clock, uI: { value: 0 } }, vertexShader: 'varying vec3 vP,vN,vV;void main(){vP=position;vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 vP,vN,vV;uniform float uTime,uI;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));float n=.6+.4*sin(vP.x*3.+uTime*31.)*sin(vP.z*2.-uTime*47.);float e=pow(f,3.)*smoothstep(3.,-6.,vP.z)*n;gl_FragColor=vec4(mix(vec3(1.,.25,.05),vec3(1.,.7,.4),e)*e*uI*1.8,1.);}' })); ship.group.add(plasma); tagLD(plasma);
@@ -580,7 +584,7 @@ addEventListener('mousemove', e => {
   if(pressAt) pressAt.d+=Math.abs(e.movementX||0)+Math.abs(e.movementY||0);
   if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   if(actor?.orbit?.pinned)return;
-  if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
+  if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey || e.ctrlKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
   // Not captured (the browser may refuse for a moment): the view still follows
   // the movement, never the place of the cursor.
   if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx; inside.my += dy; } else { walk.yaw -= dx * .0022; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * .0022, -1.5, 1.5); } return; }
@@ -688,6 +692,7 @@ addEventListener('keydown', e => {
   // Transit: the mouse or the wheel picks a stop on the hologram, E goes.
   if (inside && transit.isOpen) { if (e.code === 'KeyE' || e.code === 'Enter') transitGo(transit.take()); else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowLeft') transit.step(-1); else if (e.code === 'KeyX' || e.code === 'ArrowDown' || e.code === 'ArrowRight') transit.step(1); else if (/^Key[WASD]$/.test(e.code)) transit.close(); if (e.code !== 'KeyV' && e.code !== 'KeyN') return; }
   if (inside?.survey && !['KeyM', 'KeyN', 'KeyZ'].includes(e.code)) return; if (inside?.survey && e.code === 'KeyM') survey(false);
+  if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
   if (inside && lock.phase !== 'in' && (/^(Digit|Numpad|Bracket)/.test(e.code) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', 'KeyU', 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BUH]$/.test(e.code)) toast('Close the airlock first'); return; }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg) { const d = +dg[1]; setSpeed(d < 2 ? d : gid(d, 0)); return; }
@@ -753,7 +758,7 @@ addEventListener('keydown', e => {
         break;
       }
       // On foot: the suit's flashlight, the same lamp as the rover's, aimed where you look.
-      if(P.state==='walk' && !inside){ walk.torch=!walk.torch; toast(walk.torch?'Flashlight on':'Flashlight off'); audio.tone?.(880,.05,.03,'square',880); break; }
+      if(P.state==='walk' && !inside){ suitLamp(); break; }
       if (leaving) { leaving = null; toast('Stopped leaving'); } else if (P.state === 'descend') stopLanding('Landing cancelled, site cleared'); else if (P.state === 'fly' && site && site.b === nb) startLanding(); else if (P.state === 'fly' && nb?.terrain && !site && alt < nb.R * 2.5) toast('Click a spot on the ground first, then L'); else leavePlanet(); break;
     case 'KeyY': if (escapeG) { escapeG = null; head = null; toast('Escape stopped'); } else startEscape(); break;
     case 'KeyB':
@@ -942,6 +947,8 @@ function lockUse() { const I = inside; if (!inLock(I.p)) { toast('Step into the 
 function evaBegin(I) { I.eva = { reel: false, t: 0 }; I.v.multiplyScalar(.5); ship.setInside(true, true); if (!lock.line) lock.clip(I.p); exterior.update(P.pos, P.pos, P.pos); }
 function evaEnd(I) { I.eva = null; lock.drop(); ship.setInside(true); ship.interior.group.visible = true; I.boom = undefined; astronaut.wake.reset(); }
 function reelIn() { const E = inside?.eva; if (!E) return; E.reel = !E.reel; E.stuck = 0; audio.tone(E.reel ? 160 : 120, .3, .07, 'sawtooth', E.reel ? 240 : 80); toast(E.reel ? 'The winch pulls you in · F stops it' : 'Winch stopped'); }
+// The suit's flashlight, on the ground and in space: L, aimed where you look.
+function suitLamp() { walk.torch = !walk.torch; toast(walk.torch ? 'Flashlight on' : 'Flashlight off'); audio.tone?.(880, .05, .03, 'square', 880); }
 const evaIn = V(), evaOut = V();
 // The finer parts of the hull: station metres to the ship's place and back.
 const touchHull = (p, r) => { evaIn.set(p.x, p.z, -p.y).applyQuaternion(camQ); const n = exterior.shipOnly(evaIn, r); if (!n) return false; evaIn.applyQuaternion(evaOut.q); p.set(evaIn.x, -evaIn.z, evaIn.y); return true; };
@@ -1550,8 +1557,10 @@ function camera(dt, move) {
   { const n = walk.pov && (P.state === 'walk' || (inside && !inside.survey && !inside.buck && inside.gun == null)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
   const fov = photo?.fov || (phone && cam.aspect < 1 ? 78 : 64); if (photo?.fov) cam.fov = fov + .1; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
-  // light on the ship
-  const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); let sI = 3, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .12 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .15; if (P.pos.length() > 2000 * AU) sI = .6; } sunL.intensity = sI;
+  // light on the ship: by the star's real output and distance, softened as an eye would
+  const ref = nb || sys.main, sd = nb ? nb.sunDir : sys.main.pos.clone().sub(P.pos).normalize(); sunL.position.copy(sd); const far = nb ? 1 : starShare(P.pos.distanceTo(sys.main.pos)); let sI = 3 * far, up = nb && upAt(nb, P.pos); if (nb) { const mu = up.dot(sd); const a = nb.atm, hh = Math.max(0, P.pos.distanceTo(nb.pos) - nb.R), e = a ? Math.exp(-hh / a.H) : 0; const dip = Math.sqrt(2 * hh / nb.R), vis = Math.max(0, Math.min(1, (mu + dip + .05) / .1)); const k = e / (Math.max(0, mu) + .04); sunL.color.setRGB(nb.sunCol.x * (a ? Math.exp(-a.tau.x * k) : 1), nb.sunCol.y * (a ? Math.exp(-a.tau.y * k) : 1), nb.sunCol.z * (a ? Math.exp(-a.tau.z * k) : 1)); sI *= vis; hemi.intensity = .04 + (a ? e * Math.max(0, mu + .2) * 1.6 : 0); hemi.position.copy(up); if (a) { const m = Math.max(a.tau.x, a.tau.y, a.tau.z); hemi.color.setRGB(.5 + .5 * a.tau.x / m, .5 + .5 * a.tau.y / m, .5 + .5 * a.tau.z / m); } } else { sunL.color.copy(sys.main.color).lerp(new THREE.Color('#fff'), .5); hemi.intensity = .012 + .03 * Math.min(1, far); } sunL.intensity = sunNow += (sI - sunNow) * (Math.abs(sI - sunNow) > .01 && mode === 'flight' ? 1 - Math.exp(-dt * 2.5) : 1);
+  // The ship's own floodlights: full in the dark, held back in bright sun.
+  flood.uFloodOn.value = 1 - .6 * Math.min(1, sunNow / 3);
   gunsight.classList.toggle('on', !!inside && inside.gun != null);
   // The rooms take shape between frames, so that the first step inside is instant.
   if (!inside && mode === 'flight' && !warp && (roomsWait += dt) > 1.5 && !ship.interior.built) ship.interior.prepare(5);
@@ -1574,7 +1583,8 @@ function camera(dt, move) {
   const lightsOn=P.state==='walk' && walk.rover && !dead && walk.headlights!==false;
   rover.setLights(lightsOn);
   const torch=P.state==='walk' && !walk.rover && !dead && walk.torch && !inside;
-  if(torch) aimLights({position:astronaut.group.position.clone().addScaledVector(upAt(nb,walk.pos),1.45),quaternion:cam.quaternion},true,{up:0,fwd:.35,single:true});
+  if(inside?.eva && walk.torch && !dead) aimLights({position:walk.pov?V():astronaut.group.position.clone(),quaternion:cam.quaternion},true,{up:walk.pov?-.18:.55,fwd:.35,single:true});
+  else if(torch) aimLights({position:astronaut.group.position.clone().addScaledVector(upAt(nb,walk.pos),1.45),quaternion:cam.quaternion},true,{up:0,fwd:.35,single:true});
   else aimLights(astronaut.group,lightsOn);
   perf?.begin('bodyMs');
   // Rocks that just broke up, drawn as they were until their pieces are in.
@@ -1629,7 +1639,7 @@ function cabinPrompt(I){
   }
   if(I.ride)return ['→',ROOM[I.ride.to].name];
   if(I.gun!=null)return ['Space','Fire · E leaves the gun'];
-  if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · W S push · A D roll · Space X up down · ← → sideways':'Reel in'];
+  if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · W S push · A D roll · Space X up down · ← → sideways · L light':'Reel in'];
   if(transit.isOpen)return ['E','Go · mouse or wheel picks'];
   const stop=atStop();
   if(I.spot && (!stop || atDesk(I))){
@@ -1832,7 +1842,7 @@ function touchState() {
   if (hole) return { kind: 'hole', stick: true, holds: [H('faster', 'Thrust', 'KeyW')], top: [MENU[1]] };
   if (inside) { const I = inside, view = B('eye', walk.pov ? 'From behind' : 'First person', 'KeyV'), out = B('exit', 'Outside view', '', { run: () => { leaveInside(); } });
     if (I.ride) return { kind: 'ride', top: [MENU[1]] };
-    if (I.eva) return { kind: 'cabin', stick: true, sprint: true, main: [inLock(I.p) ? B('close', 'Close the airlock', 'KeyE') : B('home', I.eva.reel ? 'Stop winch' : 'Reel in', 'KeyF')], holds: [H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')], tray: [view], top: [MENU[1]] };
+    if (I.eva) return { kind: 'cabin', stick: true, sprint: true, main: [inLock(I.p) ? B('close', 'Close the airlock', 'KeyE') : B('home', I.eva.reel ? 'Stop winch' : 'Reel in', 'KeyF')], holds: [H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')], tray: [B('lamp', 'Light', 'KeyL'), view], top: [MENU[1]] };
     if (I.survey) return { kind: 'survey', main: [B('back', 'Back', 'KeyE')], top: [MENU[1]] };
     if (transit.isOpen) return { kind: 'transit', main: [B('open', 'Go', 'KeyE'), B('close', 'Cancel', '', { run: () => transit.close() })], top: [MENU[1]] };
     if (I.gun != null) return { kind: 'gun', main: [B('back', 'Leave the gun', 'KeyE')], holds: [H('fire', 'Fire', 'Space')], top: [MENU[1]] };

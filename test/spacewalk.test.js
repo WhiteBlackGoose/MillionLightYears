@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { LOCK } from '../src/station/plan.js';
 import { newBody } from '../src/station/body.js';
-import { Line, LINE, stepSpace, spaceDist, hullDist, inLock } from '../src/station/spacewalk.js';
+import { beginLook, dragLook, endLook } from '../src/free-look.js';
+import { Line, LINE, stepSpace, spaceDist, hullDist, inLock, spaceView } from '../src/station/spacewalk.js';
 const V = (x, y, z) => new Vector3(x, y, z), still = { f: 0, r: 0, u: 0, roll: 0, run: false, dyaw: 0, dpitch: 0 };
 const start = () => { const I = newBody(); I.buck = false; I.p.copy(LOCK.mid); return [I, new Line(LOCK.hook, I.p)]; };
 const run = (I, L, inp, s, reel, each) => { for (let i = 0; i < s * 60; i++) { stepSpace(I, inp, 1 / 60, L, { reel }); L.step(I.p.clone(), 1 / 60, reel ? 9 : 0); each?.(i); if (reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) return i / 60; } return null; };
@@ -18,3 +19,11 @@ for (const [name, moves] of [['behind the hull', [[{ f: 1 }, 4], [{ r: 1 }, 6], 
   for (const [m, s] of moves) run(I, L, { ...still, ...m }, s, false, chk); const at = I.p.toArray().map(x => +x.toFixed(1));
   const t = run(I, L, still, 90, true, chk); assert.ok(t !== null, `from ${at} stuck at ${I.p.toArray().map(x => x.toFixed(1))}`); assert.ok(deep < -.2, 'in the hull ' + deep);
   assert.ok(L.p.every(q => spaceDist(q.x, q.y, q.z) < .25), 'line in the hull'); console.log(name, 'from', at.join(), 'home in', t.toFixed(0), 's'); });
+test('looking around with the button held turns the view, not the body, and swings back', () => {
+  for (const pov of [true, false]) {
+    const [I] = start(); I.p.set(0, -43, -30); I.pitch = 0; const q = I.q.clone(), before = spaceView(I, 1 / 60, pov).view;
+    beginLook(I); dragLook(I, 300, 40); const held = spaceView(I, 1 / 60, pov).view;
+    assert.ok(held.angleTo(before) > .9); assert.ok(I.q.angleTo(q) < 1e-6);
+    endLook(I); let v; for (let i = 0; i < 120; i++) v = spaceView(I, 1 / 60, pov).view; assert.ok(v.angleTo(before) < .01);
+  }
+});

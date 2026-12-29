@@ -8,6 +8,7 @@ import * as T from 'three';
 import { SCALE } from './plan.js';
 import { LIFT as oldLift, outerLift, titanium, finish, fields } from '../craft.js';
 import { V, Yard, paint, shade } from './hull/yard.js';
+import { floodlights } from './hull/floods.js';
 import { envelope } from './hull/envelope.js';
 
 const k=13/SCALE;
@@ -56,6 +57,7 @@ export function buildShip() {
   const gear=landing(body,stern,mat);
   stern.mesh(plan,mat,'Propulsion deck');
   shade(plan);
+  floodlights(plan,mat);
   const {halo,shield,shock}=fields(body,glow);
   halo.position.z=3.12; halo.scale.setScalar(.68);
   shield.position.z=-.91;

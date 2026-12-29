@@ -1,6 +1,7 @@
 // Outside the ship in free fall, on a safety line. Everything is in the
 // ship's own metres (plan.js), so that the ship's flight carries one along.
 import { MathUtils, Quaternion, Vector3 } from 'three';
+import { cameraOrbit } from '../free-look.js';
 import { VOLS, volDist, SKIN, LOCK } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = new Quaternion(), H = .02;
 export const LINE = 130; // metres on the winch
@@ -74,7 +75,9 @@ export function stepSpace(I, inp, dt, line, { reel = false, touch = null } = {})
 
 // The eye outside: at the visor, or behind the shoulder, never in the hull.
 export function spaceView(I, dt, pov) {
-  const up = Y.clone().applyQuaternion(I.body), feet = I.p.clone().addScaledVector(up, -1.045), view = I.q.clone();
+  const up = Y.clone().applyQuaternion(I.body), feet = I.p.clone().addScaledVector(up, -1.045), view = I.q.clone(), orbit = cameraOrbit(I, dt);
+  // Looking around with the button held: only the camera turns, as everywhere else.
+  if (orbit) view.multiply(new Quaternion().setFromAxisAngle(Y, orbit.yaw)).multiply(new Quaternion().setFromAxisAngle(V(1, 0, 0), orbit.pitch));
   if (pov) return { feet, eye: feet.clone().addScaledVector(up, 1.65).addScaledVector(V(0, 0, -1).applyQuaternion(I.q), .13), view, visible: true };
   const target = I.p.clone().addScaledVector(Y.clone().applyQuaternion(I.q), .6), arm = V(.22, .1, 1).normalize().applyQuaternion(view); let reach = 0;
   for (let i = 1; i <= 24; i++) { const d = 4.6 * i / 24; if (spaceDist(target.x + arm.x * d, target.y + arm.y * d, target.z + arm.z * d) > -.24) break; reach = d; }

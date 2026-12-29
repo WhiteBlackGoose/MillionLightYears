@@ -1,5 +1,7 @@
 // Model everything on the station survey grid (metres). Local +Y is the
 // shaft of a lathe, +Z the face of a cabinet, +X along a tunnel.
+import { flood, FLOOD } from './flood-light.js';
+import { lamps, HEADLIGHTS } from '../../headlights.js';
 import * as T from 'three';
 import { polar } from '../plan.js';
 import { clock } from '../../glsl.js';
@@ -21,12 +23,15 @@ export function paint(thrust, clear) {
   const mat = hullFrom(join(new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.45})));
   mat.onBeforeCompile = shader => {
     shader.uniforms.uThrust = thrust; shader.uniforms.uGrain = { value: grain().a };
-    shader.uniforms.uSeconds = clock; if (clear) shader.uniforms.uClearPane = clear;
-    shader.vertexShader = 'attribute float finishId; varying vec3 vSurface;\n'+shader.vertexShader.replace(
+    shader.uniforms.uSeconds = clock; Object.assign(shader.uniforms, flood, lamps); if (clear) shader.uniforms.uClearPane = clear;
+    shader.vertexShader = 'attribute float finishId; varying vec3 vSurface,vPlace;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = vec3(uv,finishId);')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n vec4 placed=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n placed=instanceMatrix*placed;\n#endif\n vPlace=(modelMatrix*placed).xyz;')
       .replace('#include <logdepthbuf_vertex>', `#ifdef ABOARD\n${NEARZ}\n#else\n#include <logdepthbuf_vertex>\n#endif`);
     shader.fragmentShader = /* glsl */`
-    varying vec3 vSurface;
+    varying vec3 vSurface,vPlace;
+${FLOOD}
+${HEADLIGHTS}
     uniform float uThrust,uSeconds;${clear ? 'uniform float uClearPane;' : ''}
     float lot(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.00584))));}
     float seam(vec2 p,float w){
@@ -92,7 +97,7 @@ ${hullRelief}
 ${hullBody}
 #endif
     `).replace('#include <logdepthbuf_fragment>', '#ifndef ABOARD\n#include <logdepthbuf_fragment>\n#endif')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=sunIn;reflectedLight.directSpecular*=sunIn;\n{vec3 nw=inverseTransformDirection(normal,viewMatrix);reflectedLight.directDiffuse+=diffuseColor.rgb*(floods(vPlace,nw)+headlight(vPlace,nw));}')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=shine;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef RICH\nif(gH!=0.)normal=lift(-vViewPosition,normal,gH);\nnormal=normalize(normal+gT);\n#endif')
