@@ -10,6 +10,8 @@ export const WEAPONS = {
   pistol: { dmg: 13, every: .24, speed: 1900, range: 1400, col: [2, 10, 6], w: .06, len: 40 }, // precise and quick
   // The hand laser: the weakest by the second, but it never stops: a bite every tenth, 10 s until it is hot, then 1 s of rest.
   laser: { dmg: 3, every: .1, range: 260, col: [11, .9, 3.4], w: .022, hot: 10, rest: 1 },
+  // The rover's: the same, with more behind it and further.
+  roverlaser: { dmg: 4.5, every: .1, range: 500, col: [11, 2.2, 1.2], w: .036, hot: 10, rest: 1 },
   // The burst laser: there at once, over kilometres; one flash, then a long wait. It has the scope.
   pulse: { dmg: 60, every: 3.2, range: 3000, col: [5, 1.6, 13], w: .05 },
   // What our own drones carry: a needle gun; an autocannon and rockets; and themselves.
@@ -21,7 +23,7 @@ export const WEAPONS = {
 };
 // What bursts also hurts whoever is near it (radius in m), and cracks armour:
 // a walker is made to be fought with it.
-export const BURST = { blast: 9, rover: 12, rocket: 13, ramsmall: 8, ramlarge: 16, armour: { crab: 4.6, turret: 1.8, nest: 1.8, forge: 1 } };
+export const BURST = { blast: 9, rover: 12, rocket: 13, ramsmall: 8, ramlarge: 16, armour: { brute: 3, crab: 4.6, turret: 1.8, nest: 1.8, forge: 1 } };
 // Of light weapons only a part gets through a walker's plates.
 export const PLATES = { crab: { pistol: .35, laser: .5, pulse: .8, nose: .8 }, nest: { pistol: .3, laser: .35, pulse: .9 }, forge: { pistol: .1, laser: .1, pulse: .3, nose: .35 } };
 export const through = (kind, weapon) => PLATES[kind]?.[weapon] ?? 1;

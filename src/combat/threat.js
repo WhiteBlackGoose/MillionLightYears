@@ -5,10 +5,10 @@ const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = M
 // they hit; nests: how many ground turrets; raids: attackers come at all.
 export const THREAT = [
   { raids: false, every: 1, more: 0, dmg: 1, nests: 0 },
-  { raids: true, every: 1.9, more: 0, dmg: .7, nests: .5 },
+  { raids: true, every: 1.3, more: 0, dmg: .9, nests: .5 },
   { raids: true, every: 1, more: 0, dmg: 1, nests: 1 },
   { raids: true, every: .6, more: 1, dmg: 1.25, nests: 1.7 },
-  { raids: true, every: .36, more: 2, dmg: 1.6, nests: 2.6 },
+  { raids: true, every: .36, more: 2, dmg: 1.4, nests: 2.6 },
 ];
 const UP_TO = [.24, .5, .74, .91, 1]; // a quarter of all worlds is peaceful
 export const OPEN_SPACE = 2;          // away from any world

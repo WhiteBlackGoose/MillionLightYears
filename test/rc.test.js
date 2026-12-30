@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
-import { Bays, CAP, EVERY, kindOf, placeOf } from '../src/bays.js';
+import { Rack, Bays, CAP, EVERY, kindOf, placeOf } from '../src/bays.js';
 import { RcDrone, DRONES, cleanRc, shipPlain } from '../src/rc.js';
 import { WEAPONS, BURST } from '../src/combat/weapons.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), idle = { f: 0, r: 0, u: 0, boost: false, dyaw: 0, dpitch: 0 }, free = () => -1;
@@ -33,4 +33,9 @@ test('the arrow to the ship shows only when one could wonder where it is', () =>
   assert.equal(shipPlain(V(0, 0, -2000), false), true); assert.equal(shipPlain(V(300, 0, -2000), false), true); // in the picture
   assert.equal(shipPlain(V(0, 0, 90), false), true); // right behind, but near
   assert.equal(shipPlain(V(0, 0, 900), false), false); assert.equal(shipPlain(V(900, 0, 0), false), false); assert.equal(shipPlain(V(0, 0, 300), true), true);
+});
+
+test('the rover carries three small ones and a large one, and makes new ones on the way', () => {
+  const r = new Rack(); assert.deepEqual(r.n, { small: 3, large: 1 }); assert.ok(r.take('large')); assert.equal(r.take('large'), false); assert.ok(r.take('small')); assert.equal(r.step(EVERY.small - 1), null); assert.equal(r.step(2), 'small'); assert.equal(r.back('small'), false, 'full'); assert.ok(r.back('large'));
+  const o = new Rack(); r.take('small'); o.load(JSON.parse(JSON.stringify(r.save()))); assert.deepEqual(o.n, r.n); o.load({ n: { small: 99, large: 'x' } }); assert.deepEqual(o.n, { small: 3, large: 0 });
 });

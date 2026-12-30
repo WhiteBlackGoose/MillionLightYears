@@ -1,6 +1,6 @@
 import {traceProps} from './landscape-damage.js';
 import {shared} from './core.js';
-import {viewPoint,beginPath,advancePath,groundGap,singleMode,burstMode,burstOffsets} from './rover-view.js';
+import {viewPoint,beginPath,advancePath,groundGap,RELOAD} from './rover-view.js';
 import {projectileArt,turbulence} from './salvo-art.js';
 import * as T from 'three';
 
@@ -72,14 +72,13 @@ export function roverEffects(scene,audio){
   const lamp=new T.PointLight(0xff8234,0,18);
   scene.add(lamp);
   const lifetime=20;
-  // Allow a full burst to overlap the last frame of sustained single fire.
-  const rate=Math.max(...[singleMode,burstMode].map(mode=>mode.xs.length/mode.reload));
-  const capacity=Math.ceil(lifetime*rate)+burstMode.xs.length;
+  // A steady stream of our own, and room for those of the others.
+  const capacity=Math.ceil(lifetime/RELOAD)+5;
   const make=projectileArt(),models=Array.from({length:capacity},make);
   scene.add(...models);
   const axis=V(0,0,-1);
   const shots=[],particles=[],up=V(),tmp=V(),probe=V(),eye=V();
-  let cooldown=0,reload=singleMode.reload,side=1,body,flash=0,source=V();
+  let cooldown=0,side=1,body,flash=0,source=V();
   function puff(p,v,life,size,color,ring=0){
     if(particles.length<max-50) particles.push({p:p.clone(),v,life,size,color,ring,t:0});
   }
@@ -183,26 +182,18 @@ export function roverEffects(scene,audio){
     cooldown=Math.max(0,cooldown-dt);
     flash*=Math.exp(-dt*8);
     if(fire && !cooldown){
-      const mode=walk.burstMode?burstMode:singleMode;
-      // The shot that started a reload owns its duration, even if the
-      // player scrolls to the other mode before it finishes.
-      cooldown=reload=mode.reload;
+      cooldown=RELOAD;
       side*=-1;
-      const flashed=new Set();
-      const offsets=walk.burstMode?burstOffsets(walk.burstSpread):mode.xs;
-      for(const x of offsets){
-        const port=Math.sign(x)||side;
-        const p=V(port*.357,.372,-1.79).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye);
-        const dir=V(0,0,-1).applyQuaternion(suit.quaternion).applyQuaternion(qi);
-        const target=viewPoint(b,props,camera,eye,x);
-        if(shots.length>=capacity)break;
+      const p=V(side*.357,.372,-1.79).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye);
+      const dir=V(0,0,-1).applyQuaternion(suit.quaternion).applyQuaternion(qi);
+      const target=viewPoint(b,props,camera,eye);
+      if(shots.length<capacity){
         shots.push({p,dir,path:beginPath(p,dir,target),age:0,run:0,speed:walk.velocity.length()});
         api.fired?.(p,dir,target,walk.velocity.length());
-        if(!flashed.has(port))puff(p,V(),.1,1.3,[4,1.2,.15]);
-        flashed.add(port);
+        puff(p,V(),.1,1.3,[4,1.2,.15]);
       }
       audio.tone(280,.36,.065,"triangle",66);
-      audio.boom(walk.burstMode?.38:.24,1900);
+      audio.boom(.24,1900);
     }
     let count=0;for(const m of models)m.visible=false;
     function draw(p,size,color,alpha,ring=0){
@@ -280,6 +271,6 @@ export function roverEffects(scene,audio){
       }
     }
   }
-  const api={update,clear,lob,fired:null,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/reload;},set debris(f){debris=f;},set botHit(f){botHit=f;},set botSplash(f){botSplash=f;}};
+  const api={update,clear,lob,fired:null,get busy(){return shots.length+particles.length>0||flash>.01;},get body(){return body;},get progress(){return 1-cooldown/RELOAD;},set debris(f){debris=f;},set botHit(f){botHit=f;},set botSplash(f){botSplash=f;}};
   return api;
 }

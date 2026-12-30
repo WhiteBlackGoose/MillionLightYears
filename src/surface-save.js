@@ -1,6 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
 import {loadParking} from './parking.js';
-import {clampSpread} from './rover-view.js';
 
 // Store both poses in the rotating surface frame. The planet can travel
 // a considerable distance even during the short terrain warm-up.
@@ -9,7 +8,7 @@ export function saveExcursion(body, ship, walk, elapsed) {
   const local=v=>v.clone().applyQuaternion(inverse).toArray();
   const relative=p=>local(p.clone().sub(body.pos));
   return {
-    headlights:walk.headlights!==false,parked:walk.parked,burstMode:!!walk.burstMode,burstSpread:clampSpread(walk.burstSpread),
+    headlights:walk.headlights!==false,parked:walk.parked,roverGun:walk.guns?.pick,
     caveEntry:walk.caveEntry,diving:!!walk.diving,pack:walk.pack, flying:!!walk.flying, rover:!!walk.rover, home:!!walk.home, body:body.name, ship:ship.landing?.ship??relative(ship.pos),
     suspension:walk.rover && walk.hoverUp ? {
       up:local(walk.hoverUp),coasting:walk.coasting,groundRate:walk.groundRate
@@ -38,8 +37,7 @@ export function restoreExcursion(data, body, ship, walk) {
     grounded:data.grounded,footing:data.footing ? new Vector3().fromArray(data.footing) : null,
     boom:4.5, ignition:0, liftSign:0});
   walk.headlights=data.headlights!==false;
-  walk.burstMode=!!data.burstMode;
-  walk.burstSpread=clampSpread(data.burstSpread);
+  walk.guns?.take(data.roverGun);
   walk.parked=walk.rover?null:loadParking(data.parked);
   walk.hoverUp=data.suspension ? rotate(new Vector3(),data.suspension.up) : null;
   walk.coasting=!!data.suspension?.coasting;

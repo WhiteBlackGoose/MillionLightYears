@@ -4,7 +4,8 @@ import {aimLights} from './headlights.js';
 import {newSuit,stepSuit,surroundings,useKit, useBelt } from './suit.js';
 import {SuitHud} from './suit-hud.js';
 import {flood} from './station/hull/flood-light.js';
-import {reticleY,viewPoint,burstOffsets,clampSpread,spreadRange} from './rover-view.js';
+import {reticleY,viewPoint} from './rover-view.js';
+import { RoverGuns } from './rover-guns.js';
 import {forecastEvening} from './daylight.js';
 import {strutReach,anchorShip,placeAnchoredShip,validLanding} from './landing.js';
 import {roverEffects} from './rover-fx.js';
@@ -47,7 +48,8 @@ import { consume, EDIBLE, GARDENS, PICK } from './food.js';
 import { tellPlace, takePlace } from './ship-place.js';
 import { Loader, tick } from './loader.js';
 import { Scope } from './scope.js';
-import { Bays, kindOf, placeOf, EVERY } from './bays.js';
+import { RoverRack } from './rover-rack.js';
+import { Rack, Bays, kindOf, placeOf, EVERY } from './bays.js';
 import { Posts, outpostsOf, RELOAD, NAMES } from './combat/outposts.js';
 import { Diary, DiaryView, SIGN } from './diary.js';
 import { shipPlain, RcDrone, RcView, DRONES, cleanRc, IN_SPACE } from './rc.js';
@@ -127,47 +129,28 @@ const post = new Post(renderer), cam = new THREE.PerspectiveCamera(64, 1, .1, FA
 const scene = new THREE.Scene(); const hazeShell=waterHaze();scene.add(hazeShell); const mist=fogLayer();scene.add(mist); scene.add(skyMesh()); const stars = new Stars(), sky = new Sky(renderer); scene.add(stars.group); const gals = new Galaxies(); scene.add(gals.mesh);
 const ship = buildShip(), trails = new Trails(ship.glow), dust = dustField(), sparks = new Sparks(), weather = weatherField(), props = new Props(), audio = new Audio();
 const exterior=shipContacts(ship,props), rover=makeRover(); scene.add(rover);
+const roverRack=new RoverRack(rover);
 const salvo=roverEffects(scene,audio);
 const laser=shipLaser(scene,audio,props.env), holeView=new HoleView(scene,props.env), bots=hostiles(scene,audio,laser); salvo.botHit=bots.roverHit; salvo.botSplash=bots.splash;
 salvo.debris=(b,p,u,r,o)=>laser.spray(b,p,u,r,o);
 { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(post.rt); laser.warm(renderer, cam); renderer.setRenderTarget(prev); }
 const crosshair=document.getElementById('rover-aim');
 crosshair.style.top=(50-reticleY*50)+'%';
-const reloadRing=crosshair.querySelector('.reload'),modeLabel=crosshair.querySelector('span');
-const mini=crosshair.querySelector('.secondary');
-mini.remove();
-const sideMarks=burstOffsets().filter(x=>x!==0).map(()=>crosshair.appendChild(mini.cloneNode(true)));
-const spreadSetting=document.getElementById('spread-setting');
-const spreadSlider=spreadSetting.querySelector('input');
-spreadSlider.min=spreadRange.min;
-spreadSlider.max=spreadRange.max;
-spreadSlider.oninput=()=>{
-  walk.burstSpread=spreadSlider.valueAsNumber;
-  spreadRemainder=0;
-  showSpread(walk.burstSpread);
-};
-spreadSlider.onchange=()=>saveNow();
-spreadSlider.onkeydown=e=>{
-  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))e.stopPropagation();
-};
-let displayedSpread,spreadRemainder=0;
-function showSpread(value){
-  const width=clampSpread(value);
-  if(width===displayedSpread)return;
-  displayedSpread=width;
-  spreadSlider.value=width;
-  spreadSetting.querySelector('output').value=width+'%';
-  const offsets=burstOffsets(width).filter(x=>x!==0);
-  sideMarks.forEach((mark,i)=>mark.style.left=(50+offsets[i]*50)+'%');
-}
+const reloadRing=crosshair.querySelector('.reload'),gunMarks=[...crosshair.querySelectorAll('span i')];
+let roverHum=0;
+function takeRoverGun(n){ if(!walk.guns.take(n))return; keys.roverTap=false; updateRoverAim(); audio.tone(n===1?620:360,.07,.04,'triangle',n===1?880:240); }
 function updateRoverAim(){
-  const burst=!!walk.burstMode,progress=salvo.progress;
-  if(burst)showSpread(walk.burstSpread);
-  const label=burst?'Burst ×5':'Single';
-  if(modeLabel.textContent!==label)modeLabel.textContent=label;
-  crosshair.classList.toggle('burst',burst);
-  crosshair.classList.toggle('reloading',progress<1);
+  const g=walk.guns,progress=g.pick===1?1-g.warm:salvo.progress;
+  gunMarks.forEach((e,i)=>e.classList.toggle('now',i===g.pick-1));
+  crosshair.classList.toggle('reloading',g.pick===1?g.tired:progress<1);
   reloadRing.style.strokeDashoffset=1-progress;
+}
+// The laser under the rover's nose, along what the cross shows.
+function roverBeam(b,suit,dt){
+  const {q,qi}=b.terrain,eye=camPos.clone().sub(b.pos).applyQuaternion(qi),target=viewPoint(b,props,cam,eye),from=V(0,.372,-1.95).applyQuaternion(suit.quaternion).add(suit.position).applyQuaternion(qi).add(eye),d=target.clone().sub(from),l=d.length();
+  if(l<1.2)return; d.divideScalar(l);
+  bots.beam(b,from,from.clone().addScaledVector(d,Math.min(WEAPONS.roverlaser.range,l+.4)),dt,'me','roverlaser');
+  if((roverHum-=dt)<0){ roverHum=.11; const w=walk.guns.warm; audio.tone(150+50*w,.15,.04,'sawtooth',146+50*w); audio.tone(1240,.13,.012,'sine',1270); }
 }
 const astronaut = makeAstronaut(); astronaut.group.visible = false; scene.add(astronaut.group,astronaut.wake.points);
 const fx = new THREE.Group(); const blast = groundBlast(); fx.add(ship.group, blast.mesh, trails.mesh, dust.mesh, sparks.mesh, weather.mesh); tagLD(fx); scene.add(fx, props.group);
@@ -233,7 +216,7 @@ function restorePlace(a) { const ok = v => Array.isArray(v) && v.every(Number.is
   I.q.fromArray(a.q).normalize(); I.body.copy(I.q); I.pitch = THREE.MathUtils.clamp(+a.pitch || 0, -1.45, 1.45); walk.pov = !!a.pov; inside = I; setAboard(true);
   if (a.out && P.state === 'fly' && spaceDist(p.x, p.y, p.z) < 0 && p.distanceTo(LOCK.hook) < LINE + 9) { I.buck = false; I.p.copy(p); I.coast = P.w; lock.jump(I.p); evaBegin(I); } }
 function persist() { if (multi.guest) { multi.keepPlace(); return; } try { localStorage.setItem(KEY, JSON.stringify(saveData())); } catch { } }
-function saveData() { return { gen: st.gen, posts: posts.save(), diary: diary.save(), bays: bays.save(), crew: st.crew, outfit:st.outfit, suit:st.suit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), near: gazeFrom && gaze ? tellPlace(gazeFrom.ref, gazeFrom.ref.pos.clone().add(gazeFrom.rel), gazeFrom.q, D) : tellPlace(P.ref, P.pos, P.q, D, !!P.ref && !!corotates(P.ref)), aboard: savedPlace(), wounds: harm.save(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+function saveData() { return { gen: st.gen, posts: posts.save(), diary: diary.save(), bays: bays.save(), rack: rack.save(), crew: st.crew, outfit:st.outfit, suit:st.suit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), near: gazeFrom && gaze ? tellPlace(gazeFrom.ref, gazeFrom.ref.pos.clone().add(gazeFrom.rel), gazeFrom.q, D) : tellPlace(P.ref, P.pos, P.q, D, !!P.ref && !!corotates(P.ref)), aboard: savedPlace(), wounds: harm.save(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
     car: P.state === 'walk' ? elev.car : undefined, landing:P.state==='landed'?P.landing:undefined,
     parked:P.state==='landed'?walk.parked:undefined,
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } }; }
@@ -319,8 +302,6 @@ function setPause(v) {
     showShipActions();
     settings(false);
   }
-  spreadSetting.hidden=!(v && P.state==='walk' && walk.rover && walk.burstMode);
-  if(!spreadSetting.hidden)showSpread(walk.burstSpread);
   paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
 // Going to the full screen lets go of the mouse too: that is no wish to pause.
 let fullT = -1e9; document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) { fullT = performance.now(); setTimeout(() => { if (mouseLooks() && !document.pointerLockElement) lockPtr(); }, 1500); } });
@@ -454,25 +435,26 @@ handSight.innerHTML = '<svg viewBox="-40 -40 80 80"><circle class="track" r="17"
 const scope = new Scope($('#hud')), statusBar = new StatusBar($('#ours'));
 const armLoad = handSight.querySelector('.load');
 const AID = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.500"/><path d="M9 7V4.500h6V7M12 10.500v6M9 13.500h6"/></svg>', AIRGEN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.500a4 4 0 0 1 8 0V20H8zM10.500 4.500V2.500h3v2M16 10h3v6"/><circle cx="12" cy="13.500" r="2.200"/></svg>';
-// 6 and 7: from the belt, in every place where one wears the suit in earnest.
+// 6, 7 and 8: from the belt, in every place where one wears the suit in earnest.
 const beltOn = () => mode === 'flight' && !dead && !warp && (P.state === 'walk' && !inside || !!inside && !inside.buck && inside.gun == null && !inside.survey);
 // Weapons work on foot under the sky and on the line outside the ship, never aboard.
 const armsOut = () => mode === 'flight' && !dead && !warp && (P.state === 'walk' && !inside ? !walk.rover && !walk.diving && !walk.swimming : !!inside?.eva && !inLock(inside.p));
 function setScope(on) { on = !!on && arm.kind === 'pulse' && arm.on > .9 && armsOut(); if (on === scope.on) return; scope.on = on; if (on) { scope.pov = walk.pov; walk.pov = true; } else walk.pov = scope.pov; audio.tone(on ? 700 : 480, .07, .035, 'sine', on ? 1150 : 300); }
 function takeBelt(k) { const s = suitOf(), r = useBelt(s, k, bots.suit.hp), e = armSlots.querySelector('.' + k);
-  if (r === 'ok') { toast(k === 'kit' ? 'Patching up' : 'Fresh oxygen'); audio.tone(k === 'kit' ? 420 : 300, .5, .08, 'sine', k === 'kit' ? 840 : 620); if (k === 'gen') audio.boom(.05, 2600); } else audio.tone(170, .12, .05, 'square', 130);
+  if (r === 'ok') { toast({ kit: 'Patching up', gen: 'Fresh oxygen', ration: 'Ration eaten' }[k]); audio.tone(k === 'kit' ? 420 : 300, .5, .08, 'sine', k === 'kit' ? 840 : 620); if (k === 'gen') audio.boom(.05, 2600); } else audio.tone(170, .12, .05, 'square', 130);
   e.classList.remove('used', 'no'); void e.offsetWidth; e.classList.add(r === 'ok' ? 'used' : 'no'); }
 // The three things the wheel goes through, as a row of small pictures.
 const armSlots = document.createElement('div'); armSlots.id = 'arms'; armSlots.setAttribute('role', 'img');
-armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].concat('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h9l1.500 1.500V14H8l-1.500 5H3l1.500-5H2z"/><path d="M14 11.500h8" stroke-width="2.600"/><path d="M5 11.500h4M16 8l1.500-2M16 15l1.500 2M19.500 8.500L21 7"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h9v3H7l-1 4H3.500l.8-4H1z"/><path d="M10 13.500h13M5 8.500h8M4 7v3M14 6.800v3.400M8 10v2M15 11.800v3.400M18.500 11.800v3.400"/></svg>').map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>' + [['kit', AID], ['gen', AIRGEN]].map(([k, d], i) => `<i class="belt ${k}">${d}<b>${i + 6}</b><s></s></i>`).join(''); $('#hud').append(armSlots);
-function showArms() { const on = armsOut(), belt = beltOn(), k = (on ? 'on p' + arm.pick : belt ? 'on safe' : '') + (scope.on ? ' scoped' : ''); if (belt) for (const w of ['kit', 'gen']) { const e = armSlots.querySelector('.' + w), v = suitOf()[w], t = v.toFixed(2), bar = e.lastChild; if (bar.style.getPropertyValue('--v') !== t) bar.style.setProperty('--v', t); e.classList.toggle('empty', v < 1); }
+armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16.500l1.500 1.500V11h-9.500l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/><path d="M7 9h9"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.500 8.500h4l1.500-2h8l1 1.500h5v5.500h-5l-1 1.500H11l-1 4H7l.8-4H5.500l-2.500 1.500H1.500z"/><circle cx="19" cy="10.800" r="1.300"/><path d="M8.500 9v3M11 9v3M13.500 9v3"/></svg>'].concat('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h9l1.500 1.500V14H8l-1.500 5H3l1.500-5H2z"/><path d="M14 11.500h8" stroke-width="2.600"/><path d="M5 11.500h4M16 8l1.500-2M16 15l1.500 2M19.500 8.500L21 7"/></svg>', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h9v3H7l-1 4H3.500l.8-4H1z"/><path d="M10 13.500h13M5 8.500h8M4 7v3M14 6.800v3.400M8 10v2M15 11.800v3.400M18.500 11.800v3.400"/></svg>').map((s, i) => `<i>${s}<b>${i + 1}</b><s></s></i>`).join('') + '<svg class="wheel" viewBox="0 0 14 22" aria-hidden="true"><rect x="1.500" y="1.500" width="11" height="19" rx="5.500"/><path d="M7 5.500v4"/></svg>' + [['kit', AID], ['gen', AIRGEN], ['ration', icon('food')]].map(([k, d], i) => `<i class="belt ${k}">${d}<b>${i + 6}</b><s></s></i>`).join(''); $('#hud').append(armSlots);
+function showArms() { const on = armsOut(), belt = beltOn(), k = (on ? 'on p' + arm.pick : belt ? 'on safe' + (walk.rover && !inside ? ' ride' : '') : '') + (scope.on ? ' scoped' : ''); if (belt) for (const w of ['kit', 'gen', 'ration']) { const e = armSlots.querySelector('.' + w), v = suitOf()[w], t = v.toFixed(2), bar = e.lastChild; if (bar.style.getPropertyValue('--v') !== t) bar.style.setProperty('--v', t); e.classList.toggle('empty', v < 1); }
   if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun', 'laser', 'burst laser'][arm.pick]); }
   if (on) ['pistol', 'blast', 'laser', 'pulse'].forEach((w, i) => { const v = (w === 'laser' ? 1 - arm.warm : 1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
 function takeArm(i) { if (arm.pick !== i) { keys.handTap = false; arm.pick = i; armSound(); } }
 function pickArm(d) { if (scope.on) { if (scope.turn(-d)) audio.tone(620, .04, .03, 'sine', 760); return; } arm.turn(d); armSound(); }
 // The number keys while one is on one's own feet, anywhere.
 function useSlot(n) {
-  if (n === 6 || n === 7) { takeBelt(n === 6 ? 'kit' : 'gen'); return; } if (n < 1 || n > 5) return;
+  if (walk.rover && !inside && n < 6) { if (n === 1 || n === 2) takeRoverGun(n); return; }
+  if (n > 5 && n < 9) { takeBelt(['kit', 'gen', 'ration'][n - 6]); return; } if (n < 1 || n > 5) return;
   if (!armsOut()) { if (n > 1 && inside) { const e = armSlots.querySelectorAll('i')[n - 1]; e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); audio.tone(170, .12, .05, 'square', 130); } return; }
   if (n === 5 && arm.pick === 4) setScope(!scope.on); else takeArm(n - 1);
 }
@@ -583,7 +565,7 @@ function suitStep(dt) {
   const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
   const d = stepSuit(s, dt, { aboard: !out && !eva, rover: out && !!walk.rover, breathable: !!around?.breathable, temp: around?.temp, radiation: around?.radiation, lamp: !!walk.torch }, bots.suit.hp);
-  st.suit = { o2: s.o2, power: s.power, rover: s.rover, food: s.food, kit: s.kit, gen: s.gen };
+  st.suit = { o2: s.o2, power: s.power, rover: s.rover, food: s.food, kit: s.kit, gen: s.gen, ration: s.ration };
   if (d > 0) bots.suit.hp = Math.min(100, bots.suit.hp + d);
   if (d < 0) pain(!out && !eva && s.food <= 0 ? 'Hunger' : s.o2 <= 0 ? 'No air left' : s.power <= 0 ? 'Suit without power' : around?.radiation > 60 ? 'Radiation' : around?.temp > 45 ? 'Heat' : around?.temp < -10 ? 'Cold' : 'Suit failure', -d);
   if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { carried(); toBed(); } }
@@ -741,7 +723,7 @@ async function settle(dest) {
   if (nb !== b) return; devLand(db); if (dest.how === 'walk') stepOut();
 }
 function enterSystem(saved) { const G = uni.byId(saved.g); if (G !== cur || !anchor) { anchor = null; setGalaxy(G); } const sid = saved.star.id.split('|').pop(), m = stars.marks.find(m => m.id.split('|').pop() === sid); setAnchor(m || { ...saved.star, G: cur }); }
-function spawn(saved, dest) { harm.load(saved?.wounds); bays.load(saved?.bays); posts.load(saved?.posts); diary.load(saved?.diary); tubeAt.missile = tubeAt.splitter = 0; const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
+function spawn(saved, dest) { harm.load(saved?.wounds); bays.load(saved?.bays); rack.load(saved?.rack); posts.load(saved?.posts); diary.load(saved?.diary); tubeAt.missile = tubeAt.splitter = 0; const setOrigin = () => { if (!st.origin) { const u = uniPos(); st.origin = [u.x, u.y, u.z]; } };
   target = null; anchor = null; P.landing=null;
   if (saved) { enterSystem(saved); P.pos.fromArray(saved.pos); P.q.fromArray(saved.q); target = sys.main;
     // An older save knows only the place in the system: the planet is found where the clock of that save has it.
@@ -896,7 +878,7 @@ addEventListener('mousemove', e => {
   if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey || e.ctrlKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
   // Not captured (the browser may refuse for a moment): the view still follows
   // the movement, never the place of the cursor.
-  if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx * scope.slow; inside.my += dy * scope.slow; } else { const k = .0022 * scope.slow; walk.yaw -= dx * k; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * k, -1.5, 1.5); } return; }
+  if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx * scope.slow; inside.my += dy * scope.slow; } else if (rc) { rcTurn.x += dx; rcTurn.y += dy; } else { const k = .0022 * scope.slow; walk.yaw -= dx * k; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * k, -1.5, 1.5); } return; }
   const s = Math.min(innerWidth, innerHeight) * .42; mouse.x = Math.max(-1, Math.min(1, (x - innerWidth / 2) / s)); mouse.y = Math.max(-1, Math.min(1, (y - innerHeight / 2) / s)); });
 document.addEventListener('mouseleave', () => { mouse.x = mouse.y = 0; });
 addEventListener('blur', () => { cancelFreeLook(); look.on = look.pinned = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
@@ -910,7 +892,7 @@ addEventListener('mousedown', e => {
   // right one then looks around). The right button is for things one takes.
   const outside=mode==='flight' && P.state==='walk' && !inside && !paused && !dead && !warp && helpHidden(), floats=inside?.eva && armsOut() && arm.pick>0 && !paused && helpHidden(), armed=outside && (walk.rover || arm.pick>0) || floats;
   if(armed && e.button===0 && !document.pointerLockElement) lockPtr();
-  if(e.button===0 && armed && walk.rover) {
+  if(e.button===0 && armed && walk.rover && !rc) {
     // Keep quick clicks that start and end between rendered frames.
     keys.roverFire=keys.roverTap=true;
     return;
@@ -944,7 +926,7 @@ addEventListener('mouseup', e => {
 addEventListener('dblclick', () => { if (phone) return; if (mode === 'map') gmap.dbl(); else if (mode === 'flight' && P.state === 'fly' && !paused && !dead && !warp && !gaze && helpHidden() && !inside) { const hv = pickHover(); if (hv?.b && hv.b === nb && pickSite()) return; const was = target; choose(pickHover()); if (glide && target !== was) { glide = false; toast('Autopilot off, new waypoint: ' + target.name); } } });
 const turnSurvey = (dx, dy) => { const S = inside.survey; S.yaw -= dx * .005; S.pitch = THREE.MathUtils.clamp(S.pitch + dy * .005, -1.6, 1.3); };
 const look = { on: false, pinned: false, yaw: 0, pitch: 0, q: new THREE.Quaternion() }, camBase = new THREE.Quaternion();
-let wheelA=0,lastRoverScroll=-Infinity,lastSpreadScroll=-Infinity,scrollDirection=0;
+let wheelA=0,lastRoverScroll=-Infinity,scrollDirection=0;
 addEventListener('wheel',e=>{
   const delta=e.deltaY*(e.deltaMode?30:1);
   if(areaBig && mode==='flight'){ areaMap.zoom(delta); return; }
@@ -960,25 +942,14 @@ addEventListener('wheel',e=>{
     e.preventDefault();
     const horizontal=e.deltaX*(e.deltaMode?30:1);
     const sideways=Math.abs(horizontal)>Math.abs(delta);
-    if(walk.burstMode && (sideways || e.shiftKey)){
-      if(e.timeStamp-lastSpreadScroll>180)spreadRemainder=0;
-      lastSpreadScroll=e.timeStamp;
-      spreadRemainder+=(sideways?horizontal:-delta)/25;
-      const change=Math.trunc(spreadRemainder);
-      spreadRemainder-=change;
-      walk.burstSpread=clampSpread(clampSpread(walk.burstSpread)+change);
-      showSpread(walk.burstSpread);
-      return;
-    }
-    if(sideways || (horizontal && e.timeStamp-lastSpreadScroll<120))return;
+    if(sideways)return;
     // Coalesce the tail of a trackpad gesture. Reversing is immediate.
     const direction=Math.sign(delta);
     const repeat=e.timeStamp-lastRoverScroll<120 && direction===scrollDirection;
     lastRoverScroll=e.timeStamp;
     scrollDirection=direction;
     if(!repeat){
-      walk.burstMode=!walk.burstMode;
-      updateRoverAim();
+      takeRoverGun(3-walk.guns.pick);
     }
   }else if((P.state==='walk' && !inside || inside?.eva && armsOut()) && !warp && delta){ // through the weapons, or the scope's powers
     e.preventDefault(); if(e.timeStamp-lastArmScroll>140) pickArm(Math.sign(delta)); lastArmScroll=e.timeStamp;
@@ -1034,6 +1005,8 @@ addEventListener('keydown', e => {
   if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
   if (inside && lock.phase !== 'in' && !lock.led && (/^(Digit|Numpad|Bracket)/.test(e.code) && !(beltOn() && /\d$/.test(e.code)) || ['KeyC', 'KeyG', 'KeyL', 'KeyB', ...(inside.buck || inside.sit ? [] : ['KeyU']), 'KeyO', 'KeyH'].includes(e.code))) { if (!/^Key[BH]$/.test(e.code)) toast('Close the airlock first'); return; }
+  // A drone from the rover: the keys fly it, E brings it back.
+  if (rc?.rover) { if (e.code === 'KeyE') recall(); if (e.code !== 'KeyN' && e.code !== 'KeyZ') return; }
   const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (dg && (beltOn() || P.state === 'walk' && !inside)) { useSlot(+dg[1]); return; } if (dg) { const d = +dg[1]; if (P.state === 'fly' && !rc) act('gear', d < 2 ? d : gid(d, 0)); return; }
   if (multi.passenger && !inside && P.state !== 'walk' && /^(Key[WASDX]|Arrow\w+)$/.test(e.code)) { helm(); return; }
   switch (e.code) {
@@ -1072,7 +1045,7 @@ addEventListener('keydown', e => {
     case 'KeyG': if (P.state !== 'walk') act('land'); break;
     case 'KeyE':
       if(cave) {leaveCave();break;}
-      if (inside) useSpot(); else if (P.state === 'walk') { if (!harm.near) board(); } else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
+      if (inside) useSpot(); else if (P.state === 'walk') { if (harm.near) break; if (walk.rover) launchRover(e.shiftKey ? 'large' : 'small'); else board(); } else if (P.state === 'fly' || P.state === 'landed' || P.state === 'descend') goInside(); break;
     // V: the other view, whatever you are in.
     case 'KeyV':
       if (P.state === 'walk' || (inside && !inside.buck)) { if (walk.pov && inside && multi.passenger && !inside.ride && !inside.eva && inside.gun == null) { walk.pov = false; lookOut(); toast('Outside view'); break; } walk.pov = !walk.pov; toast(walk.pov ? 'First person' : 'Chase view'); }
@@ -1084,12 +1057,9 @@ addEventListener('keydown', e => {
     case 'KeyZ': body.classList.toggle('nohud'); break;
     case 'KeyO': if (inside) survey(true); else solarOpen(); break;
     // H: missile (held: keeps firing). Shift+H: the two-stage splitting charge.
-    case 'KeyH': if (!e.repeat && P.state === 'walk' && walk.rover && !inside && !dead && !warp) { keys.roverFire = keys.roverTap = true; break; }
+    case 'KeyH': if (!e.repeat && P.state === 'walk' && walk.rover && !inside && !dead && !warp) { keys.rocketTap = true; break; }
       if (!e.repeat && P.state !== 'walk' && !inside) pressMissile(e.shiftKey ? 'splitter' : 'missile'); break;
     case 'KeyI': infoAt = performance.now() - infoAt < INFO ? -1e9 : performance.now(); break;
-    case 'KeyQ':
-      if(P.state==='walk' && walk.rover && !warp){ walk.burstMode=!walk.burstMode; updateRoverAim(); toast(walk.burstMode?'Burst ×5':'Single'); }
-      break;
     case 'KeyL':
       if(P.state==='walk' && walk.rover){
         walk.headlights=walk.headlights===false;
@@ -1118,7 +1088,7 @@ addEventListener('click', e => { if (e.detail > 0 && mode === 'flight' && !pause
 let tabbed = false; // reached with Tab on purpose: then Enter is meant for it
 addEventListener('pointerdown', () => { tabbed = false; }, true);
 addEventListener('keydown', e => { if (e.code === 'Tab') tabbed = true; if (!tabbed && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && mode === 'flight' && !paused && helpHidden() && $('#admin').hidden && !tut.on && !wardrobe.active && document.activeElement?.closest?.('button,a,[role=button],[tabindex]')) { e.preventDefault(); document.activeElement.blur(); } }, true);
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') keys.roverFire = false; });
+addEventListener('keyup', e => { keys[e.code] = false; });
 let lastPick = 0;
 function pickTarget() { if (!helm()) return; const f = V(0, 0, -1).applyQuaternion(P.q), now = performance.now(); const s = bodies.filter(b => !b.swarm || b.pos.distanceTo(P.pos) < 1e8).map(b => { const r = b.pos.clone().sub(P.pos), d = r.length(); return [b, Math.acos(Math.max(-1, Math.min(1, r.dot(f) / d))) - Math.min(.6, b.R / d)]; }).sort((a, b) => a[1] - b[1]); const st0 = stars.pick(galPos(), f, .9992);
   if (hover && now - lastPick > 600 && (hover.b ? hover.b !== target : hover.s.id !== target?.star?.id)) target = hover.b || { star: hover.s, name: starName(hover.s) }; else if (now - lastPick < 2500 && s.length) { const i = s.findIndex(x => x[0] === target); target = s[(i + 1) % s.length][0]; } else if (s[0] && s[0][1] < .035) target = s[0][0]; else if (st0 && st0.id !== anchor.id) target = { star: st0, name: starName(st0) }; else if (s[0]) target = s[0][0]; lastPick = now; picked = true; toast('Target: ' + target.name); if (multi.guest) multi.order('way', [saveTarget(), !glide]); else if (!glide) pointAt(target); }
@@ -1146,7 +1116,7 @@ function leaveCave() {
 }
 // Dev only: a camera for the pictures, up => ({ position, look, up? }); photo.fov: its lens.
 let photo = null;
-const walk = { velocity: V(), grounded:true, pos: V(), yaw: 0, pitch: 0, vy: 0, fwd: V() }; let land = null;
+const walk = { velocity: V(), grounded:true, pos: V(), yaw: 0, pitch: 0, vy: 0, fwd: V(), guns: new RoverGuns() }; let land = null;
 const upAt = (b, p) => p.clone().sub(b.pos).normalize();
 const LH = LEGS, K9 = SCALE / 9; // height of the ship's centre when it stands on its legs
 let site = null, inside = null;
@@ -1333,6 +1303,7 @@ const contacts = () => { if (!HOST.on) return []; const q = ship.group.quaternio
 let foeNear = false, foeT = 0; const nearFoe = () => { const t = performance.now(); if (t > foeT) { foeT = t + 250; foeNear = scopeSurvey(contacts()).alarm; } };
 const plan = v => v.set(v.x, -v.z, v.y);
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
+const rack = new Rack(), rcTurn = { x: 0, y: 0 }; let rackVer = -1;
 const bays = new Bays(), rcView = new RcView(document.body), rcMates = new Map(), homing = []; let rc = null, rcEnd = 0, rcTold = 0, bayTold = 0, bayVer = -1, rcVoice = null;
 // g: the bay, 0..3. One key starts a small one, with Shift the large one.
 const bayWait = k => `${Math.ceil((1 - bays.progress(k)) * EVERY[k])} s`, bayHint = g => ['small', 'large'].map(k => { const n = bays.n[placeOf(g, k)]; return `${k === 'large' ? 'Shift+E large' : 'Small'} ${n > 0 ? '×' + n : 'in ' + bayWait(k)}`; }).join(' · ');
@@ -1349,11 +1320,20 @@ function launch(g, kind = 'small') {
   if (space) rc = new RcDrone(kindOf(i), i, true, w.sub(P.pos), q); else { const qi = nb.terrain.qi; rc = new RcDrone(kindOf(i), i, false, w.sub(nb.pos).applyQuaternion(qi), qi.clone().multiply(q)); }
   rc.v.copy(out).multiplyScalar(14); if (!space) rc.v.applyQuaternion(nb.terrain.qi); rcEnd = 0; I.gun = g; I.mx = I.my = 0; for (const k of ['handFire', 'rcRocket', 'KeyH']) keys[k] = false; ship.setInside(false); ship.interior.group.visible = false; body.classList.add('rc'); flashC.set(1, 1, 1); flash = .5; audio.boom(.3, 900); audio.tone(240, .5, .08, 'sawtooth', 900); if (!document.pointerLockElement) lockPtr(); hudT = 0;
 }
+// From the rover: over its own nose, the signal comes from there. The rider stays in the saddle.
+const rcBase = () => rc?.rover ? walk.pos : P.pos, rackHint = () => ['small', 'large'].map(k => `${k === 'large' ? 'Shift+E large' : 'Small drone'} ${rack.n[k] > 0 ? '×' + rack.n[k] : 'in ' + rack.wait(k) + ' s'}`).join(' · ');
+function launchRover(kind) {
+  if (rc || P.state !== 'walk' || !walk.rover || inside || dead || warp || !nb?.terrain) return; if (cave) { toast('No room for a drone in here'); return; }
+  if (!rack.take(kind)) { toast(`${DRONES[kind].name}: next one in ${rack.wait(kind)} s`); audio.tone(170, .12, .05, 'square', 130); return; }
+  const u = upAt(nb, walk.pos), f = walk.fwd.clone().addScaledVector(u, -walk.fwd.dot(u)).normalize().applyAxisAngle(u, walk.yaw), qi = nb.terrain.qi, q = new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), f, u));
+  rc = new RcDrone(kind, -1, false, walk.pos.clone().addScaledVector(u, 2.6).addScaledVector(f, 1.5).sub(nb.pos).applyQuaternion(qi), qi.clone().multiply(q)); rc.rover = true; rc.v.copy(f).multiplyScalar(6).addScaledVector(u, 9).applyQuaternion(qi);
+  rcEnd = 0; rcTurn.x = rcTurn.y = 0; walk.orbit = null; walk.jumpPressed = false; for (const k in keys) keys[k] = false; body.classList.add('rc'); flashC.set(1, 1, 1); flash = .5; audio.boom(.3, 900); audio.tone(240, .5, .08, 'sawtooth', 900); if (!document.pointerLockElement) lockPtr(); hudT = 0;
+}
 // Back from the picture to the chair. how: 'home' it flies back by itself, 'lost' it is gone.
 function rcClose(how) {
   const d = rc; if (!d) return; rc = null; post.u.uRc.value.set(0, 0, 0); body.classList.remove('rc'); rcView.draw(d, { on: false }); keys.handFire = keys.rcRocket = false; rcSound(null); if (multi.on) multi.send('rc', how === 'lost' ? { boom: 1 } : {});
-  if (inside) { inside.gun = null; inside.mx = inside.my = 0; inside.boom = undefined; ship.setInside(true); ship.interior.group.visible = true; }
-  if (how === 'home') { homing.push({ i: d.bay, t: Math.min(60, 2 + (d.far || 0) / (d.D.boost * (d.space ? IN_SPACE : 1))) }); toast('It flies back by itself'); }
+  if (inside && !d.rover) { inside.gun = null; inside.mx = inside.my = 0; inside.boom = undefined; ship.setInside(true); ship.interior.group.visible = true; }
+  if (how === 'home') { homing.push({ i: d.rover ? d.kind : d.bay, t: Math.min(60, 2 + (d.far || 0) / (d.D.boost * (d.space ? IN_SPACE : 1))) }); toast('It flies back by itself'); }
 }
 const recall = () => { if (rcEnd) return; rcClose('home'); };
 function rcHurt(a) { if (!rc || rcEnd) return; audio.boom(.3, 420); if (rc.hurt(a)) rcCrash(); }
@@ -1366,21 +1346,27 @@ function rcHit(a, b) {
   for (const o of bodies) { const d = wb.distanceTo(o.pos), top = o.R + Math.max(0, o.hMax || 0); if (d < top + 50 && d < o.R + (o.terrain ? o.terrain.height(upAt(o, wb)) : 0)) return .5; } return -1;
 }
 function rcEye(I, dt) {
-  const d = rc, frame = d && rcFrame(d), ok = helpHidden() && !paused && !dead, cq = camQ.clone().multiply(ship.interior.group.quaternion), sk = keys.ShiftLeft || keys.ShiftRight; if (!d) { I.gun = null; return cabinView(I, ship.interior, dt, walk.pov); }
+  const d = rc, cq = camQ.clone().multiply(ship.interior.group.quaternion); if (!d) { I.gun = null; return cabinView(I, ship.interior, dt, walk.pov); }
+  const { eyeW, wq } = rcFly(d, dt, I.mx, I.my); I.mx = I.my = 0;
+  const l = eyeW.sub(P.pos).applyQuaternion(camQ.clone().invert()); return { feet: I.p.clone(), eye: V(l.x, -l.z, l.y), view: cq.invert().multiply(wq), visible: false };
+}
+// One frame of flight, from the bay or from the rover. mx, my: the mouse since. Gives back the lens: place and turn in the world.
+function rcFly(d, dt, mx, my) {
+  const frame = rcFrame(d), ok = helpHidden() && !paused && !dead, sk = keys.ShiftLeft || keys.ShiftRight;
   if (dead || warp || hole || !d.space && (!nb?.terrain)) { setTimeout(() => rcClose('home')); }
   if (rcEnd) { if ((rcEnd -= dt) <= 0) { rcEnd = 0; setTimeout(() => { rcClose('lost'); toast('Drone lost'); }); rcEnd = 1e-6; } }
-  else { const s = fingers?.stick, inp = { f: ok ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || s?.y || 0 : 0, r: ok ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) || s?.x || 0 : 0, u: ok ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0), boost: !!sk, dyaw: -I.mx * .0021, dpitch: -I.my * .0021 }; I.mx = I.my = 0;
+  else { const s = fingers?.stick, inp = { f: ok ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || s?.y || 0 : 0, r: ok ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) || s?.x || 0 : 0, u: ok ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0), boost: !!sk, dyaw: -mx * .0021, dpitch: -my * .0021 };
     const n = Math.max(1, Math.ceil(dt / .02)); let end = null; for (let i = 0; i < n && !end; i++) end = d.step(dt / n, i ? { ...inp, dyaw: 0, dpitch: 0 } : inp, rcHit);
     const w = rcWorld(d); if (end || bots.rcTouch(d.space ? null : nb, w, d.D.r)) rcCrash(); else {
       // Along the picture, which leans with the flight, and over the ground to what the cross was on: only the speed that way adds to the shot's.
       const q = frame.q.clone().multiply(d.view), dir = V(0, 0, -1).applyQuaternion(q), v = d.v.clone().applyQuaternion(frame.q); if (!d.space) v.copy(dir).multiplyScalar(Math.max(0, d.v.clone().applyQuaternion(frame.q).dot(dir))); const side = d.kind === 'large' ? (d.ammo % 2 ? 1 : -1) * .3 : 0, from = () => rcWorld(d).add(V(side, -.32, -d.D.r).applyQuaternion(q)), eyeAt = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(q)), to = eyeAt.addScaledVector(dir, d.space ? 1500 : 150).sub(from()).normalize(), b = d.space ? null : nb;
       const g = ok && d.fire(keys.handFire); if (g) { ledger.shot(); bots.rcShot(b, from(), to, v, g); shake = Math.max(shake, d.kind === 'large' ? .05 : .02); } if (ok && d.rocket(keys.rcRocket || keys.KeyH)) { ledger.shot(); bots.rcShot(b, from(), to, v, 'rocket'); audio.boom(.25, 900); }
-      d.far = w.distanceTo(P.pos); if (d.lost(d.far)) { setTimeout(() => { rcClose('home'); toast('Signal lost'); }); } } }
+      d.far = w.distanceTo(rcBase()); if (d.lost(d.far)) { setTimeout(() => { rcClose('home'); toast('Signal lost'); }); } } }
   // The way home on the picture, the state of the link.
-  const wq = frame.q.clone().multiply(d.view), eyeW = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(wq)), h = P.pos.clone().sub(eyeW).applyQuaternion(wq.clone().invert()), noise = rcEnd ? 1 : d.noise(d.far || 0);
+  const wq = frame.q.clone().multiply(d.view), eyeW = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(wq)), h = rcBase().clone().sub(eyeW).applyQuaternion(wq.clone().invert()), noise = rcEnd ? 1 : d.noise(d.far || 0);
   post.u.uRc.value.set(2, noise, 0); rcSound(d, noise); rcView.draw(d, { on: true, noise, far: d.far || 0, home: shipPlain(h, d.space) ? null : Math.atan2(h.x, h.y), warn: rcEnd ? 'NO SIGNAL' : noise > .6 ? 'WEAK SIGNAL' : '', len: dist });
   if (multi.on && performance.now() - rcTold > 90) { rcTold = performance.now(); if (!rcEnd) multi.send('rc', { k: d.kind, b: d.space ? null : nb.name, p: d.p.toArray(), q: d.q.toArray(), v: d.v.toArray() }); }
-  const l = eyeW.sub(P.pos).applyQuaternion(camQ.clone().invert()); return { feet: I.p.clone(), eye: V(l.x, -l.z, l.y), view: cq.invert().multiply(wq), visible: false };
+  return { eyeW, wq };
 }
 // Its motors, as the microphone on board hears them.
 function rcSound(d, noise = 0) {
@@ -1403,8 +1389,10 @@ function rcMatesStep() {
   for (const id of [...rcMates.keys()]) if (!multi.peers.has(id)) { scene.remove(rcMates.get(id).root); rcMates.delete(id); }
 }
 function bayStep(dt) {
+  if (!paused && !warp && mode !== 'title') { const k = rack.step(dt); if (k && P.state === 'walk' && walk.rover) toast(`${DRONES[k].name} on the rover ready`); } if (rackVer !== rack.version) { rackVer = rack.version; roverRack.show(rack.n); }
+  if (rc?.rover && (P.state !== 'walk' || !walk.rover || inside || mode !== 'flight' && mode !== 'map')) rcClose('home');
   bays.follow = multi.guest; if (!paused && !warp && mode !== 'title') bays.step(dt); ship.interior.bays = bays;
-  for (let i = homing.length - 1; i >= 0; i--) if ((homing[i].t -= dt) <= 0) { bayBack(homing[i].i); homing.splice(i, 1); }
+  for (let i = homing.length - 1; i >= 0; i--) if ((homing[i].t -= dt) <= 0) { const h = homing[i].i; if (typeof h === 'string') rack.back(h); else bayBack(h); homing.splice(i, 1); }
   let fresh; for (const n of bays.news()) { fresh = n.bay; const D = DRONES[n.kind]; toast(`${D.name} ready`); say(`${D.name} ready.`); [660, 880, 1320].forEach((f, i) => setTimeout(() => audio.tone(f, .22, .07, 'triangle', f), i * 110)); }
   if (bayVer !== bays.version) { bayVer = bays.version; ship.dock(bays.n); bayTold = 0; } if (multi.host && multi.on && performance.now() - bayTold > 3000) { bayTold = performance.now(); multi.send('bays', { ...bays.save(), new: fresh }); } else if (multi.host && multi.on && fresh !== undefined) multi.send('bays', { ...bays.save(), new: fresh });
   rcMatesStep(); mateMarksStep();
@@ -1547,12 +1535,16 @@ function die(why, more = '') { if (dead || warp || multi.guest) return; harm.res
 function ascend() { if (warp) return; setMode('warp'); flashC.set(1, 1, 1); flash = 2; goWarp(async () => { Object.assign(st, fresh(st.n + 1), { origin: undefined, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT }); loadGalaxy(); drawSpectrum(); spawn(); await ready(); setMode('flight'); banner('Universe ' + roman(st.n), 'The light you carried becomes its first dawn.'); }, 5); }
 async function ready() {
   loader.open(P.ref?.name || sys?.name || ''); await tick();
-  for (let i = 0; i < 260; i++) { simulate(0.0001); const l = bodies.filter(b => b.terrain), n = l.filter(b => b.terrain.ready).length; loader.stage(0, l.length ? Math.max(n / l.length, 1 - Math.exp(-i / 60)) : 1); if (n === l.length) break; await tick(); }
-  // The rooms and their shaders too, not at the door.
-  if (!phone) try { for (let n = 0; !ship.interior.built; n++) { ship.interior.prepare(14); loader.stage(1, loader.share('rooms', n)); await tick(); } } catch (e) { console.error(e); }
+  // The land comes from the workers; meanwhile the rooms are built here (their shaders too, not at the door).
+  let rooms = phone || ship.interior.built, made = 0;
+  for (let i = 0, land = false; !land || !rooms; i++) {
+    if (!land) { simulate(0.0001); const l = bodies.filter(b => b.terrain), n = l.filter(b => b.terrain.ready).length; land = n === l.length || i >= 260; loader.stage(0, land ? 1 : Math.max(n / l.length, 1 - Math.exp(-i / 60))); if (land) loader.lap('land'); }
+    if (!rooms) { try { ship.interior.prepare(land ? 60 : 30); rooms = ship.interior.built; } catch (e) { console.error(e); rooms = true; } made++; if (land) loader.stage(1, loader.share('rooms', made)); if (rooms) loader.lap('rooms'); }
+    if (!land || !rooms) await tick();
+  }
   // With the lamps as they will be, and for the picture they will be drawn in.
   const pt = post.patient ||= new Patient(renderer, undefined, new Slots(scene)), was = renderer.getRenderTarget(), into = f => { renderer.setRenderTarget(post.rt); try { return f(); } finally { renderer.setRenderTarget(was); } };
-  loader.stage(2, 0); await pt.load(scene, cam, { into, wait: tick, tell: f => loader.stage(2, f) });
+  loader.stage(2, 0); await pt.load(scene, cam, { into, wait: tick, tell: f => loader.stage(2, f) }); loader.lap('light');
 }
 
 function scanBodies() { // materialise what is big enough to see, rank the nearest surfaces
@@ -1850,7 +1842,7 @@ function camera(dt, move) { ear = null;
   if((P.state!=='walk' || inside || dead) && !inside?.eva) { sightStep(false,null); arm.step(dt,false,false); astronaut.view.aim=null; }
   crosshair.hidden=P.state!=='walk' || !walk.rover || dead || !helpHidden();
   if(P.state!=='walk' || dead) salvo.clear();
-  if(P.state!=='walk' || !walk.rover || dead) keys.roverTap=keys.roverFire=false;
+  if(P.state!=='walk' || !walk.rover || dead) keys.roverTap=keys.roverFire=keys.rocketTap=false;
   if (P.state!=='walk') audio.propulsion(0,0);
   if(body.classList.contains('aboard')!==!!inside){
     hudT=0;
@@ -1864,7 +1856,7 @@ function camera(dt, move) { ear = null;
     const b = nb, u = upAt(b, walk.pos);
     walk.fwd.addScaledVector(u,-walk.fwd.dot(u)).normalize();
     const f = walk.fwd.clone().applyAxisAngle(u,walk.yaw), right = V().crossVectors(f,u);
-    const active = helpHidden() && mode === 'flight';
+    const active = helpHidden() && mode === 'flight' && !rc; // with a drone in the air the keys are its
     const axis = (plus,minus) => active ? Number(!!plus)-Number(!!minus) : 0;
     const forward = axis(keys.KeyW || keys.ArrowUp,keys.KeyS || keys.ArrowDown) || (active && fingers?.stick.y || 0);
     const side = axis(keys.KeyD,keys.KeyA) || (active && fingers?.stick.x || 0);
@@ -1946,18 +1938,22 @@ function camera(dt, move) { ear = null;
     }
     if(cave || walk.diving) weather.mesh.visible=false;
     cam.quaternion.setFromRotationMatrix(m4.lookAt(V(),look,up));
+    const lens=rc?.rover ? rcFly(rc,dt,rcTurn.x,rcTurn.y) : null; rcTurn.x=rcTurn.y=0;
+    if(lens) { camPos.copy(lens.eyeW); cam.quaternion.copy(lens.wq); }
     suit.position.copy(walk.pos).sub(camPos).addScaledVector(up,-1.75);
-    suit.visible = !dead && (walk.boom>.65 || walk.pov);
-    astronaut.view.pov += ((walk.pov ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10);
+    suit.visible = !dead && (walk.boom>.65 || walk.pov || !!lens);
+    astronaut.view.pov += ((walk.pov && !lens ? 1 : 0) - astronaut.view.pov) * Math.min(1, dt * 10);
     rover.visible=walk.rover && suit.visible;
     if(rover.visible) {
       rover.position.copy(suit.position);
       rover.quaternion.copy(suit.quaternion);
     }else if(parked)showParked(parked,b,dt);
     if(walk.rover && !dead) {
-      salvo.update(b,walk,suit,camPos,dt,active && (keys.roverTap || keys.roverFire),exterior,props,cam);
+      const rocket=walk.guns.step(dt,active,keys.roverTap || keys.roverFire,keys.rocketTap || keys.KeyH);
+      salvo.update(b,walk,suit,camPos,dt,rocket,exterior,props,cam);
+      if(walk.guns.beam)roverBeam(b,suit,dt);
       updateRoverAim();
-      keys.roverTap=false;
+      keys.roverTap=keys.rocketTap=false;
     } else if(!dead && (salvo.busy || arm.kind==='blast' || multi.on)) salvo.update(b,walk,suit,camPos,dt,false,exterior,props,cam);
     if(scope.on) suit.visible=false;
     armStep(dt,b,suit,active && !dead && !walk.rover && !walk.diving && !walk.swimming);
@@ -2177,7 +2173,7 @@ function hud(dt) {
       }); } else walkT = P.state === 'walk' ? walkT : 0; }
   const b = nb, on = P.state !== 'walk' && b && (alt < Math.max(b.atm ? b.atm.top * 1.6 : 0, Math.min(b.R * .4, 150000))); $('#alt').classList.toggle('on', !!on);
   if (on) { const fA = P.state === 'walk' ? walk.pos.distanceTo(P.pos) : 0, hh = P.pos.distanceTo(b.pos) - b.R, d = b.atm ? Math.exp(-Math.max(0, hh) / b.atm.H) * b.atm.press : 0; $('#alt b').textContent = P.state === 'walk' ? dist(fA) + ' to ship' : P.state === 'landed' ? 'On the ground' : dist(Math.max(0, alt - 14)); const vs = upAt(b, P.pos).dot(D) * P.w + upAt(b, P.pos).dot(P.drift); $('#alt p').innerHTML = [P.state === 'fly' ? `${vs < 0 ? '↓' : '↑'} ${dist(Math.abs(vs))}/s` : '', `${b.name}, ${b.label.toLowerCase()}${threatMark(b)}`, `Radius ${dist(b.R)}, gravity ${b.grav} g`, b.atm ? (d > 900 ? 'Crushing pressure' : d < .005 ? 'Edge of the atmosphere' : `Pressure ${d < .1 ? d.toFixed(3) : d.toFixed(2)} atm`) : 'No atmosphere', b.T !== undefined ? `${Math.round(b.T)} °C` : '', b.atm && b.kind === 'rock' && hh < b.atm.cloudH * 1.5 ? WEATHER[wx.f > .05 ? wx.k : 'clear'] : ''].filter(Boolean).join('<br>'); }
-  const l = $('#land'), t = inside ? cabinPrompt(inside) : multi.passenger && P.state !== 'walk' ? ['E', 'Go inside' + (P.state === 'landed' ? ' · B to step outside' : '')] : gaze ? ['E', gazeFrom ? 'Leave the telescope' : 'Leave the orbit view'] : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
+  const l = $('#land'), t = inside ? cabinPrompt(inside) : rc ? rc.t < 9 ? ['E', 'Bring it back · Shift faster' + (rc.kind === 'large' ? ' · H rockets' : '')] : null : P.state === 'walk' && walk.rover && !cave && walk.velocity.length() < 3 ? ['E', rackHint() + (footDist() < 46 ? ' · B boards' : '')] : multi.passenger && P.state !== 'walk' ? ['E', 'Go inside' + (P.state === 'landed' ? ' · B to step outside' : '')] : gaze ? ['E', gazeFrom ? 'Leave the telescope' : 'Leave the orbit view'] : P.state === 'descend' ? ['L', 'Cancel the landing'] : P.state === 'fly' && site?.b === nb ? ['L', 'Land at the marked site, G lands right here'] : canLand() && alt < 4000 ? ['G', nb.terrain.raw(upAt(nb, P.pos)) < 0 && nb.P.sea ? `Set down on the ${nb.seaName}` : site?.b === nb ? 'Land here. L lands at the marked site' : 'Land here, or click the ground to choose a site'] : P.state === 'landed' ? ['G', 'Take off · B to step outside · E to go inside · L to leave · P for ship menu'] : P.state === 'walk' && footDist() < 46 ? ['B', walk.rover ? 'Board at pilot seat' : 'Board at pilot seat · E for airlock'] : null; l.classList.toggle('on', !!t); if (t) { l.children[0].textContent = t[0]; l.children[1].textContent = t[1]; }
   { const e = $('#energy'), r = e.classList.contains('on') ? e.getBoundingClientRect().bottom + 18 : 230; $('#sheet').style.top = Math.max(230, r) + 'px'; } $('#reticle .hull').style.strokeDasharray = `${P.hull < 99 ? P.hull / 100 : 0} 1`;
 }
 // ---------- loop
@@ -2268,12 +2264,15 @@ function traceFrame(raw) {
   if (post.patient?.late.length) trace.tell({ k: 'shader', late: post.patient.late.splice(0) });
   trace.begin(); trace.frame(raw, multi.guest && multi.track.at ? performance.now() - multi.track.at : null);
 }
+let titleFrames = 0;
 function frameBody(now) { fingers?.update(now);
+  // The rooms are the same in every game: most of them stand before one presses Play.
+  if (title.on && !phone && !loader.on && !ship.interior.built && ++titleFrames > 90 && titleFrames % 2) try { ship.interior.prepare(5); } catch (e) { console.error(e); }
   const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active && !multi.on){wardrobe.render(dt);return;} if (paused && !multi.on) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
   measureFrame(raw); traceFrame(raw);
   solarStep(dt);
-  if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; const w = warp; Promise.resolve(w.fn()).catch(e => console.error(e)).then(warmUp).catch(e => console.error(e)).then(() => { loader.close(); w.ready = true; w.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
+  if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; const w = warp; Promise.resolve(w.fn()).catch(e => console.error(e)).then(warmUp).catch(e => console.error(e)).then(() => { loader.close(); trace.tell({ k: 'loaded', ms: loader.ms, laps: loader.laps }); w.ready = true; w.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
   flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * (inside && !inside.survey ? 25 : 700) : 0, post.u.uBend.value > .2);
   if (mode === 'flight' || (mode === 'warp' && started && warp?.ready && anchor)) {
     const recording=profile && !document.hidden && !warp;
@@ -2329,6 +2328,7 @@ function solarStep(dt) { const el = $('#solar'), show = mode === 'flight' && !wa
 function fullScreen() { if (!phone || document.fullscreenElement) return; try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { } }
 const B = (icon, label, code, more) => ({ icon, label, code, ...more }), H = (icon, label, hold, set) => ({ icon, label, hold, set });
 const MENU = [B('map', 'Map', 'KeyM'), B('menu', 'Menu', 'KeyP')];
+const DRONEPAD = () => ({ kind: 'gun', stick: true, sprint: true, main: [B('back', 'Bring it back', 'KeyE')], holds: [H('fire', 'Fire', 'blaster', v => { keys.handFire = v; }), ...(rc?.kind === 'large' ? [H('missile', 'Rockets', 'KeyH')] : []), H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')], top: [MENU[1]] });
 // What the fingers can do at this moment.
 function touchState() {
   if (warp || dead || paused || !helpHidden() || !$('#admin').hidden || wardrobe.active || tut.on) return null;
@@ -2341,7 +2341,7 @@ function touchState() {
     if (I.eva) return { kind: 'cabin', stick: true, sprint: true, main: [inLock(I.p) ? B('close', 'Close the airlock', 'KeyE') : B('home', I.eva.reel ? 'Stop winch' : 'Reel in', 'KeyF')], holds: [...mends, H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space'), ...(arm.pick && armsOut() ? [H('fire', 'Fire', 'blaster', v => { keys.handFire = v; })] : [])], tray: [B('lamp', 'Light', 'KeyL'), view, B('burst', 'Weapon', '', { run: () => { setScope(false); pickArm(1); } })], top: [MENU[1]] };
     if (I.survey) return { kind: 'survey', main: [B('back', 'Back', 'KeyE')], top: [MENU[1]] };
     if (transit.isOpen) return { kind: 'transit', main: [B('open', 'Go', 'KeyE'), B('close', 'Cancel', '', { run: () => transit.close() })], top: [MENU[1]] };
-    if (I.gun != null) return { kind: 'gun', stick: true, sprint: true, main: [B('back', 'Bring it back', 'KeyE')], holds: [H('fire', 'Fire', 'blaster', v => { keys.handFire = v; }), ...(rc?.kind === 'large' ? [H('missile', 'Rockets', 'KeyH')] : []), H('down', 'Down', 'KeyX'), H('up', 'Up', 'Space')], top: [MENU[1]] };
+    if (I.gun != null) return DRONEPAD();
     if (I.buck) return { kind: 'seat', main: [B('exit', 'Outside view', 'KeyE'), B('person', 'Stand up', 'KeyU')], top: MENU };
     if (harm.near) return { kind: 'mend', stick: true, main: [], holds: [H(harm.state(harm.near) === 'burning' ? 'flame' : 'wrench', harm.state(harm.near) === 'burning' ? 'Put out the fire' : 'Mend', 'KeyE')], tray: [view, out], top: MENU };
     if (I.sit) return { kind: 'seat', main: [B('person', 'Stand up', 'KeyU')], tray: [view], top: MENU };
@@ -2352,11 +2352,12 @@ function touchState() {
   if (multi.passenger && P.state !== 'walk') return { kind: 'landed', main: [B('enter', 'Go inside', 'KeyE'), ...(P.state === 'landed' ? [B('person', 'Step out', 'KeyB')] : [])], top: MENU };
   if (P.state === 'descend') return { kind: 'land', main: [B('close', 'Cancel landing', 'KeyG')], top: MENU };
   if (P.state === 'landed') return { kind: 'landed', main: [B('person', 'Step out', 'KeyB'), B('up', 'Take off', 'KeyG')], tray: [B('enter', 'Go inside', 'KeyE'), B('orbit', 'Leave planet', 'KeyL'), B('sun', 'Solar arrays', 'KeyO')], top: MENU };
+  if (rc) return DRONEPAD();
   if (P.state === 'walk') { const near = footDist() < 46, main = [], lamp = B('lamp', 'Light', 'KeyL'), view = B('eye', walk.pov ? 'From behind' : 'First person', 'KeyV');
-    if (cave) main.push(B('exit', 'Leave the cave', 'KeyE')); else if (near && !walk.diving && !harm.near) main.push(B('enter', 'Go aboard', 'KeyE'));
-    if (walk.rover) return { kind: 'rover', stick: true, sprint: true, main: [...main, B('person', 'Get off', 'KeyR')], holds: [H('jump', 'Jump', 'Space'), H('fire', 'Fire', 'KeyH')], tray: [B('burst', walk.burstMode ? 'Single shots' : 'Bursts', 'KeyQ'), lamp, view, B('home', walk.home ? 'Stop' : 'To the ship', 'KeyF')], top: MENU };
+    if (cave) main.push(B('exit', 'Leave the cave', 'KeyE')); else if (near && !walk.diving && !harm.near) main.push(B('enter', 'Go aboard', '', { run: () => board() }));
+    if (walk.rover) return { kind: 'rover', stick: true, sprint: true, main: [...main, ...(cave ? [] : ['small', 'large'].filter(k => rack.n[k] > 0).map(k => B(k === 'small' ? 'burst' : 'missile', DRONES[k].name, '', { run: () => launchRover(k) }))), B('person', 'Get off', 'KeyR')], holds: [H('jump', 'Jump', 'Space'), H('fire', 'Fire', 'rover gun', v => { keys.roverFire = v; if (v) keys.roverTap = true; })], tray: [B(walk.guns.pick === 1 ? 'missile' : 'burst', walk.guns.pick === 1 ? 'Rockets' : 'Laser', '', { run: () => takeRoverGun(3 - walk.guns.pick) }), lamp, view, B('home', walk.home ? 'Stop' : 'To the ship', 'KeyF')], top: MENU };
     const wet = walk.diving || walk.swimming, holds = [H(wet ? 'up' : 'jump', wet ? 'Up' : 'Jump', 'Space'), H('fire', 'Fire', 'blaster', v => { keys.handFire = v; })]; if (harm.near) holds.push(H(harm.state(harm.near) === 'burning' ? 'flame' : 'wrench', harm.state(harm.near) === 'burning' ? 'Put out the fire' : 'Mend', 'KeyE')); if (wet || walk.flying) holds.push(H('down', 'Down', 'KeyX'));
-    if (wet) holds.splice(1, 1); else main.push(B(arm.name === 'hand' ? 'hand' : arm.name === 'pistol' ? 'target' : 'burst', 'Weapon', '', { run: () => { setScope(false); pickArm(1); } }), ...(arm.name === 'pulse' ? [B('eye', 'Scope', '', { run: () => setScope(!scope.on) })] : []), ...(suitOf().kit >= 1 && bots.suit.hp < 80 ? [B('heart', 'Aid kit', '', { run: () => takeBelt('kit') })] : [])); const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
+    if (wet) holds.splice(1, 1); else main.push(B(arm.name === 'hand' ? 'hand' : arm.name === 'pistol' ? 'target' : 'burst', 'Weapon', '', { run: () => { setScope(false); pickArm(1); } }), ...(arm.name === 'pulse' ? [B('eye', 'Scope', '', { run: () => setScope(!scope.on) })] : []), ...(suitOf().kit >= 1 && bots.suit.hp < 80 ? [B('heart', 'Aid kit', '', { run: () => takeBelt('kit') })] : []), ...(suitOf().ration >= 1 && suitOf().food < .5 ? [B('food', 'Eat a ration', '', { run: () => takeBelt('ration') })] : [])); const by = walk.parked && !cave && parkingDistance(walk, nb) <= boardingRange; if (by && !near) main.push(B('rover', 'Rover', 'KeyR'));
     return { kind: 'walk', stick: true, sprint: true, main, holds, tray: [...(cave ? [] : [B('rover', walk.parked && !by ? 'Call rover' : 'Rover', 'KeyR', { shift: !!walk.parked && !by })]), lamp, view, ...(near ? [B('seat', 'Pilot seat', 'KeyB')] : [])], top: MENU }; }
   const main = [];
   if (glide) main.push(B('stop', 'Stop', 'KeyF')); else if (canLand() && (site?.b === nb || alt < 40000)) main.push(site?.b === nb ? B('landed', 'Land there', 'KeyL') : B('landed', 'Land', 'KeyG'));
@@ -2372,6 +2373,7 @@ const fingers = phone ? new Touch([$('#c'), $('#map')], {
     if (mode === 'map') { gmap.move(-1, -1, true, dx, dy); return; }
     if (inside?.survey) turnSurvey(dx, dy);
     else if (inside) { if (!transit.isOpen) { inside.mx += dx * 2.3; inside.my += dy * 2.3; } }
+    else if (rc) { rcTurn.x += dx * 2.3; rcTurn.y += dy * 2.3; }
     else if (P.state === 'walk') { walk.yaw -= dx * .0052; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * .0052, -1.3, 1.3); mouse.x = 0; mouse.y = -walk.pitch / 1.1; }
     else if (look.on) { look.yaw -= dx * .0075; look.pitch = THREE.MathUtils.clamp(look.pitch - dy * .0075, -1.35, 1.35); }
   },

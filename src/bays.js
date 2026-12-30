@@ -24,3 +24,14 @@ export class Bays {
   // From the host.
   importState(o) { if (!Array.isArray(o?.n) || !Array.isArray(o?.p ?? o?.t)) return; if (Number.isInteger(o.new) && o.new >= 0 && o.new < PLACES) this.out.push({ kind: kindOf(o.new), bay: o.new }); this.load(o); }
 }
+// The rover's own: three small ones and a large one on its back, the next ones made on the way.
+export class Rack {
+  constructor() { this.load(null); }
+  load(o) { this.n = { small: whole(o?.n?.small ?? CAP.small, CAP.small), large: whole(o?.n?.large ?? CAP.large, CAP.large) }; this.t = { small: 0, large: 0 }; this.version = (this.version || 0) + 1; }
+  save() { return { n: { ...this.n } }; }
+  wait(kind) { return Math.ceil(EVERY[kind] - this.t[kind]); }
+  // Gives back what is ready now, or null.
+  step(dt) { let made = null; for (const k of ['small', 'large']) { if (this.n[k] >= CAP[k]) { this.t[k] = 0; continue; } if ((this.t[k] += dt) >= EVERY[k]) { this.t[k] = 0; this.n[k]++; this.version++; made = k; } } return made; }
+  take(kind) { if (!(this.n[kind] > 0)) return false; this.n[kind]--; this.version++; return true; }
+  back(kind) { if (this.n[kind] >= CAP[kind]) return false; this.n[kind]++; this.version++; return true; }
+}

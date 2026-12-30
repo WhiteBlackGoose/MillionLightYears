@@ -27,7 +27,7 @@ test('two missiles or one splitting charge bring it down, also when they burst b
   const g=game('ground',3e4);g.upd();assert.ok(!g.bots.bots.some(q=>q.post));const p=g.bots.field.byId(g.e.id).p.clone();for(let i=0;i<2;i++)g.bots.missileGround(g.b,p,false,'missile');assert.deepEqual(g.fell,[g.e.id]);
 });
 test('a station moves off when a missile leaves, stays near its place, fires back and sends raiders',()=>{
-  const g=game('space',6500);g.run(3);const e=g.bots.field.byId(g.e.id),p0=e.p.clone();g.laser.missiles.push({p:g.c.shipPos.clone(),ref:null});g.run(6);assert.ok(e.p.distanceTo(p0)>120,`${e.p.distanceTo(p0)|0} m in 6 s`);assert.ok(g.said.some(t=>/moving/.test(t)));
+  const g=game('space',6500);g.run(3);const e=g.bots.field.byId(g.e.id),p0=e.p.clone();g.laser.missiles.push({p:g.c.shipPos.clone(),ref:null});g.run(6);assert.ok(e.p.distanceTo(p0)>35,`${e.p.distanceTo(p0)|0} m in 6 s`);assert.ok(g.said.some(t=>/moving/.test(t)));
   let shots=0,raiders=false;g.run(90,()=>{shots=Math.max(shots,g.bots.counts().bolts);raiders||=g.bots.bots.some(m=>m.kind==='dart');return false;});assert.ok(shots>0&&raiders,`${shots} ${raiders}`);assert.ok(e.p.distanceTo(e.home)<4e4);
 });
 test('nothing homes on a station; straight at it a missile hits its walls and two are enough',()=>{

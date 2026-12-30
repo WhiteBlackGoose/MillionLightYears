@@ -35,7 +35,7 @@ function panel(w,env,r) {
     </section>
     <div class="meter ${w.vent||w.pack?.locked?'caution':''}"><span>${pct(level)}%</span>${r?'Jump jets':'Fuel'} · ${label}
     <div><i style="width:${pct(level)}%"></i></div></div>
-    ${r ? `<footer>Q/Wheel · ${w.burstMode?'Burst ×5':'Single'} · Right-click to fire<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount<br>L · Headlights ${w.headlights===false?'off':'on'}</footer>` : `<footer class="ways">${guide.map(way).join('')}</footer>
+    ${r ? `<footer>1 Laser · 2 Rockets<br>Shift boost · F ${w.home?'cancel':'return'} · R dismount<br>L · Headlights ${w.headlights===false?'off':'on'}</footer>` : `<footer class="ways">${guide.map(way).join('')}</footer>
     ${w.caveEntry?'<div>E · Return to the entrance</div>':w.diving?`<div>Depth ${Math.round(w.depth||0)} m · Space ↑ · X ↓</div>`:env.sea&&!w.rover?'<div>X · Dive &nbsp; Shift · Swim faster</div>':''}
     <div class="climate"><b class="${safe?'':'danger'}">${safe?'Breathable':!air?'Vacuum':'Helmet sealed'}</b> · ${weather}
     <div>${temperature} °C &nbsp; / &nbsp; ${pressure} atm &nbsp; / &nbsp; ${gravity} g</div>

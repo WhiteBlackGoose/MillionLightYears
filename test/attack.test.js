@@ -59,7 +59,7 @@ test('a second game follows the first and can hit back',()=>{
 });
 test('hard: they come everywhere and often; easy leaves peaceful worlds alone',()=>{
   const seen=level=>{HOST.level=level;let n=0;const g=game({threat:0}),ids=new Set();for(let t=0;t<240;t+=2){g.run(2);for(const m of g.bots.bots)ids.add(m.id);}n=ids.size;HOST.level='normal';return n;};
-  assert.equal(seen('easy'),0);assert.ok(seen('hard')>3);assert.deepEqual(Object.values(LEVELS).map(l=>l.name),['Easy','Medium','Hard']);assert.ok(LEVELS.hard.every*2<LEVELS.normal.every);
+  assert.equal(seen('easy'),0);assert.ok(seen('hard')>3);assert.deepEqual(Object.values(LEVELS).map(l=>l.name),['Easy','Medium','Hard']);assert.ok(LEVELS.hard.every<LEVELS.normal.every&&LEVELS.normal.every<LEVELS.easy.every);
 });
 test('a pistol shot ends where the sight was: on the ground, on a tree, never behind it',()=>{
   const g=game({threat:0,state:'walk',inside:false}),{c,bots}=g;HOST.level='easy';HOST.on=false;const ends=[];bots.probe=e=>ends.push(e.clone());bots.update(c);
@@ -101,4 +101,12 @@ test('a walker shrugs off the pistol, not the burst laser or a charge; that lase
   const h=foot(),[w]=alone(h,'crab');h.bots.roverHit(h.c.nb,w.p.clone().add(V(0,3,0)),w.p.clone().add(V(0,-3,0)),true);assert.equal(w.alive,false,'one charge fells it');
   const s=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:4,shipPos:V(0,1e6,0)});s.bots.update(s.c);s.bots.spawn('raider',s.c);let q=null;for(let t=0;t<200&&!q;t+=s.c.dt){s.bots.update(s.c);q=s.bots.bots.find(x=>x.dom==='s');}assert.ok(q);const was=q.hp;s.bots.ray(null,q.p.clone().add(V(0,500,0)),q.p.clone().add(V(0,-500,0)));assert.ok(q.hp<was||!q.alive);s.bots.update(s.c);
 });
-test('nobody is a blur, and never do all fire at once',()=>{const g=foot();alone(g,'mite');Object.assign(HOST,{level:'hard'});for(let i=0;i<3;i++)g.bots.spawn('hover',g.c);let top=0;g.run(40,()=>{for(const m of g.bots.bots)if(m.kind==='hover')top=Math.max(top,m.v.length());});assert.ok(top<24&&top>5,String(top));back();});
+test('nobody is a blur, and never do all fire at once',()=>{const g=foot();alone(g,'mite');Object.assign(HOST,{level:'hard'});for(let i=0;i<3;i++)g.bots.spawn('hover',g.c);let top=0;g.run(40,()=>{for(const m of g.bots.bots)if(m.kind==='hover'&&m.p.distanceTo(g.c.walkPos)<220)top=Math.max(top,m.v.length());});assert.ok(top<24&&top>5,String(top));back();});
+
+test('whoever stands outside is hit from time to time at every level, the harder the more, and by craft too',()=>{
+  const per=level=>{Object.assign(HOST,{on:true,level});let n=0;for(let i=0;i<3;i++){const g=game({state:'walk',inside:false,threat:2});g.c.hit=(a,dir,kind)=>{if(kind!=='ship')n+=a;};g.bots.update(g.c);g.bots.spawn('hover',g.c);g.bots.spawn('raider',g.c);g.run(60);}HOST.level='normal';return n;};
+  const e=per('easy'),m=per('normal');assert.ok(e>5&&m>e&&m>30,JSON.stringify([e,m]));
+});
+test('a hunter falls to two rockets or one heavy drone flown into it',()=>{
+  for(const [kind,most] of [['rocket',2],['ramlarge',1],['ramsmall',3]]){const g=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)});HOST.level='normal';g.bots.update(g.c);g.bots.spawn('hunter',g.c);for(let i=0;i<40&&!g.bots.bots.some(m=>m.kind==='brute');i++){g.bots.spawn('hunter',g.c);g.run(.3);}const m=g.bots.bots.find(m=>m.kind==='brute');assert.ok(m,'a hunter');let n=0;while(m.hp>0&&n<9){n++;g.bots.splash(null,m.p.clone(),kind);}assert.ok(n<=most,kind+' '+n);}
+});

@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { Group, Quaternion, Vector3 } from 'three';
 import { saveExcursion, restoreExcursion } from '../src/surface-save.js';
 import { exhaust, makeWake } from '../src/exhaust.js';
+import { RoverGuns } from '../src/rover-guns.js';
 
 test('a saved excursion stays fixed to a moving and rotating planet',()=>{
   const body={name:'Ice',pos:new Vector3(1e9,0,0),terrain:{q:new Quaternion(),qi:new Quaternion()}};
   const ship={pos:new Vector3(1e9,100,0),q:new Quaternion()};
   const walk={pos:new Vector3(1e9,90,30),fwd:new Vector3(1,0,0),velocity:new Vector3(2,0,0),
-    yaw:1,pitch:.4,turn:.3,vy:4,grounded:false,headlights:false,burstMode:true,burstSpread:43};
+    yaw:1,pitch:.4,turn:.3,vy:4,grounded:false,headlights:false,guns:new RoverGuns()};walk.guns.take(2);
   const data=JSON.parse(JSON.stringify(saveExcursion(body,ship,walk,83)));
-  walk.burstSpread=28;walk.burstMode=false;walk.headlights=true;
+  walk.guns.take(1);walk.headlights=true;
   body.pos.set(0,0,1e9);
   body.terrain.q.setFromAxisAngle(new Vector3(0,1,0),Math.PI/2);
   assert.ok(restoreExcursion(data,body,ship,walk));
@@ -21,9 +22,8 @@ test('a saved excursion stays fixed to a moving and rotating planet',()=>{
   assert.equal(data.elapsed,83);
   assert.equal(walk.vy,4);
   assert.equal(walk.pitch,.4);
-  assert.equal(walk.burstSpread,43);
   assert.equal(walk.headlights,false);
-  assert.equal(walk.burstMode,true);
+  assert.equal(walk.guns.pick,2);
   assert.equal(restoreExcursion(null,body,ship,walk),false);
 });
 

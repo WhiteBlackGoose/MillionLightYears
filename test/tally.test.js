@@ -22,3 +22,8 @@ test('aid kit and oxygen from the belt: work once, then take time to fill up aga
   for (let i = 0; i < 80; i++) hp += stepSuit(s, .1, out, hp); assert.ok(hp > 78, String(hp)); assert.ok(s.o2 > .7 && s.o2 < .8, String(s.o2)); assert.equal(useBelt(s, 'kit', hp), 'wait'); assert.equal(useBelt(s, 'gen', hp), 'wait');
   const again = newSuit(JSON.parse(JSON.stringify(s))); assert.ok(again.kit < .2, 'a reload does not refill it'); for (let i = 0; i < 1250; i++) stepSuit(s, .1, out, 100); assert.equal(s.kit, 1); assert.equal(s.gen, 1); for (let i = 0; i < 450; i++) stepSuit(again, .1, { aboard: true }, 100); assert.equal(again.kit, 1); assert.equal(again.gen, 1);
 });
+
+test('a ration from the belt fills half the stomach, once, then takes its time', () => {
+  const s = newSuit({ food: .3 }); assert.equal(useBelt(s, 'ration', 100), 'ok'); assert.ok(Math.abs(s.food - .8) < 1e-9); assert.equal(useBelt(s, 'ration', 100), 'wait'); s.food = .95; assert.equal(useBelt(s, 'ration', 100), 'full');
+  s.food = .5; for (let i = 0; i < 2500; i++) stepSuit(s, .1, { aboard: false, breathable: false, temp: 20 }, 100); assert.equal(s.ration, 1); assert.equal(newSuit(JSON.parse(JSON.stringify({ ration: 0 }))).ration, 0);
+});

@@ -3,7 +3,7 @@
 import { stepFood } from './food.js';
 export const O2_TIME = 300, ROVER_O2 = 1800, POWER_TIME = 1500;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-export const newSuit = (old = {}) => { const ok = v => Number.isFinite(v) ? clamp(v) : 1; return { o2: ok(old.o2), power: ok(old.power), rover: ok(old.rover), food: ok(old.food), kit: ok(old.kit), gen: ok(old.gen), air: 0, heal: 0, hurt: 99, load: 1, charging: false, fails: 0 }; };
+export const newSuit = (old = {}) => { const ok = v => Number.isFinite(v) ? clamp(v) : 1; return { o2: ok(old.o2), power: ok(old.power), rover: ok(old.rover), food: ok(old.food), kit: ok(old.kit), gen: ok(old.gen), ration: ok(old.ration), air: 0, heal: 0, hurt: 99, load: 1, charging: false, fails: 0 }; };
 
 // Volume shares by kind of world, for what AIR (data.js) says in words.
 const N2 = 'N₂', O2 = 'O₂', CO2 = 'CO₂', CH4 = 'CH₄', H2O = 'H₂O', SO2 = 'SO₂';
@@ -59,9 +59,9 @@ export function stepSuit(s, dt, where, hp) {
 // needs a while to refill.
 export const KIT = { heal: 65, refill: 150 };
 export function useKit(s, kit, now, hp) { if (hp > 99 || s.heal > 0 || (kit.ready ?? -1) > now) return false; s.heal = KIT.heal; kit.ready = now + KIT.refill; return true; }
-// On the belt: a small aid kit and an oxygen generator. Each works once, then
+// On the belt: a small aid kit, an oxygen generator and something to eat. Each works once, then
 // has to fill up again (three times as fast aboard). Returns 'ok', 'full'
 // (not needed now) or 'wait'.
-export const BELT = { kit: { heal: 50, refill: 90 }, gen: { gives: .6, takes: 6, refill: 120 } };
-export function useBelt(s, k, hp) { if (k === 'kit' ? hp > 99 || s.heal > 1 : s.o2 > .97 || s.air > 0) return 'full'; if (s[k] < 1) return 'wait'; s[k] = 0; if (k === 'kit') s.heal = Math.max(s.heal, BELT.kit.heal); else s.air = BELT.gen.gives; return 'ok'; }
+export const BELT = { kit: { heal: 50, refill: 90 }, gen: { gives: .6, takes: 6, refill: 120 }, ration: { fill: .5, refill: 240 } };
+export function useBelt(s, k, hp) { if (k === 'ration' ? s.food > .9 : k === 'kit' ? hp > 99 || s.heal > 1 : s.o2 > .97 || s.air > 0) return 'full'; if (s[k] < 1) return 'wait'; s[k] = 0; if (k === 'kit') s.heal = Math.max(s.heal, BELT.kit.heal); else if (k === 'ration') s.food = Math.min(1, s.food + BELT.ration.fill); else s.air = BELT.gen.gives; return 'ok'; }
 export const clock = f => { const t = Math.max(0, Math.round(f)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };

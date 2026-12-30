@@ -2,19 +2,7 @@ import {CubicBezierCurve3,MathUtils,Vector3} from 'three';
 import {traceProps} from './landscape-damage.js';
 
 export const reticleY=.19;
-// Normalized screen positions shared by the HUD and camera picks.
-export const singleMode={xs:[0],reload:.48};
-// Spread is the full distance between the outside markers, in percent
-// of viewport width. The centre always stays on the main reticle.
-export const spreadRange={min:16,max:60,initial:28};
-export function clampSpread(value){
-  return Number.isFinite(value)?MathUtils.clamp(Math.round(value),spreadRange.min,spreadRange.max):spreadRange.initial;
-}
-export function burstOffsets(value){
-  const outer=clampSpread(value)/100;
-  return [-outer,-outer/2,0,outer/2,outer];
-}
-export const burstMode={xs:burstOffsets(),reload:2.6};
+export const RELOAD=.48; // s between two rockets
 const sample=new Vector3();
 
 export function groundGap(body,p){

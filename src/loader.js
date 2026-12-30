@@ -10,7 +10,9 @@ export class Loader {
     e.innerHTML = `<div class="core"><i class="r a"></i><i class="r b"></i><i class="r c"></i><b></b></div><h2></h2><div class="bar"><s></s><u></u></div><div class="steps">${STAGES.map(([i, n]) => `<span title="${n}">${icon(i)}</span>`).join('')}</div>`;
     parent.append(e); this.num = e.querySelector('b'); this.bar = e.querySelector('.bar s'); this.steps = [...e.querySelectorAll('.steps span')]; this.on = false; this.f = 0; try { this.was = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.was = {}; }
   }
-  open(name = '') { if (this.on) return; this.on = true; this.f = 0; this.t0 = performance.now(); this.el.querySelector('h2').textContent = name; this.el.classList.add('on'); document.body.classList.add('entering'); this.stage(0, 0); }
+  // How long each part took, in ms since the start.
+  lap(k) { if (this.on) this.laps[k] = Math.round(performance.now() - this.t0); }
+  open(name = '') { if (this.on) return; this.laps = {}; this.on = true; this.f = 0; this.t0 = performance.now(); this.el.querySelector('h2').textContent = name; this.el.classList.add('on'); document.body.classList.add('entering'); this.stage(0, 0); }
   name(n) { this.el.querySelector('h2').textContent = n; }
   // Stage i, f of it done (0..1). Never backwards.
   stage(i, f = 0) {
