@@ -9,6 +9,7 @@ import * as SH from '../home/shapes.js';
 import { DIRS, keyOf } from './plan.js';
 import { toWorld, muzzle, weak } from './sim.js';
 import { SPACE_GLSL } from './space.js';
+import { aimMark } from './aim.js';
 export const SIDE = [new THREE.Color(.16, .5, 1), new THREE.Color(1, .3, .1)];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), O = new THREE.Object3D(), C = new THREE.Color(), Q = new THREE.Quaternion(), TURN = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI), Z = V(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const TYPES = Object.keys(PARTS), ARMS = ['pulse', 'rail', 'missile', 'flak'];
@@ -67,6 +68,7 @@ class Hull {
   many(id, draw, inner, n = 64) { let m = this.sets.get(id); if (!m) this.sets.set(id, m = new Many(shape(id, draw), inner ? this.inn : this.out, n, this.root)); return m; }
   // inside: whether the rooms can be seen (only one's own, on foot).
   update(mods, dt, { inside = false, aimAt = null, ghosts = [], hide = null, skip = null } = {}) {
+    { const g = ghosts.find(m => m.how > 1 && (PARTS[m.t].gun || m.t === 'bay')); if (g || this.aim) { this.aim ||= this.root.add(aimMark()).children.at(-1); this.aim.visible = false; if (g) { const p = V(g.x * PW, g.y * PH + .1, g.z * PW).applyMatrix4(this.base); this.aim.show(p.toArray(), this.s ? Math.PI : 0, true, g.how === 2); } } }
     const here = new Map(mods.map(m => [keyOf(m.x, m.y, m.z), m])), T = new THREE.Matrix4(), put = (id, draw, m, st, inner, n, o) => { O.position.set(m.x * PW + (o?.p?.[0] || 0), m.y * PH + (o?.p?.[1] || 0), m.z * PW + (o?.p?.[2] || 0)); O.rotation.set(o?.r?.[0] || 0, o?.r?.[1] || 0, 0, 'YXZ'); O.scale.setScalar(o?.k || 1); O.updateMatrix(); this.many(id, draw, inner, n).add(T.multiplyMatrices(this.base, O.matrix), ...st); };
     for (const m of [...mods, ...ghosts]) { const q = PARTS[m.t], dmg = m.dead ? 1 : m.max ? 1 - m.hp / m.max : 0, st = [m.dead ? 1 : dmg * .85, Math.min(1, (m.fire || 0) / 60 + (m.dead ? .12 : 0)), m.how ?? (m.dead ? 0 : 1)]; if (m.gone) continue;
       if (skip?.(m)) continue;

@@ -169,7 +169,7 @@ function overhead(k,col,kind) {
   }
 }
 
-function counter(k,f,w,col,doors=3) {
+export function counter(k,f,w,col,doors=3) {
   block(k,f,0,.493,0,w-.131,.986,.823,caseBlue);
   B(k,f,0,.956,.062,w,.133,1.085,of(CERAMIC,0xd5e0df));
   inset(k,f,0,.928,.61,w-.042,.017,frame);
@@ -218,7 +218,7 @@ function gauntlet(k,g,s) {
   O(k,M(hand,s*.097,.081,.013,0,0,-s*.61),0,0,0,.038,.093,.041,rubber,0,10);
 }
 
-function gloveBox(k,f,flame) {
+export function gloveBox(k,f,flame) {
   const col=flame?0xff7c41:0x43fbed;
   counter(k,f,3.326,col,4);
   // A sealed experiment bay with cuffs, gauntlets, overhead lighting
@@ -547,7 +547,7 @@ export function observatory(k) {
 }
 
 
-function servers(k,f,accent) {
+export function servers(k,f,accent) {
   const w=1.793,h=3.966,pitch=(h-.16)/12;
   block(k,f,0,0,0,w,h,.4,frame);
   for(const s of signs) {
@@ -723,16 +723,16 @@ const leafGeo=(()=>{
   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   g.computeVertexNormals();return g;
 })();
-function leaf(k,f,len,w,col) {
+export function leaf(k,f,len,w,col) {
   k.put(leafGeo.clone(),f.clone().scale(V(w,len,len)),col,.052);
 }
-function rosette(k,f,seed,col) {
+export function rosette(k,f,seed,col) {
   for(let i=0;i<9;i++){
     const g=M(f,0,.027,0,i*2.39+seed,-.121-i*.152);
     leaf(k,g,.311+.065*Math.sin(i*31+seed),.224,i%3?col:0xa9d846);
   }
 }
-function growRack(k,s,n,accent) {
+export function growRack(k,s,n,accent) {
   const f=k.at(s,-2.083,0);
   for(const x of [-1.416,1.416]){
     B(k,f,x,1.997,0,.129,3.994,.809,white);

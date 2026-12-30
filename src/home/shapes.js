@@ -11,6 +11,9 @@ const { sin, cos, sqrt } = Math;
 const polar = (a,r,z) => [r*cos(a), r*sin(a), z];
 const loop = (n,fn) => { for (let i=0; i<n; i++) fn(tau*i/n,i); };
 
+// Round things are round from as near as one gets; the same factor everywhere, so that neighbours meet.
+const fine = n => n>6 && n<13 ? n*2 : n*3;
+
 function frame(k, base = at()) {
   const place = (...p) => base.clone().multiply(at(...p));
   const sub = (...p) => frame(k,place(...p));
@@ -41,6 +44,7 @@ function frame(k, base = at()) {
   // Loft a profile around +Z. Positive travel faces outwards, returning
   // along -Z lines the bore. Each stop colours the band leading to it.
   function loft(n,angles,start,...bands) {
+    n=fine(n);
     function ring(z,r) {
       const [a,b]=angles(r);
       return Array.from({length:n+1},(_,i)=>polar(a+(b-a)*i/n,r,z));
@@ -217,7 +221,7 @@ function bulkhead(k,door,out) {
     const a=flat?-Math.asin(1.42/radius):-half;
     return [a,pi-a];
   };
-  const n=flat?26:32;
+  const n=(flat?26:32)*3;
   const [start,end]=angles(r), low=-h-cy, high=h-cy;
   const rows=[[w,low]];
   for (let i=0;i<=n/2;i++) {
@@ -254,7 +258,7 @@ function bulkhead(k,door,out) {
     }
   }
   const face=out?(door ? .094 : .274):.194;
-  f.loft(n,angles,[.001,r+.305],[face-.074,r+.305,out?graphite:EDGE],
+  f.loft(n/3,angles,[.001,r+.305],[face-.074,r+.305,out?graphite:EDGE],
     [face,r+.24,out?steel:grey],[face,r+.111,out?white:EDGE],
     [face-.036,r+.059,dark],[face-.036,r,out?steel:EDGE],[back,r,graphite]);
   if (!out) {
@@ -391,8 +395,8 @@ function hub(k,inside) {
       const h=radius/sqrt(1+d*d);
       return polar(a,h*d,h);
     }
-    loop(32,(a,i)=>{
-      const b=a+tau/32, mid=(a+b)/2;
+    loop(96,(a,j)=>{
+      const i=Math.floor(j/3), b=a+tau/96, mid=(a+b)/2;
       if ((top || (!vertical && sin(mid)>0)) && i%8>0 && i%8<7) return;
       const p=polar(a,r,z), q=polar(b,r,z), u=edge(a), v=edge(b);
       const c=inside?(i%8<2?EDGE:FIELD):(i%8<2?steel:porcelain);

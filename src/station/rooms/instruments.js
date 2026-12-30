@@ -228,7 +228,7 @@ export function screen(k,f,w,h,mode=0,col=cyan) {
     a.uv.push((mode%2+.013+x*.974)/2,(1-(mode>>1)+.013+y*.974)/2);
   }
 }
-function readout(g,t,j,col) {
+export function readout(g,t,j,col) {
   const a = '#'+col.toString(16).padStart(6,'0'), b='#ffad55', mid='#235275';
   const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
   const line=(p,c,w=1)=>{g.beginPath();for(const [x,y] of p)g.lineTo(x,y);g.strokeStyle=c;g.lineWidth=w;g.stroke();};

@@ -1,0 +1,3 @@
+// The light one can choose for a room or a lamp: a colour, and how strong. n = 3 * colour + strength (0: as it comes, 1: soft, 2: bright).
+export const LIGHTS = [['Neutral', [1, .93, .82]], ['Warm', [1, .72, .42]], ['Daylight', [.86, .95, 1.08]], ['Ice', [.42, .82, 1.25]], ['Violet', [.78, .45, 1.3]], ['Magenta', [1.25, .3, .72]], ['Red', [1.3, .2, .12]], ['Amber', [1.3, .62, .12]], ['Green', [.38, 1.12, .5]]];
+export const POWERS = [1, .4, 1.7], MOST_LIGHT = LIGHTS.length * 3, lightOf = n => { const q = LIGHTS[Math.floor((n || 0) / 3)] || LIGHTS[0], p = POWERS[(n || 0) % 3]; return q[1].map(v => v * p); };

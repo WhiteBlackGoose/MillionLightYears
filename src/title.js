@@ -47,7 +47,6 @@ export class Title {
 
     this.button = new PlayButton($('#play-wrap', el), $('#play', el), calm);
     $('#play', el).onclick = () => onPlay();
-    if (save) $('#play small', el).textContent = placeOf(save);
     const menu = $('#more-menu', el), more = $('#more', el);
     const shut = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
     more.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) fill(); };
@@ -61,21 +60,21 @@ export class Title {
       for (const s of [...(save ? [{ save, now: true }] : []), ...kept]) {
         const row = document.createElement('div'); row.className = 'slot';
         const G = gameOf(s.save, MISSIONS), date = s.now ? '' : new Date(s.t).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        row.innerHTML = `<button class="mi">${G.mode === 'story' ? icon('flame') : sign(G.mode === 'sandbox' ? 'wrench' : 'orbit')}<span><b></b><small></small></span></button><button class="ren" title="Rename" aria-label="Rename">${icon('pencil')}</button><button class="cop" title="Copy" aria-label="Copy">${icon('copy')}</button>${s.now ? '' : `<button class="del" title="Delete" aria-label="Delete this save">${icon('trash')}</button>`}`;
+        row.innerHTML = `<button class="mi">${G.mode === 'story' ? icon('flame') : sign(G.mode === 'sandbox' ? 'wrench' : 'orbit')}<span><b></b><small></small></span></button><button class="ren" title="Rename" aria-label="Rename">${icon('pencil')}</button><button class="cop" title="Copy" aria-label="Copy">${icon('copy')}</button><button class="del" title="Delete" aria-label="Delete this save">${icon('trash')}</button>`;
         const B = $('b', row), small = $('small', row), add = (e, t, own) => { const i = document.createElement('i'); if (own) i.translate = false; i.textContent = t; e.append(i); }; if (s.save.title) add(B, s.save.title, true); else { if (G.mode === 'story') add(B, G.task || 'Story'); else add(B, G.mode === 'sandbox' ? 'Creator' : 'Free Flight'); }
         if (s.now) add(small, 'Last played'); else add(small, date); if (G.act) add(small, ['', 'Act 1', 'Act 2', 'Act 3'][G.act] || 'Story'); add(small, placeOf(s.save)); if (s.stay) add(small, 'Copy');
         $('.ren', row).onclick = e => { e.stopPropagation(); const f = document.createElement('form'); f.innerHTML = '<input maxlength="40" aria-label="Name"><button>' + icon('check') + '</button>'; const inp = f.firstChild; inp.value = s.save.title || ''; inp.placeholder = B.textContent; row.replaceChildren(f); inp.focus(); let gone = false; const end = keep => { if (gone) return; gone = true; if (!keep) { fill(); return; } act(async () => { await onName(s, inp.value); await fill(); }, $('.note', menu)); }; f.onsubmit = e => { e.preventDefault(); end(true); }; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(false); }; };
         $('.cop', row).onclick = e => { e.stopPropagation(); act(async () => { const r = await onCopy(s); if (!r) return 'No room in the browser'; await fill(); }, $('.note', menu)); };
+        const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(async () => { if (s.now) { save = null; lead(); } await fill(); if (!$('.slot', menu)) { shut(); this.savesTile.hidden = true; } }); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
         if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); end.before(row); continue; }
         $('.mi', row).onclick = () => act(() => onLoad(s), $('.note', menu));
-        const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(fill); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
         end.before(row);
       }
     };
     // Two levels: first what one wants, then, for a new game, which one; a card with a drawing for each.
     const modes = $('#modes', el), cards = $('#cards', el), grid = $('.grid', cards), note = $('#mode-note', el), entry = (ic, name, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b>`; b.onclick = e => { e.stopPropagation(); f(); }; modes.append(b); return b; };
     const card = (art, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'card'; b.style.setProperty('--k', grid.children.length); b.innerHTML = `${ART[art]}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); this.mp = false; f(); }; grid.append(b); };
-    if (save) $('#play b', el).textContent = 'Continue'; else $('#play small', el).textContent = 'The story begins';
+    const play0 = $('#play b', el).textContent, lead = () => { $('#play b', el).textContent = save ? 'Continue' : play0; $('#play small', el).textContent = save ? placeOf(save) : 'The story begins'; }; lead();
     this.first = entry('plus', 'New Game', () => { shut(); this.second(true); }); entry('crew', 'Together', () => { shut(); onMulti(); }); this.savesTile = entry('copy', 'Saves', () => more.onclick(new Event('x')));
     card('story', 'Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); card('creator', 'Creator', 'Design your station and play in it', () => act(() => onNew('sandbox'), note)); card('versus', 'Versus', 'Station against station', () => onVersus()); card('free', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); card('start', 'Start From', 'Pick a place in the galaxy', () => this.places_(true));
     const back = $('.back', cards); back.innerHTML = icon('back') + '<b>New Game</b>'; back.onclick = e => { e.stopPropagation(); this.second(false); };

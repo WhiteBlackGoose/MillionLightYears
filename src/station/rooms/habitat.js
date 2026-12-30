@@ -2361,3 +2361,5 @@ habitat.spine=k=>{
     loose(k,m,.116,[mug(honey),fruit(orange),bottle(red)][i]);
   }
 };
+// The same things furnish the stations people build themselves (home/rooms.js).
+export const things = { pad, cyl, barrel, disc, rim, rod, orb, screw, grille, keypad, fan, locker, can, stool, oven, dispenser, cushion, sofa, bed, medkit, books, sprout, keepsake, suit, wrench, bot, reel, manipulator, strap, cargo };
