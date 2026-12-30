@@ -76,7 +76,8 @@ Object.assign(CLS, {
   forge: { name: 'Cinder foundry', post: true, hp: 4200, v: 0, sprint: 0, pd: .3, turn: 0, gun: { rate: 3, speed: 2600, dmg: 2.4, range: 7500, col: [11, 2.6, .5], w: .5, len: 60 } },
 });
 // How fast they are, all of them at once: one has to be able to follow and hit them.
-export const PACE = { ground: .5, space: .45 };
+// On the ground all of them stay below a sprint (9.5 m/s), and whoever flees is slower still.
+export const PACE = { ground: .42, space: .38, flee: .6, fleeSpace: .35, catchUp: 350 };
 for (const [k, c] of Object.entries(CLS)) if (c.sprint) { const g = ['hover', 'mite', 'lancer', 'crab'].includes(k), f = g ? PACE.ground : PACE.space; for (const q of ['v', 'sprint', 'acc', 'sacc']) c[q] *= f; c.turn *= .7; }
 // What comes over the ground at once: how many of what, and how likely.
 export const WAVES = [
@@ -272,7 +273,10 @@ export function hostiles(scene, audio, laser) {
     const want = V(), face = V(); let sprint = false, fire = false;
     m.modeT -= dt; m.age += dt;
     if (m.fleeing || (m.leaving && hostile === false)) {
-      want.copy(dir).multiplyScalar(-cls.sprint).add(vp); sprint = true; face.copy(want).sub(vp);
+      if (m.fleeing) { // Not on top of the speed of whoever chases them: one comes nearer, by at most catchUp m/s.
+        const fs = cls.sprint * PACE.fleeSpace, chase = Math.max(0, -vp.dot(dir)); want.copy(dir).multiplyScalar(Math.min(chase, fs + PACE.catchUp) - fs).add(vp);
+      } else want.copy(dir).multiplyScalar(-cls.sprint).add(vp);
+      sprint = true; face.copy(dir).negate();
       if (d > DROP * .8) return remove(m);
     } else if (!hostile) {
       if (m.stance === 'passive') {
@@ -487,7 +491,7 @@ export function hostiles(scene, audio, laser) {
     if (!has && !m.fleeing) { m.idle = (m.idle || 0) + dt; m.fleeing = m.idle > 12; }
     const Ed = b.terrain.edits, l = m.p.length(), alt = l - b.R - Math.max(Ed.height(u.x, u.y, u.z, 2), b.P.sea && !b.frozen ? 0 : -1e9);
     const want = V(); let sprint = false; const face = V();
-    if (m.fleeing) { const away = has ? t2.copy(m.p).sub(tp) : t2.copy(u); away.addScaledVector(u, -away.dot(u)).normalize(); want.copy(away).multiplyScalar(cls.sprint).addScaledVector(u, 12); sprint = true; face.copy(away); if (!has || d > 1100) return remove(m); }
+    if (m.fleeing) { const away = has ? t2.copy(m.p).sub(tp) : t2.copy(u); away.addScaledVector(u, -away.dot(u)).normalize(); want.copy(away).multiplyScalar(cls.sprint * PACE.flee); sprint = true; face.copy(away); if (!has || d > 1100) return remove(m); }
     else if (!has) { want.copy(m.v).multiplyScalar(-.5); face.copy(m.v).addScaledVector(u, -m.v.dot(u)); }
     else {
       const r = V().copy(big ? g.g.p : tp).sub(m.p), rh = r.clone().addScaledVector(u, -r.dot(u)), dh = rh.length(); rh.divideScalar(dh || 1);
@@ -497,7 +501,7 @@ export function hostiles(scene, audio, laser) {
         if (d < (big ? 26 : 2.6)) { if (big) shootFrom(m, null, L().dmg * th.dmg, tp.clone()); else c.hit?.(cls.burst * L().dmg * th.dmg, V().copy(tp).sub(m.p).normalize().applyQuaternion(b.spinQ), g.kind, null, g.id, cls.name); m.mine = -9; kill(m); return; }
         if (d < 45 && (m.beep = (m.beep || 0) - dt) < 0) { m.beep = Math.max(.09, d / 90); audio.tone(1500, .05, .035, 'square', 1700); } }
       else if (m.mode === 'stand') { const w = (dh - (big ? 210 : 190)) * .5, side = t3.crossVectors(u, rh); want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, w))).addScaledVector(side, m.charge > 0 ? 0 : cls.v * .7 * (m.idx % 2 ? 1 : -1)); if (m.charge > 0) want.multiplyScalar(.15); }
-      else if (m.mode === 'approach') { m.haste = dh > 260 ? 2.4 : 1; want.copy(rh).multiplyScalar(cls.sprint * m.haste); sprint = true; if (dh < 160) m.modeT = 0; }
+      else if (m.mode === 'approach') { m.haste = dh > 260 ? 2 : 1; want.copy(rh).multiplyScalar(cls.sprint * m.haste); sprint = true; if (dh < 160) m.modeT = 0; }
       else if (m.mode === 'circle') { m.phi += cls.v / m.rc * dt * (m.idx % 2 ? -1 : 1); const e1 = t3.crossVectors(u, Math.abs(u.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), e2 = V().crossVectors(u, e1); const goal = V().copy(tp).addScaledVector(e1, Math.cos(m.phi) * m.rc).addScaledVector(e2, Math.sin(m.phi) * m.rc); want.copy(goal.sub(m.p)).addScaledVector(u, -goal.dot(u)).multiplyScalar(1.4).clampLength(0, cls.sprint); sprint = want.length() > cls.v; }
       else if (m.mode === 'dash') { want.copy(m.side).multiplyScalar(cls.sprint); sprint = true; }
       else want.copy(rh).multiplyScalar((dh - (big ? 115 : 60)) * .5).clampLength(0, cls.v);
@@ -539,7 +543,7 @@ export function hostiles(scene, audio, laser) {
     const cls = m.cls, Ed = b.terrain.edits, G = v => Ed.height(v.x, v.y, v.z, 2), up = V().copy(u); if ((m.life -= dt) < 0) m.fleeing = true;
     const h = G(up), want = V(); let face = null; if (!has && (m.idle = (m.idle || 0) + dt) > 25 || m.fleeing && (!has || d > 420)) return remove(m); if (has) m.idle = 0;
     if (has) { const rh = V().copy(tp).sub(m.p); rh.addScaledVector(up, -rh.dot(up)); const dh = rh.length(); rh.divideScalar(dh || 1); face = rh.clone(); if ((m.modeT -= dt) < 0) { m.modeT = rnd(3, 6); m.turnTo = Math.random() < .5 ? 1 : -1; pick(m, c); }
-      const side = V().crossVectors(up, rh); if (m.fleeing) want.copy(rh).multiplyScalar(-cls.sprint); else want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, (dh - (big ? 125 : 48)) * .4))).addScaledVector(side, m.turnTo * cls.v * .6);
+      const side = V().crossVectors(up, rh); if (m.fleeing) want.copy(rh).multiplyScalar(-cls.sprint * PACE.flee); else want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, (dh - (big ? 125 : 48)) * .4))).addScaledVector(side, m.turnTo * cls.v * .6);
       // Not into the water, nor down a cliff.
       const n = V().copy(m.p).addScaledVector(want, 1.2).normalize(), hn = G(n); if (b.P.sea && !b.frozen && hn < .3 || Math.abs(hn - h) > 1.2 * Math.max(3, want.length())) { want.set(0, 0, 0); m.turnTo = -(m.turnTo || 1); } }
     m.v.addScaledVector(up, -m.v.dot(up)); steer(m, want, want.length() > cls.v, dt); m.v.addScaledVector(up, -m.v.dot(up));

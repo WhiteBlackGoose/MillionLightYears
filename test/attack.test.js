@@ -110,3 +110,14 @@ test('whoever stands outside is hit from time to time at every level, the harder
 test('a hunter falls to two rockets or one heavy drone flown into it',()=>{
   for(const [kind,most] of [['rocket',2],['ramlarge',1],['ramsmall',3]]){const g=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)});HOST.level='normal';g.bots.update(g.c);g.bots.spawn('hunter',g.c);{const r=Math.random;Math.random=()=>.3;try{g.bots.spawn('hunter',g.c);}finally{Math.random=r;}}for(let i=0;i<160&&!g.bots.bots.some(m=>m.kind==='brute');i++)g.run(.5);const m=g.bots.bots.find(m=>m.kind==='brute');assert.ok(m,'a hunter');let n=0;while(m.hp>0&&n<9){n++;g.bots.splash(null,m.p.clone(),kind);}assert.ok(n<=most,kind+' '+n);}
 });
+
+test('nobody on the ground outruns a sprint, and whoever flees is caught',()=>{
+  for(const kind of ['hover','lancer','crab']){const g=foot(),l=alone(g,kind);let m=l[0];for(let i=0;i<20;i++)g.run(.1);m=g.bots.bots.find(x=>x.kind===kind&&x.alive);assert.ok(m);m.life=-1;m.fleeing=true;
+    let d0=0,top=0;for(let t=0;t<14&&m.alive;t+=.1){const way=m.p.clone().sub(g.c.walkPos);if(t>=3&&!d0)d0=way.length();g.c.walkPos.addScaledVector(way.normalize(),.95);if(g.c.walkPos.length()<R+1.75)g.c.walkPos.setLength(R+1.75);g.run(.1);if(t>4)top=Math.max(top,m.v.length());}
+    assert.ok(top<8,`${kind} flees at ${top}`);assert.ok(!m.alive||m.p.distanceTo(g.c.walkPos)<d0-15,`${kind}: ${d0} to ${m.p.distanceTo(g.c.walkPos)}`);back();}
+});
+test('a craft that flees is caught up with by whoever flies after it, at any speed, but not left standing',()=>{
+  for(const speed of [900,2500,20000]){const g=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)}),{c,bots}=g;bots.update(c);{const r=Math.random;Math.random=()=>.3;try{bots.spawn('raider',c);}finally{Math.random=r;}}for(let i=0;i<300&&!bots.bots.some(m=>m.dom==='s'&&m.p.distanceTo(c.shipPos)<9000);i++)g.run(.3);
+    const m=bots.bots.find(m=>m.dom==='s');assert.ok(m);m.fleeing=true;let d0=0,d1=0;for(let t=0;t<16&&m.alive;t+=.03){const w=m.p.clone().sub(c.shipPos).normalize();c.shipPos.addScaledVector(w,speed*Math.min(1,t/3)*c.dt);c.camPos=c.aimFrom=c.shipPos.clone();bots.update(c);const d=m.p.distanceTo(c.shipPos);if(t<8)d0=d;d1=d;if(d<800)break;}
+    assert.ok(d1<d0-1200||d1<800,`${speed} m/s: ${d0|0} to ${d1|0} m`);}
+});
