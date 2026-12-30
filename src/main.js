@@ -486,15 +486,20 @@ function toolStep(dt) { const w = harm.task, s = astronaut.group; if (w) toolDir
   if (!tool.step(dt, w?.kind || null) || !toolDir) return; astronaut.view.hold = 0; astronaut.view.aim = { kind: tool.kind, on: tool.on, dir: toolDir.clone().applyQuaternion(s.quaternion.clone().invert()), kick: tool.busy ? .12 * Math.random() : 0, heat: tool.busy ? 1 : 0, charge: 1 }; }
 const nozzle = () => tool.busy ? astronaut.muzzle(V()) : null;
 // Outside in space: the same weapons, in the frame of the craft there.
+let spaceFire = null;
 function armSpace(dt, able) {
   const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view; if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; sightStep(able, null); if (!kind) { view.aim = null; return; }
-  const look = V(0, 0, -1).applyQuaternion(cam.quaternion), eye = camPos.clone(), on = bots.sighted(eye, look, .002), goal = eye.clone().addScaledVector(look, on ? on.d : 3000), suit = astronaut.group, chest = suit.position.clone().add(camPos).addScaledVector(V(0, 1, 0).applyQuaternion(suit.quaternion), 1.35);
-  const dir = goal.clone().sub(chest).normalize(); view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge, beam: arm.beam };
-  const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(dir, .75); }, from = muzzle(V()), inS = bots.inSpace;
-  if (arm.beam) bots.beam(null, inS(from), inS(from.clone().addScaledVector(dir, WEAPONS.laser.range)), dt);
-  if (!shot) return; shake = Math.max(shake, .05); audio.shot?.(shot); ledger.shot();
-  if (shot === 'pulse') { const e = scope.on ? eye.clone().addScaledVector(look, .4).addScaledVector(V(0, -.12, 0).applyQuaternion(cam.quaternion), 1) : from; bots.ray(null, inS(e), inS(goal.clone().addScaledVector(look, on ? 40 : 0))); }
-  else handShot = { space: true, kind: shot, p: from, dir: goal.sub(from).normalize(), at: muzzle };
+  const suit = astronaut.group, line = () => { const look = V(0, 0, -1).applyQuaternion(cam.quaternion), eye = camPos.clone(), on = bots.sighted(eye, look, .002), goal = eye.clone().addScaledVector(look, on ? on.d : 3000), chest = suit.position.clone().add(camPos).addScaledVector(V(0, 1, 0).applyQuaternion(suit.quaternion), 1.35); return { look, eye, on, goal, chest, dir: goal.clone().sub(chest).normalize() }; };
+  view.aim = { kind, on: arm.on, dir: line().dir.applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge, beam: arm.beam };
+  // The planet nearby has moved on by now, a kilometre a frame, the camera not
+  // yet: it fires once both are where this picture shows them (botsStep).
+  const beam = arm.beam; if (shot || beam) spaceFire = () => {
+    const { look, eye, on, goal, chest, dir } = line(), muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(dir, .75); }, from = muzzle(V()), inS = bots.inSpace;
+    if (beam) bots.beam(null, inS(from), inS(from.clone().addScaledVector(goal.clone().sub(from).normalize(), WEAPONS.laser.range)), dt);
+    if (!shot) return; shake = Math.max(shake, .05); audio.shot?.(shot); ledger.shot();
+    if (shot === 'pulse') { const e = scope.on ? eye.clone().addScaledVector(look, .4).addScaledVector(V(0, -.12, 0).applyQuaternion(cam.quaternion), 1) : from; bots.ray(null, inS(e), inS(goal.clone().addScaledVector(look, on ? 40 : 0))); }
+    else handShot = { space: true, kind: shot, p: from, dir: goal.sub(from).normalize(), at: muzzle };
+  };
 }
 let sightAt = null, sightWait = 0;
 // The mark in the middle of the view, or the picture in the scope.
@@ -549,6 +554,7 @@ function botsStep(dt) {
     const burn = harm.step({ dt, I: inside, nozzle, foot: P.state === 'walk' && !inside && !walk.rover && !walk.diving && !cave ? walk.pos.clone().sub(P.pos) : null, hold: !!keys.KeyE && !paused && !dead, on: mode === 'flight' && !dead && !warp, cam, up: u, air }); if (burn > 0) pain('Burnt by the fire aboard', burn); if (burn > 0 && !dead && bots.hurtSuit(burn)) { bots.suit.hp = 100; carried(); toBed(); } }
   const walking = P.state === 'walk', free = !paused && !dead && !warp && helpHidden();
   const near0 = nb?.terrain && (P.state !== 'fly' || alt < 3e6) ? nb : null, ps = near0 ? posts.of(st.seed, near0) : null;
+  if (spaceFire) { const f = spaceFire; spaceFire = null; f(); }
   bots.update({ outposts: posts, posts: ps, world: near0, seed: st.seed, onPost: postFell, shake: k => { shake = Math.max(shake, k * .8); }, dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
     aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, reward, walkPos: walk.pos, rover: !!walk.rover,
     ...(rc ? { aimDir: V(0, 0, -1).applyQuaternion(cam.quaternion), hot: rc.kind === 'small' } : {}), fired: () => ledger.shot(), shipGun: weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
