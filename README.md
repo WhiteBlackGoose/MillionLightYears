@@ -10,6 +10,15 @@ One person runs `npx github:WhiteBlackGoose/MillionLightYears` (Node 20 or newer
 
 It serves the newest published version, keeps it for playing offline and changes over by itself. `npm run lan -- --local` serves the working copy instead and builds it again when it changes; `--port` and `--name` set the port and the name others see. A firewall must let in TCP and UDP 19456. Only computers of the local network are served.
 
+## Up close
+
+Metal, light and reflections aboard your own space station. Every part is modelled in code, down to the bolts.
+
+| | |
+| --- | --- |
+| ![The reactor, mirrored in the dark floor](public/shots/detail-reactor.webp)<br><sub>The reactor, mirrored in the dark floor</sub> | ![Tanks of enamel and brushed copper](public/shots/detail-copper.webp)<br><sub>Tanks of enamel and brushed copper</sub> |
+| ![Air scrubbers behind their grilles](public/shots/detail-fans.webp)<br><sub>Air scrubbers behind their grilles</sub> | ![A valve on a copper pipe](public/shots/detail-valve.webp)<br><sub>A valve on a copper pipe</sub> |
+
 ## Gallery
 
 All captured in the game (headless Chromium, Quality preset); nothing painted over. The lead picture and the atmosphere entry are staged in the [photo studio](studio/README.md): same engine, with a placed rock, denser woods and a stronger entry glow than in play. The same shots are on the landing page.
