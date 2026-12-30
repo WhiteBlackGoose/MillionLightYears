@@ -14,8 +14,10 @@ import { Hands } from './hands.js';
 import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
-import { hullAboard, shader as surface, grain, edges, materialOf, Mirror, join, LAYER } from './surface.js';
+import { hullAboard, shader as surface, grain, Mirror, join, LAYER } from './surface.js';
 import { setupMoving } from './moving.js';
+import { bakeRoom, lampData, solidData } from './bake.js';
+import { BakeCrew } from './bake-crew.js';
 import { furnish } from './rooms/index.js';
 const M4 = THREE.Matrix4, D = Math.PI / 180;
 
@@ -69,6 +71,7 @@ void main(){vec3 N=normalize(vN),E=normalize(uEye-vP);vec3 al=vC;float gl=.42;
 #endif
  c+=vec3(.6,.05,.02)*uAlarm*(.5+.5*sin(uTime*5.))*.15;gl_FragColor=vec4(c,1.);}`;
 
+const WAIT = 'wait'; // nothing to do here until a worker is ready
 export class Station {
   // rich: materials, rounded edges and reflections (surface.js); not on phones.
   constructor({ rich = true } = {}) {
@@ -80,8 +83,8 @@ export class Station {
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
   // works for about that long, build() finishes whatever is left at once.
-  prepare(ms) { if (this.built) return; const t0 = performance.now(), W = this.work ||= this.steps(); do { if (W.next().done) { this.built = true; this.work = null; break; } } while (performance.now() - t0 < ms); this.ms = (this.ms || 0) + performance.now() - t0; }
-  build() { this.prepare(1e9); }
+  prepare(ms) { if (this.built) return; const t0 = performance.now(), W = this.work ||= this.steps(); do { const n = W.next(); if (n.done) { this.built = true; this.work = null; break; } if (n.value === WAIT && !this.rush) break; } while (performance.now() - t0 < ms); this.ms = (this.ms || 0) + performance.now() - t0; }
+  build() { this.rush = true; this.prepare(1e9); }
   *steps() {
     this.material = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }); if (this.rich) join(this.material);
     // The same for when one is aboard: with the depth known before shading (core.js).
@@ -139,24 +142,19 @@ export class Station {
   // Light at every vertex: the lamps of the room and its neighbours, and how
   // open the place is (corners and undersides stay darker).
   *bake() {
-    const all = Object.values(this.kits), P = V(), N = V(), d = V(), sum = V(); let tris = 0;
+    const all = Object.values(this.kits); let tris = 0;
     const lamps = all.flatMap(k => k.lights.map(l => ({ ...l, kit: k })));
     this.lamps = lamps.map(({ p, c, k, r }) => ({ p, c, k, r }));
-    for (const k of all) { const b = k.bin, n = b.p.length / 3; if (!n) continue; tris += n / 3; const lit = new Float32Array(n * 3), dir = new Float32Array(n * 3);
-      const box = new THREE.Box3(); for (let i = 0; i < b.p.length; i += 3) box.expandByPoint(P.set(b.p[i], b.p[i + 1], b.p[i + 2]));
-      const near = lamps.filter(l => box.distanceToPoint(l.p) < l.r * 1.7), caches = new Map();
-      const vols = VOLS.filter(v => { const c = V(); box.getCenter(c); return v.kind === 'ring' || volDist(v, c.x, c.y, c.z) < box.min.distanceTo(box.max) / 2 + 2; });
-      for (let i = 0; i < n; i++) { if (i % 4500 === 4499) yield; const j = i * 3; if (b.k[i * 4] > .3) { lit.fill(1, j, j + 3); continue; }
-        const facing = (Math.round(b.n[j] * 10) + 10) * 441 + (Math.round(b.n[j + 1] * 10) + 10) * 21 + Math.round(b.n[j + 2] * 10) + 10, key = ((Math.round(b.p[j] * 100) + 8e3) * 32768 + Math.round(b.p[j + 1] * 100) + 8e3) * 16384 + Math.round(b.p[j + 2] * 100) + 8e3;
-        let cache = caches.get(facing); if (!cache) caches.set(facing, cache = new Map()); const old = cache.get(key); if (old !== undefined) { for (let q = 0; q < 3; q++) { lit[j + q] = lit[old + q]; dir[j + q] = dir[old + q]; } continue; } cache.set(key, j);
-        P.set(b.p[j], b.p[j + 1], b.p[j + 2]); N.set(b.n[j], b.n[j + 1], b.n[j + 2]); let r = .055, g = .06, bl = .07; sum.set(0, 0, 0);
-        for (const l of near) { const R = l.r * 1.7, ax = l.p.x - P.x, ay = l.p.y - P.y, az = l.p.z - P.z, q2 = ax * ax + ay * ay + az * az; if (q2 > R * R * 1.0001) continue; d.set(ax, ay, az); const q = d.length(); if (q > R) continue; d.divideScalar(q || 1); const f = l.k * Math.max(0, 1 - (q / (l.r * 1.7)) ** 2) ** 2 / (1 + (q / l.r) ** 2 * 2.2), w = f * (Math.max(0, d.dot(N)) * .82 + .2 + .07 * N.y); r += l.c.r * w; g += l.c.g * w; bl += l.c.b * w; sum.addScaledVector(d, f); }
-        let open = 1e9; const x = P.x + N.x * .7, y = P.y + N.y * .7, z = P.z + N.z * .7; for (const v of vols) open = Math.min(open, volDist(v, x, y, z)); let ao = THREE.MathUtils.clamp(-open / .7, 0, 1); let s = 1; for (const o of this.solids.near(x, y, z)) { const ox = x - o.c.x, oy = y - o.c.y, oz = z - o.c.z, R = o.reach + .61; if (ox * ox + oy * oy + oz * oz > R * R) continue; s = Math.min(s, Math.max(0, o.dist(x, y, z) / .6)); if (!s) break; } ao = (.42 + .58 * ao) * (.5 + .5 * s);
-        lit[j] = r * ao; lit[j + 1] = g * ao; lit[j + 2] = bl * ao; const S = Math.min(1, sum.length()); sum.normalize().multiplyScalar(S * ao); dir[j] = sum.x; dir[j + 1] = sum.y; dir[j + 2] = sum.z; }
-      const G = new THREE.BufferGeometry(), set = (name, a, s) => G.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s)); const small = (name, a, A, k, root) => { const q = new A(n * 4); if (root) for (let i = 0, j = 0, m = 0; i < n; i++, m++) for (let c = 0; c < 3; c++) q[m++] = Math.sqrt(a[j++]) * k; else for (let i = 0, j = 0, m = 0; i < n; i++, m++) for (let c = 0; c < 3; c++) q[m++] = a[j++] * k; G.setAttribute(name, new THREE.BufferAttribute(q, 4, true)); }, half = (name, a) => { const q = new Uint16Array(n * 4); for (let i = 0, j = 0, m = 0; i < n; i++, m++) for (let c = 0; c < 3; c++) q[m++] = THREE.DataUtils.toHalfFloat(a[j++]); G.setAttribute(name, new THREE.Float16BufferAttribute(q, 4)); };
-      // Packed: 56 bytes a corner. Colours as square roots, for the dark ones.
-      set('position', b.p, 3); small('normal', b.n, Int8Array, 127); small('col', b.c, Uint8ClampedArray, 255, true); yield; if (this.rich) { half('edge', yield* edges(b.p, b.n)); yield; for (let i = 0; i < n; i++) if (!b.k[i * 4 + 1] && !b.k[i * 4]) b.k[i * 4 + 1] = materialOf(b.c[i * 3], b.c[i * 3 + 1], b.c[i * 3 + 2]); } set('kind', b.k, 4); half('lit', lit); small('dir', dir, Int8Array, 127);
-      const m = new THREE.Mesh(G, this.material); m.name = k.id; if (this.rich) m.layers.enable(LAYER); k.group.add(m); G.computeBoundingSphere(); k.ball = G.boundingSphere.clone(); k.mesh = m; k.bin = null; tagLD(k.group); this.group.add(k.group); yield; }
+    const rooms = all.filter(k => k.bin.p.length), plain = lamps.map(lampData), left = new Map();
+    for (const k of rooms) { const b = k.bin, r = left.set(k.id, { p: b.p.take(), n: b.n.take(), c: b.c.take(), k: b.k.take(), rich: this.rich }).get(k.id); tris += r.p.length / 9; k.bin = null; yield; }
+    const mount = (k, r) => { const G = new THREE.BufferGeometry(), set = (name, a, s, unit) => G.setAttribute(name, new THREE.BufferAttribute(a, s, unit)), half = (name, a) => G.setAttribute(name, new THREE.Float16BufferAttribute(a, 4));
+      set('position', r.position, 3); set('normal', r.normal, 4, true); set('col', r.col, 4, true); if (r.edge) half('edge', r.edge); set('kind', r.kind, 4); half('lit', r.lit); set('dir', r.dir, 4, true); G.boundingSphere = new THREE.Sphere(V(...r.ball), r.ball[3]);
+      const m = new THREE.Mesh(G, this.material); m.name = k.id; if (this.rich) m.layers.enable(LAYER); k.group.add(m); k.ball = G.boundingSphere.clone(); k.mesh = m; tagLD(k.group); this.group.add(k.group); left.delete(k.id); };
+    // In workers, several rooms at once; what they do not manage, or what cannot wait (build), is done here.
+    if (typeof Worker !== 'undefined' && !this.rush) { const come = []; let crew = null; try { crew = new BakeCrew(rooms.map(k => ({ id: k.id, room: left.get(k.id) })), { lamps: plain, solids: solidData(this.solids) }, (id, out) => come.push([id, out])); } catch (e) { console.warn(e); }
+      while (crew && (come.length || crew.busy) && !this.rush) { const c = come.shift(); if (c) { mount(this.kits[c[0]], c[1]); yield; } else yield WAIT; }
+      for (const [id, out] of come) mount(this.kits[id], out); crew?.stop(); }
+    for (const [id, r] of [...left]) { mount(this.kits[id], yield* bakeRoom(r, plain, this.solids)); yield; }
     this.tris = tris;
     const pane = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uEye: this.u.uEye }, vertexShader: 'varying vec3 vO,vN;void main(){vO=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vO,vN;uniform vec3 uEye;void main(){float f=1.-abs(dot(normalize(vN),normalize(uEye-vO)));gl_FragColor=vec4(.55,.75,.95,.025+.4*f*f*f);}' });
     const pos = [], nor = []; for (const g of this.panes) { const q = g.toNonIndexed(); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); this.glass = new THREE.Mesh(G, pane); this.glass.renderOrder = 3; this.group.add(this.glass); this.panes = null;

@@ -1204,7 +1204,7 @@ function helmet(k,m,h){
   // get the rubber finish of the surrounding seals.
   const first=k.bin.k.length;
   stamp(k,m,glass,0,.008,0,1,1,1,h.visor);
-  for(let i=first+1;i<k.bin.k.length;i+=4)k.bin.k[i]=GLASSY;
+  for(let i=first+1;i<k.bin.k.length;i+=4)(k.bin.k.a||k.bin.k)[i]=GLASSY;
   for(const d of signs){
     const u=at(m,d*.192,0,0,d*H);
     box(k,m,d*.139,.111,.139,.047,.046,.039,h.edge);

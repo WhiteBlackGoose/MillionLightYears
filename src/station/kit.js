@@ -7,9 +7,17 @@ import { VOLS, ringOf } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = THREE.Matrix4, tmp = new THREE.Color();
 export const PAL = { white: 0xd9dce0, cloth: 0xc7c5bd, grey: 0x8d949e, dark: 0x2e333c, black: 0x14171d, steel: 0x9aa4b0, orange: 0xe8662a, gold: 0xd9a24a, copper: 0xb87343, blue: 0x2f6fc4, ice: 0x8fd8ff, green: 0x5fae5a, wood: 0x8a6242, red: 0xc23b2e, warm: 0xffd9a0 };
 
-// One room's geometry as plain arrays, flushed into a single mesh.
+// Numbers in a row that grow by themselves: millions of corners as an
+// ordinary array would be a gigabyte. a: the numbers, of which length count.
+export class Row {
+  constructor() { this.a = new Float32Array(6144); this.length = 0; }
+  push(x, y, z, w) { let n = this.length, a = this.a; if (n + 4 > a.length) { a = new Float32Array(a.length * 2); a.set(this.a); this.a = a; } a[n++] = x; a[n++] = y; a[n++] = z; if (w !== undefined) a[n++] = w; this.length = n; }
+  set(i, v) { this.a[i] = v; }
+  take() { return this.a.slice(0, this.length); }
+}
+// One room's geometry, flushed into a single mesh. big: of a whole room.
 export class Bin {
-  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.pending = []; }
+  constructor(big = false) { const L = () => big ? new Row() : []; this.p = L(); this.n = L(); this.c = L(); this.k = L(); this.pending = []; }
   // k: glow, panel pattern, u, v
   corner(p, n, c, e, kind, u, v) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.c.push(c.r, c.g, c.b); this.k.push(e, kind, u, v); }
   put(g, m, col, e = 0, kind = 0) { if (g.index) g = g.toNonIndexed(); g.applyMatrix4(m); const p = g.attributes.position, n = g.attributes.normal; tmp.set(col); const flip = m.determinant() < 0;
@@ -26,7 +34,7 @@ export const tubeSides = t => t > .05 ? 12 : t > .02 ? 8 : t > .008 ? 6 : 5;
 
 export class Kit {
   constructor(station, room) {
-    this.st = station; this.room = room; this.bin = new Bin(); this.lights = []; this.group = new THREE.Group(); this.group.name = room.id; this.ticks = [];
+    this.st = station; this.room = room; this.bin = new Bin(true); this.lights = []; this.group = new THREE.Group(); this.group.name = room.id; this.ticks = [];
     this.id = room.id;
     if (room.ring) { const g = ringOf(room); this.kind = 'arc'; this.g = g; this.len = (room.to - room.from) * g.R; this.w = g.w; this.h = g.h * 2; this.mid = (room.from + room.to) / 2; this.floor = g.y - g.h; }
     else { const v = this.vol = VOLS.find(q => q.id === room.id); this.kind = v.kind; if (v.kind === 'drum') { this.r = v.r; this.h = v.y1 - v.y0; this.floor = v.y0; } else if (v.kind === 'ball') { this.r = v.r; this.h = v.p.y + v.r - v.floor; this.floor = v.floor; this.c = v.p; } else { this.len = v.L; this.w = v.w; this.h = v.h * 2; } }

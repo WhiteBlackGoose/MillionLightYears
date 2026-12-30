@@ -3,7 +3,11 @@
 // goes on also while the page is busy for a moment.
 import { icon } from './holo.js';
 const STAGES = [['orbit', 'The world'], ['ship', 'The ship'], ['sun', 'The light'], ['go', 'Ready']], SHARE = [.25, .3, .35, .1], KEY = 'afterlight-loading';
-export const tick = () => new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(f)); setTimeout(f, 90); });
+// In a tab behind others timers come once a second and pictures not at all:
+// messages still come at once, so the game gets ready there just as fast.
+const post = typeof MessageChannel === 'undefined' ? null : new MessageChannel(), mail = [];
+if (post) { post.port1.onmessage = () => mail.shift()?.(); post.port1.unref?.(); }
+export const tick = () => post && globalThis.document?.hidden ? new Promise(r => { mail.push(r); post.port2.postMessage(0); }) : new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(f)); setTimeout(f, 90); });
 export class Loader {
   constructor(parent = document.body) {
     const e = this.el = document.createElement('div'); e.id = 'enter'; e.setAttribute('role', 'progressbar'); e.setAttribute('aria-label', 'Loading'); e.setAttribute('aria-valuemin', 0); e.setAttribute('aria-valuemax', 100);

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LOCK } from './plan.js';
 import { Line, LINE } from './spacewalk.js';
+import { slab } from './body.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ease = THREE.MathUtils.smootherstep;
 const AIR = 2.2, DOOR = 1.1, SIDES = 6;
 
@@ -10,7 +11,7 @@ const PHASES = ['in', 'drain', 'open', 'fill'];
 export class Airlock {
   constructor(station) {
     this.st = station; this.inner = 1; this.outer = 0; this.air = 1; this.phase = 'in'; this.line = null; this.sound = null; this.fast = false;
-    const box = (z, open) => ({ c: V(0, LOCK.floor + LOCK.h / 2, z), reach: 3.4, dist: (x, y, zz) => open() ? 9 : Math.max(Math.abs(x) - 1.8, Math.abs(y - LOCK.floor - LOCK.h / 2) - LOCK.h / 2 - .2, Math.abs(zz - z) - .14) });
+    const box = (z, open) => { const c = V(0, LOCK.floor + LOCK.h / 2, z), s = [LOCK.floor, LOCK.h, z], shut = slab(...s); return { c, reach: 3.4, data: () => open() ? null : { t: 'slab', c: c.toArray(), s, reach: 3.4 }, dist: (x, y, zz) => open() ? 9 : shut(x, y, zz) }; };
     station.solids.add(box(LOCK.in, () => this.inner > .75)); station.solids.add(box(LOCK.out + .5, () => this.outer > .75));
   }
   // kit: the dock's. Everything that moves or changes colour.

@@ -20,15 +20,19 @@ const H = .02, g = V();
 export function wallNormal(p, open, solids, out = V()) { const f = (x, y, z) => clearance(x, y, z, open, solids);
   out.set(f(p.x - H, p.y, p.z) - f(p.x + H, p.y, p.z), f(p.x, p.y - H, p.z) - f(p.x, p.y + H, p.z), f(p.x, p.y, p.z - H) - f(p.x, p.y, p.z + H)); return out.lengthSq() < 1e-12 ? out.set(0, 1, 0) : out.normalize(); }
 
+// A shut door of the airlock: at z, over the floor f, h high.
+export const slab = (f, h, z) => (x, y, zz) => Math.max(Math.abs(x) - 1.8, Math.abs(y - f - h / 2) - h / 2 - .2, Math.abs(zz - z) - .14);
 // The solid things in a cell grid, so that a room full of them costs nothing.
 export class Solids {
   constructor() { this.cells = new Map(); this.list = []; }
   key(i, j, k) { return (i + 64) * 65536 + (j + 64) * 256 + k + 64; }
   add(s) { this.list.push(s); const R = s.reach + 1.2, c = s.c, C = 3; for (let i = Math.floor((c.x - R) / C); i <= Math.floor((c.x + R) / C); i++) for (let j = Math.floor((c.y - R) / C); j <= Math.floor((c.y + R) / C); j++) for (let k = Math.floor((c.z - R) / C); k <= Math.floor((c.z + R) / C); k++) { const K = this.key(i, j, k); let a = this.cells.get(K); if (!a) this.cells.set(K, a = []); a.push(s); } }
+  // One from its data() again.
+  of(d) { const c = V(...d.c); if (d.t === 'box') this.box(c, new Quaternion(...d.q), ...d.s); else if (d.t === 'post') this.post(c, ...d.s); else this.add({ c, reach: d.reach, dist: slab(...d.s) }); }
   near(x, y, z) { return this.cells.get(this.key(Math.floor(x / 3), Math.floor(y / 3), Math.floor(z / 3))) || []; }
   // An oriented box: centre, rotation, half sizes. A post: the same with round.
-  box(c, q, w, h, l) { const qi = q.clone().invert(), t = V(); this.add({ c, reach: Math.hypot(w, h, l), dist: (x, y, z) => { t.set(x - c.x, y - c.y, z - c.z).applyQuaternion(qi); const a = Math.abs(t.x) - w, b = Math.abs(t.y) - h, d = Math.abs(t.z) - l; return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(d, 0)) + Math.min(Math.max(a, b, d), 0); } }); }
-  post(c, r, h) { this.add({ c, reach: Math.hypot(r, h), dist: (x, y, z) => { const a = Math.hypot(x - c.x, z - c.z) - r, b = Math.abs(y - c.y) - h; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); } }); }
+  box(c, q, w, h, l) { const qi = q.clone().invert(), t = V(); this.add({ c, data: () => ({ t: 'box', c: c.toArray(), q: q0.copy(qi).invert().toArray(), s: [w, h, l] }), reach: Math.hypot(w, h, l), dist: (x, y, z) => { t.set(x - c.x, y - c.y, z - c.z).applyQuaternion(qi); const a = Math.abs(t.x) - w, b = Math.abs(t.y) - h, d = Math.abs(t.z) - l; return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(d, 0)) + Math.min(Math.max(a, b, d), 0); } }); }
+  post(c, r, h) { this.add({ c, data: () => ({ t: 'post', c: c.toArray(), s: [r, h] }), reach: Math.hypot(r, h), dist: (x, y, z) => { const a = Math.hypot(x - c.x, z - c.z) - r, b = Math.abs(y - c.y) - h; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); } }); }
 }
 
 // The suit's jets, m/s2 beyond what gravity takes: strong where one is heavy,

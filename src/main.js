@@ -1536,9 +1536,9 @@ function ascend() { if (warp) return; setMode('warp'); flashC.set(1, 1, 1); flas
 async function ready() {
   loader.open(P.ref?.name || sys?.name || ''); await tick();
   // The land comes from the workers; meanwhile the rooms are built here (their shaders too, not at the door).
-  let rooms = phone || ship.interior.built, made = 0;
+  let rooms = phone || ship.interior.built, made = 0; const t0 = performance.now();
   for (let i = 0, land = false; !land || !rooms; i++) {
-    if (!land) { simulate(0.0001); const l = bodies.filter(b => b.terrain), n = l.filter(b => b.terrain.ready).length; land = n === l.length || i >= 260; loader.stage(0, land ? 1 : Math.max(n / l.length, 1 - Math.exp(-i / 60))); if (land) loader.lap('land'); }
+    if (!land) { simulate(0.0001); const l = bodies.filter(b => b.terrain), n = l.filter(b => b.terrain.ready).length; land = n === l.length || i >= 260 && performance.now() - t0 > 8000; loader.stage(0, land ? 1 : Math.max(n / l.length, 1 - Math.exp(-i / 60))); if (land) loader.lap('land'); }
     if (!rooms) { try { ship.interior.prepare(land ? 60 : 30); rooms = ship.interior.built; } catch (e) { console.error(e); rooms = true; } made++; if (land) loader.stage(1, loader.share('rooms', made)); if (rooms) loader.lap('rooms'); }
     if (!land || !rooms) await tick();
   }
