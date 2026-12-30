@@ -1001,7 +1001,7 @@ addEventListener('wheel',e=>{
 },{passive:false});
 addEventListener('contextmenu', e => e.preventDefault());
 // Aboard and on foot the mouse is the view, unless a panel needs the cursor.
-const mouseLooks = () => mode === 'flight' && !inside?.survey && (P.state === 'walk' || !!inside) && !paused && !dead && !warp && helpHidden() && $('#admin').hidden && !tut.on && !wardrobe.active && !title.on;
+const mouseLooks = () => mode === 'flight' && !play.ui.isOpen && !home && !inside?.survey && (P.state === 'walk' || !!inside) && !paused && !dead && !warp && helpHidden() && $('#admin').hidden && !tut.on && !wardrobe.active && !title.on;
 let lockT = 0, lockAsk = -1e9;
 const lockPtr = () => { if (phone || document.pointerLockElement || performance.now() - lockAsk < 3000) return; lockAsk = performance.now(); clearTimeout(lockT); const again = () => { clearTimeout(lockT); lockT = setTimeout(() => { if (mouseLooks() && !document.pointerLockElement && document.hasFocus()) try { $('#c').requestPointerLock()?.catch?.(() => { }); } catch { } }, 1400); }; const done = () => { lockAsk = -1e9; }; try { const r = $('#c').requestPointerLock(); if (r?.then) r.then(done, () => { done(); again(); }); else done(); } catch { done(); again(); } };
 // A panel closed or the browser refused: the next key captures the mouse again.
