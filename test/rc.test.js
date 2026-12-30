@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
 import { Bays, CAP, EVERY, kindOf } from '../src/bays.js';
-import { RcDrone, DRONES, cleanRc } from '../src/rc.js';
+import { RcDrone, DRONES, cleanRc, shipPlain } from '../src/rc.js';
 import { WEAPONS, BURST } from '../src/combat/weapons.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), idle = { f: 0, r: 0, u: 0, boost: false, dyaw: 0, dpitch: 0 }, free = () => -1;
 test('five small ones a wing; a new one every two minutes, a large one every five, into the emptier wing', () => {
@@ -23,4 +23,9 @@ test('it runs out of shots, the picture breaks up with the distance, and it can 
   assert.ok(d.noise(100) < .2 && d.noise(1e6) > .6); assert.ok(d.lost(1e6)); assert.equal(d.hurt(10), false); assert.equal(d.hurt(25), true);
   const l = new RcDrone('large', 1, true, V(), new Quaternion()); assert.equal(l.rocket(true), 'rocket'); assert.equal(l.rocket(true), null); assert.ok(DRONES.large.hp > DRONES.small.hp * 3 && WEAPONS.lance.dmg / WEAPONS.lance.every > WEAPONS.needle.dmg / WEAPONS.needle.every * 1.5 && BURST.ramlarge > BURST.ramsmall);
   assert.equal(cleanRc({ k: 'x' }), null); assert.ok(cleanRc({ k: 'small', p: [1, 2, 3], q: [0, 0, 0, 1], v: [0, 0, 0] })); assert.equal(cleanRc({ k: 'small', p: [1, 2, NaN], q: [0, 0, 0, 1], v: [0, 0, 0] }), null);
+});
+test('the arrow to the ship shows only when one could wonder where it is', () => {
+  assert.equal(shipPlain(V(0, 0, -2000), false), true); assert.equal(shipPlain(V(300, 0, -2000), false), true); // in the picture
+  assert.equal(shipPlain(V(0, 0, 90), false), true); // right behind, but near
+  assert.equal(shipPlain(V(0, 0, 900), false), false); assert.equal(shipPlain(V(900, 0, 0), false), false); assert.equal(shipPlain(V(0, 0, 300), true), true);
 });

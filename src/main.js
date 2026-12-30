@@ -50,7 +50,7 @@ import { Scope } from './scope.js';
 import { Bays, kindOf, EVERY } from './bays.js';
 import { Posts, outpostsOf, RELOAD, NAMES } from './combat/outposts.js';
 import { Diary, DiaryView, SIGN } from './diary.js';
-import { RcDrone, RcView, DRONES, cleanRc, IN_SPACE } from './rc.js';
+import { shipPlain, RcDrone, RcView, DRONES, cleanRc, IN_SPACE } from './rc.js';
 import { buildDrone } from './drone-models.js';
 import { StatusBar, shipState } from './ship-status.js';
 import { Ledger, EndScreen, cleanRun, ENDS } from './ledger.js';
@@ -1353,7 +1353,7 @@ function rcEye(I, dt) {
       d.far = w.distanceTo(P.pos); if (d.lost(d.far)) { setTimeout(() => { rcClose('home'); toast('Signal lost'); }); } } }
   // The way home on the picture, the state of the link.
   const wq = frame.q.clone().multiply(d.view), eyeW = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(wq)), h = P.pos.clone().sub(eyeW).applyQuaternion(wq.clone().invert()), noise = rcEnd ? 1 : d.noise(d.far || 0);
-  post.u.uRc.value.set(d.kind === 'small' ? 1 : 2, noise, 0); rcSound(d, noise); rcView.draw(d, { on: true, noise, far: d.far || 0, home: Math.atan2(h.x, h.y), warn: rcEnd ? 'NO SIGNAL' : noise > .6 ? 'WEAK SIGNAL' : '', len: dist });
+  post.u.uRc.value.set(d.kind === 'small' ? 1 : 2, noise, 0); rcSound(d, noise); rcView.draw(d, { on: true, noise, far: d.far || 0, home: shipPlain(h, d.space) ? null : Math.atan2(h.x, h.y), warn: rcEnd ? 'NO SIGNAL' : noise > .6 ? 'WEAK SIGNAL' : '', len: dist });
   if (multi.on && performance.now() - rcTold > 90) { rcTold = performance.now(); if (!rcEnd) multi.send('rc', { k: d.kind, b: d.space ? null : nb.name, p: d.p.toArray(), q: d.q.toArray(), v: d.v.toArray() }); }
   const l = eyeW.sub(P.pos).applyQuaternion(camQ.clone().invert()); return { feet: I.p.clone(), eye: V(l.x, -l.z, l.y), view: cq.invert().multiply(wq), visible: false };
 }

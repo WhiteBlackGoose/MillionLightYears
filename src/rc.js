@@ -9,6 +9,8 @@ export const DRONES = {
   large: { name: 'Large drone', hp: 160, v: 38, boost: 66, acc: 2.2, r: 1.4, gun: 'lance', ammo: 240, rockets: 8, ram: 'ramlarge', lens: 70, reach: 6000 },
 };
 export const IN_SPACE = 9; // there everything is that much further apart
+// h: the ship seen from the lens (x right, y up, -z ahead). Close by, or in the picture anyway, nobody has to be shown where it is.
+export const shipPlain = (h, space) => { const l = h.length(); return l < 150 * (space ? 3 : 1) || -h.z > l * .8; };
 export class RcDrone {
   constructor(kind, bay, space, p, q) {
     this.kind = kind; this.D = DRONES[kind]; this.bay = bay; this.space = space; this.p = p.clone(); this.v = V(); this.q = q.clone(); this.view = q.clone(); this.hp = this.D.hp; this.ammo = this.D.ammo; this.rockets = this.D.rockets || 0; this.cool = this.rcool = 0; this.t = 0; this.bank = this.dip = 0; this.hit = 0; this.alive = true; this.thrust = 0; this.boost = 0;
@@ -57,6 +59,6 @@ export class RcView {
   draw(d, { on, noise, far, home, warn, len }) {
     this.el.className = on ? 'on ' + d.kind : ''; if (!on) return; const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
     put(this.name, d.kind === 'small' ? 'S-IR' : 'L-TV'); const t = Math.floor(d.t); put(this.time, `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:${String(d.t % 1 * 25 | 0).padStart(2, '0')}`); const n = Math.round((1 - noise) * 5); this.bars.forEach((b, i) => b.classList.toggle('on', i < n)); put(this.dist, len(far)); put(this.spd, String(Math.round(d.v.length()))); put(this.am, String(d.ammo)); this.amBar.style.setProperty('--v', (d.ammo / d.D.ammo).toFixed(2)); put(this.rk, '▮'.repeat(d.rockets)); put(this.mid, warn || ''); this.hp.style.setProperty('--v', (d.hp / d.D.hp).toFixed(2));
-    this.roll.setAttribute('transform', `rotate(${(d.bank * 57.3).toFixed(1)})`); this.pitch.style.opacity = d.space ? 0 : 1; if (!d.space) this.pitch.setAttribute('transform', `translate(0 ${(d.pitch * 57.3 * 4).toFixed(1)})`); this.home.setAttribute('transform', `rotate(${(home * 57.3).toFixed(1)})`);
+    this.roll.setAttribute('transform', `rotate(${(d.bank * 57.3).toFixed(1)})`); this.pitch.style.opacity = d.space ? 0 : 1; if (!d.space) this.pitch.setAttribute('transform', `translate(0 ${(d.pitch * 57.3 * 4).toFixed(1)})`); this.home.style.opacity = home === null ? 0 : 1; if (home !== null) this.home.setAttribute('transform', `rotate(${(home * 57.3).toFixed(1)})`);
   }
 }
