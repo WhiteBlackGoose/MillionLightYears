@@ -51,10 +51,10 @@ export class Title {
     const act = async (f, note) => { if (this.busy) return; this.busy = true; try { const r = await f(); if (typeof r === 'string') note.textContent = r; if (r === false) note.textContent = 'Your current game could not be stored in the browser, so nothing was changed.'; } finally { this.busy = false; } };
     this.act = act;
     // For the multiplayer page: open the world to others first, then begin.
-    this.newOr = async (fresh, first) => { if (fresh) { const r = await onNew(); return r === false ? 'Your current game could not be stored in the browser, so nothing was changed.' : r; } const no = await first(); if (!no) onPlay(); return no; };
+    this.newOr = async (fresh, first) => { if (fresh) { const r = await onNew(fresh); return r === false ? 'Your current game could not be stored in the browser, so nothing was changed.' : r; } const no = await first(); if (!no) onPlay(); return no; };
     const fill = async () => { const kept = await this.saves();
-      menu.innerHTML = `<button class="mi new">${icon('plus')}<b>New Universe</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><button class="mi multi">${icon('crew')}<b>Multiplayer</b></button><p class="note" role="status"></p>`;
-      $('.new', menu).onclick = () => { this.mp = false; act(onNew, $('.note', menu)); };
+      menu.innerHTML = `<button class="mi story">${icon('flame')}<b>New Story</b></button><button class="mi new">${icon('plus')}<b>Free Flight</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><button class="mi multi">${icon('crew')}<b>Multiplayer</b></button><p class="note" role="status"></p>`;
+      $('.new', menu).onclick = () => { this.mp = false; act(() => onNew('free'), $('.note', menu)); }; $('.story', menu).onclick = () => { this.mp = false; act(() => onNew('story'), $('.note', menu)); };
       $('.from', menu).onclick = () => { shut(); this.mp = false; this.places_(true); };
       $('.multi', menu).onclick = () => { shut(); onMulti(); };
       // The game Play goes on with comes first.

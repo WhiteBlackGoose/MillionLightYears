@@ -33,7 +33,7 @@ export class Lobby {
   async host(how) {
     if (this.busy) return; this.me();
     if (how === 'from') { this.box.hidden = true; this.title.mp = true; this.title.places_(true); return; }
-    this.busy = true; this.title.mp = true; const no = await this.title.newOr(how === 'new', () => this.multi.open('host')); this.busy = false; this.title.mp = false; if (no) this.say(no); else this.close();
+    this.busy = true; this.title.mp = true; const no = await this.title.newOr(how === 'go' ? null : how, () => this.multi.open('host')); this.busy = false; this.title.mp = false; if (no) this.say(no); else this.close();
   }
   draw() {
     const { box, multi } = this, info = multi.info; box.replaceChildren(); const head = el('header', '', `<h2>Multiplayer</h2><button type="button" class="x" aria-label="Back">${icon('close')}</button>`); head.querySelector('.x').onclick = () => { if (this.waiting) { multi.leave(); this.wait(false); } else this.close(); }; box.append(head);
@@ -54,7 +54,7 @@ export class Lobby {
     // The number of people changes while one looks.
     clearInterval(this.poll); this.poll = setInterval(async () => { if (this.box.hidden || this.waiting) { if (this.box.hidden) clearInterval(this.poll); return; } const i = await serverInfo(); if (i && i.players !== this.multi.info?.players) { this.multi.info = i; here(i); } }, 3000);
     const own = el('div', 'own'); if (save) own.append(this.row('orbit', 'Continue', placeOf(save), () => this.host('go'), 'now'));
-    own.append(this.row('plus', 'New Universe', '', () => this.host('new')), this.row('target', 'Start From', '', () => this.host('from')));
+    own.append(this.row('flame', 'New Story', '', () => this.host('story')), this.row('plus', 'Free Flight', '', () => this.host('free')), this.row('target', 'Start From', '', () => this.host('from')));
     const how = () => H.on ? LEVELS[H.level]?.name || 'On' : 'Off', h = this.row('fire', 'Hostiles', how(), () => { nextLevel(); this.game.saveHost(); h.querySelector('small').textContent = how(); h.setAttribute('aria-pressed', String(H.on)); }); h.setAttribute('aria-pressed', String(H.on)); own.append(h); s.append(own, this.typed()); return s;
   }
   typed() { const f = el('form', 'typed', `${icon('home')}<input aria-label="Address" placeholder="192.168.1.20" autocomplete="off" spellcheck="false" inputmode="url" maxlength="80"><button aria-label="Go there">${icon('go')}</button>`), i = f.querySelector('input'); i.onkeydown = e => { e.stopPropagation(); if (e.code === 'Escape') i.blur(); }; f.querySelector('button').type = 'submit'; f.onsubmit = e => { e.preventDefault(); const u = address(i.value); if (!u) { this.say('That is not an address'); return; } if (this.name) this.me(); location.href = u; }; return f; }

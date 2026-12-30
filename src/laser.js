@@ -692,5 +692,5 @@ export function shipLaser(scene, audio, env) {
 
   const counts = () => ({ ...fx.count(), shards: shards.length, rocks: rocks.length, rings: rings.length, missiles: missiles.length });
   const warm = (renderer, camera) => fx.warm(renderer, camera);
-  return { fx, flash: flashAt, warm, counts, detonate, update, clear, forget, rehome, state, missiles, echo, rocks, spray, blast, impact, trace, dropMissile };
+  return { fx, puff, flash: flashAt, warm, counts, detonate, update, clear, forget, rehome, state, missiles, echo, rocks, spray, blast, impact, trace, dropMissile };
 }

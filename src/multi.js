@@ -55,7 +55,7 @@ export class Multi {
     net.on('leave', p => { if (this.live) game.toast(`${p.name} left`); this.crew.forget(p.id); this.show(); });
     net.on('down', () => { this.show(); if (this.live) game.toast('Connection lost · trying again'); });
     net.on('me', (m, id) => { const p = net.peers.get(id), s = cleanMe(m); if (!s) return; (p.track ||= new Track()).push(s, performance.now()); game.tick(); });
-    game.battle?.(net);
+    game.battle?.(net); net.on('game', (m, id) => game.played?.(m, id, id === net.host));
     net.on('update', v => { if (v && v !== this.info?.version) this.stale = performance.now() + 1500; });
     if (this.host) {
       net.on('claim', (m, id) => { net.peers.get(id).heard = performance.now(); if (!this.live) return; this.chair.claim(id); this.setPilot(this.chair.id); this.tellHelm(true); });

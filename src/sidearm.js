@@ -6,7 +6,8 @@ const DRAW = .32, STOW = .2, KICK = { pistol: .16, blast: .34, laser: .1, pulse:
 export class Sidearm {
   constructor() { this.pick = 0; this.kind = null; this.on = 0; this.kick = 0; this.heat = 0; this.cool = { pistol: 0, blast: 0, pulse: 0 }; this.warm = 0; this.tired = false; this.beam = false; }
   get name() { return ARMS[this.pick]; }
-  turn(d) { this.pick = (this.pick + Math.sign(d) + ARMS.length) % ARMS.length; return this.name; }
+  // has(kind): does one own it?
+  turn(d) { do this.pick = (this.pick + Math.sign(d) + ARMS.length) % ARMS.length; while (this.pick && this.has && !this.has(this.name)); return this.name; }
   // Charged again: 0..1.
   get charge() { return this.kind === 'laser' ? 1 - this.warm : this.kind ? 1 - this.cool[this.kind] / WEAPONS[this.kind].every : 1; }
   // In the hand and full: only then does a click count. One made earlier is not kept for later.
