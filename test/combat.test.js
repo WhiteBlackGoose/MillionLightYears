@@ -143,8 +143,8 @@ function firstHit(list,o,d,from,to){ // nearest triangle on the way, or null
 }
 test('drones start clear of the hull, from four decks, and stand on them',()=>{
   const list=[];bothPoses(ship,()=>triangles(ship,(a,b,c)=>{const m=a.clone().add(b).add(c).divideScalar(3);list.push(a.x,a.y,a.z,b.x-a.x,b.y-a.y,b.z-a.z,c.x-a.x,c.y-a.y,c.z-a.z,m.x,m.y,m.z,Math.max(m.distanceTo(a),m.distanceTo(b),m.distanceTo(c)));}));
-  const tris=Float64Array.from(list);assert.equal(ship.bays.length,4);for(const [i,b] of ship.bays.entries()){assert.equal(b.kind,i%2?'large':'small');assert.equal(firstHit(tris,b.start,b.out,0,60),null,'bay '+i);}
-  ship.dock([5,2,5,2]);ship.dock([0,0,0,0]);
+  const tris=Float64Array.from(list);assert.equal(ship.bays.length,4);for(const [i,b] of ship.bays.entries()){assert.equal(firstHit(tris,b.start,b.out,0,60),null,'bay '+i);}
+  ship.dock([3,1,3,1,3,1,3,1]);ship.dock(Array(8).fill(0));
 });
 test('a solar panel in the way is seen as it stands',()=>{
   settle(80);let hit=0;

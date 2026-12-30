@@ -423,7 +423,7 @@ export function cockpit(k) {
 // A drone bay: a pilot's chair with sticks and two screens, the drones that are
 // ready hanging in their cradles around it, and the press where the next one grows.
 export function bay(k) {
-  const i=+k.id.at(-1), kind=i%2?'large':'small', col=i%2?amber:cyan, a=45+i*90, f=k.pol(a,0,0,PI);
+  const i=+k.id.at(-1), col=i%2?amber:cyan, a=45+i*90, f=k.pol(a,0,0,PI);
   drum(k,f,.074,1.22,.148,ink);
   drum(k,f,.17,1.067,.083,steel);
   ring(k,f,.159,1.136,.032,col,.83);
@@ -453,26 +453,27 @@ export function bay(k) {
   k.pipe([M(f,.62,.2,-1.1),M(f,.62,1.5,-1.12),M(f,.34,1.86,-1.06),M(f,0,1.8,-.98)],.045,steel);
   k.soft(arm,.42,.2,.2,ink,.07); k.soft(M(arm,0,0,.09),.34,.13,.06,caseBlue,.03); B(k,M(arm,0,.02,-.11),0,0,0,.3,.05,.02,col,.95);
   // Cradles: a drone hangs in each that is ready, its ring lit.
-  const n=kind==='small'?5:2, at=kind==='small'?[-96,-50,0,50,96]:[-66,66], places=[], lamps=[];
-  at.forEach((d,j)=>{
+  const places=[];
+  [['small',-96],['small',-50],['small',0],['large',66]].forEach(([kind,d],j)=>{
     const g=k.pol(a+d,kind==='small'?2.25:1.95,kind==='small'?(d?3.05:3.5):3.0,PI), S=kind==='small'?1:.62;
     C(k,g,0,.62,0,.05,1.1,steel); C(k,g,0,.13,0,.13,.08,gun); for(const s of signs) { B(k,g,s*.17,.06,0,.05,.16,.12,ink); B(k,g,s*.17,-.01,0,.09,.03,.14,brass); }
-    const mat=k.glow(0xffffff,1); const lamp=k.live(new THREE.Mesh(new THREE.TorusGeometry(.24,.018,8,36),mat),M(g,0,.2,0,0,H)); lamps.push(mat);
-    const model=buildDrone(kind).root; model.scale.setScalar(S); const h=new THREE.Group(); h.add(model); model.position.y=-.16*S; k.live(h,g); places.push(h);
+    const mat=k.glow(0xffffff,1); const lamp=k.live(new THREE.Mesh(new THREE.TorusGeometry(.24,.018,8,36),mat),M(g,0,.2,0,0,H));
+    const model=buildDrone(kind).root; model.scale.setScalar(S); const h=new THREE.Group(); h.add(model); model.position.y=-.16*S; k.live(h,g); places.push({h,mat,kind,j:kind==='large'?0:j});
   });
   // The press: a glass column in which the next one takes shape.
   const p=k.pol(a+180-54,2.55,0,PI); drum(k,p,.16,.62,.32,caseBlue); drum(k,p,2.32,.62,.3,caseBlue); ring(k,p,.34,.56,.03,col,.9); ring(k,p,2.15,.56,.03,col,.9);
   for(let j=0;j<4;j++){const g=radial(p,j+.5,4,.56,0);C(k,g,0,1.24,0,.03,1.8,steel);}
   k.solid(M(p,0,1.2,0),1.2,2.4,1.2);
   const glass=k.live(new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,1.78,32,1,true),k.glow(col,.09)),M(p,0,1.24,0)); glass.renderOrder=2;
-  const half=buildDrone(kind).root, S1=kind==='small'?.86:.34; const holder=new THREE.Group(); holder.add(half); k.live(holder,M(p,0,1.2,0));
+  // The small ones first; a large one when there is no more room for those.
+  const half={small:buildDrone('small').root,large:buildDrone('large').root}, holder=new THREE.Group(); holder.add(half.small,half.large); k.live(holder,M(p,0,1.2,0));
   const scan=k.live(new THREE.Mesh(new THREE.TorusGeometry(.5,.014,8,48),k.glow(col,2.2)),M(p,0,.4,0,0,H)), base=scan.position.clone(), upv=new THREE.Vector3(0,1,0);
   const bar=k.live(new THREE.Mesh(new THREE.TorusGeometry(.58,.03,8,64),k.glow(0xffffff,1.6)),M(p,0,2.32,0,0,H)); bar.geometry.setDrawRange(0,0); const all=bar.geometry.index.count;
-  let was=-1, flash=0;
+  const was={small:-1,large:-1}, flash={small:0,large:0};
   k.tick((dt,t,ctx)=>{
-    const y=k.st.bays; if(!y)return; const have=y.n[i], done=y.progress(kind);
-    if(was>=0&&have>was)flash=5; was=have; flash=Math.max(0,flash-dt);
-    places.forEach((h,j)=>{h.visible=j<have; h.rotation.y+=0; lamps[j].color.set(j<have?0x6dffb0:0x37506a).multiplyScalar(j<have?1.6+(flash>0&&j===have-1?4*Math.abs(Math.sin(t*7)):0):.35);});
+    const y=k.st.bays; if(!y)return; const have={small:y.n[i*2],large:y.n[i*2+1]}, kind=y.progress('small')<1?'small':'large', done=y.progress(kind), S1=kind==='small'?.86:.34;
+    for(const q in have){if(was[q]>=0&&have[q]>was[q])flash[q]=5; was[q]=have[q]; flash[q]=Math.max(0,flash[q]-dt); half[q].visible=q===kind;}
+    places.forEach(({h,mat,kind:q,j})=>{const n=have[q]; h.visible=j<n; mat.color.set(j<n?0x6dffb0:0x37506a).multiplyScalar(j<n?1.6+(flash[q]>0&&j===n-1?4*Math.abs(Math.sin(t*7)):0):.35);});
     const grow=done>=1?0:done; holder.visible=grow>.02; holder.scale.setScalar(S1*(.25+.75*grow)); holder.rotation.y=t*.7; scan.visible=grow>0; scan.position.copy(base).addScaledVector(upv,(.5-.5*Math.cos(t*1.7))*1.5);
     bar.geometry.setDrawRange(0,Math.floor(all/6*grow)*6);
   });

@@ -642,3 +642,6 @@ body.mapping #area{display:none}.node.you{z-index:3}.node.you i{width:16px;heigh
 body:not(.flying) #lack{display:none}
 #pause #pexit{min-width:240px;padding:12px 34px;font-size:15px;background:#0006;color:#fff;border:1px solid #fff8}#pause #pexit:hover{background:#fff;color:#0b0710}#pause .menu .row{padding:0 4px;min-height:52px}#pause .menu{gap:16px}
 #pause .first{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#pause .first button{min-width:200px;padding:15px 24px;font-size:16px}
+#mates{position:fixed;inset:0;z-index:3;pointer-events:none;color:#74e6ff}body:not(.flying) #mates,body.nohud #mates{display:none}#mates>div{position:absolute;left:0;top:0;width:0;height:0}#mates>.off{display:none}
+#mates svg{position:absolute;left:-12px;top:-12px;width:24px;height:24px;fill:currentColor;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 4px #000)}#mates b{position:absolute;top:14px;left:0;transform:translateX(-50%);font:500 12px var(--mono);white-space:nowrap;text-shadow:0 0 3px #000,0 0 6px #000}
+#mates i{display:none}#mates .edge i{display:block;position:absolute;left:0;top:0}#mates .edge i::after{content:'';position:absolute;left:18px;top:-7px;border-left:12px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;filter:drop-shadow(0 0 3px #000)}

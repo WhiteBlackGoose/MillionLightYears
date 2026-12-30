@@ -61,7 +61,7 @@ export class Post {
        c+=(h(gl_FragCoord.xy+fract(uTime)*91.)-.5)*.016;
        if(uRc.x>.5){float n=uRc.y,L=dot(c,vec3(.32,.55,.13)),line=.5+.5*sin(vUv.y*720.),g=h(floor(gl_FragCoord.xy*.5)+fract(uTime*3.7)*vec2(311.,173.)),drop=step(1.-.05*n-.6*smoothstep(.75,1.,n),h(vec2(floor(vUv.y*46.),floor(uTime*13.))));
         if(uRc.x<1.5){L=pow(L,.85)*.72;L+=smoothstep(.62,.72,L)*.35;c=mix(vec3(.015,.025,.03),vec3(.93,1.,.95),L);}
-        else c=mix(vec3(L),c,.55)*vec3(.96,1.04,.93);
+        else c=mix(vec3(L),c,1.05);
         c*=.93+.07*line;c+=(g-.5)*(.05+.5*n);c=mix(c,vec3(g*.75),drop*.85);c*=1.-.5*smoothstep(.45,1.05,r);c*=.97+.03*sin(uTime*41.);}
        gl_FragColor=vec4(c,1.);}`);
   }

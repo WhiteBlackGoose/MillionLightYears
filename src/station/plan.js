@@ -59,7 +59,7 @@ export const ROOMS = [
   arc('lab', 'Laboratory', 'ringB', 12, 78, 0xdaf0ff), arc('observatory', 'Observatory', 'ringB', 102, 168, 0x90a8e8),
   arc('data', 'Data core', 'ringB', 192, 258, 0x90e0ff), arc('hydro', 'Hydroponics', 'ringB', 282, 348, 0xffc8f0),
   { id: 'starArray', name: 'Starboard array', tone: 0xffe0b0 }, { id: 'portArray', name: 'Port array', tone: 0xffe0b0 },
-  ...[0, 1, 2, 3].map(k => ({ id: 'turret' + k, name: (k % 2 ? 'Heavy' : 'Light') + ' drone bay, ' + (k < 2 ? 'starboard' : 'port'), tone: k % 2 ? 0xffb090 : 0x9adcff })),
+  ...[0, 1, 2, 3].map(k => ({ id: 'turret' + k, name: 'Drone bay ' + (k + 1) + ', ' + (k < 2 ? 'starboard' : 'port'), tone: k % 2 ? 0xffb090 : 0x9adcff })),
   ...[0, 1, 2, 3].map(k => ({ id: 'lobbyA' + k, name: 'Habitat ring', ring: 'ringA', from: (k * 90 - 8) * D, to: (k * 90 + 8) * D, tone: 0xfff0e0 })),
   ...[0, 1, 2, 3].map(k => ({ id: 'lobbyB' + k, name: 'Science ring', ring: 'ringB', from: (k * 90 - 12) * D, to: (k * 90 + 12) * D, tone: 0xe0f0ff })),
 ];

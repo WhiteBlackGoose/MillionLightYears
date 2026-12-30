@@ -4,9 +4,11 @@
 import { Quaternion, Vector3 } from 'three';
 import { WEAPONS } from './combat/weapons.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), q0 = new Quaternion(), X = V(1), Y = V(0, 1), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// How far the ship's signal carries: beyond it the drone turns home by itself.
+const REACH = 4000;
 export const DRONES = {
-  small: { name: 'Small drone', hp: 30, v: 55, boost: 95, acc: 3.4, r: .5, gun: 'needle', ammo: 180, ram: 'ramsmall', lens: 82, reach: 3500 },
-  large: { name: 'Large drone', hp: 160, v: 38, boost: 66, acc: 2.2, r: 1.4, gun: 'lance', ammo: 240, rockets: 8, ram: 'ramlarge', lens: 70, reach: 6000 },
+  small: { name: 'Small drone', hp: 30, v: 55, boost: 95, acc: 3.4, r: .5, gun: 'needle', ammo: 180, ram: 'ramsmall', lens: 82, reach: REACH },
+  large: { name: 'Large drone', hp: 160, v: 38, boost: 66, acc: 2.2, r: 1.4, gun: 'lance', ammo: 240, rockets: 8, ram: 'ramlarge', lens: 70, reach: REACH },
 };
 export const IN_SPACE = 9; // there everything is that much further apart
 // h: the ship seen from the lens (x right, y up, -z ahead). Close by, or in the picture anyway, nobody has to be shown where it is.
@@ -38,8 +40,10 @@ export class RcDrone {
   rocket(held) { if (!held || this.rcool > 0 || this.rockets <= 0) return null; this.rockets--; this.rcool = WEAPONS.rocket.every; return 'rocket'; }
   hurt(a) { this.hp -= a; this.hit = 1; if (this.hp <= 0) this.alive = false; return !this.alive; }
   // 0 the picture is clean .. 1 nothing left of it. d: metres to the ship.
-  noise(d) { const k = this.space ? IN_SPACE : 1, far = clamp((d / (this.D.reach * k) - .35) / .65, 0, 1); return clamp(.1 + .62 * far * far + .55 * this.hit + .12 * (1 - this.hp / this.D.hp), 0, 1); }
-  lost(d) { return d > this.D.reach * (this.space ? IN_SPACE : 1); }
+  noise(d) { const far = clamp((d / this.range - .35) / .65, 0, 1); return clamp(.1 + .62 * far * far + .55 * this.hit + .12 * (1 - this.hp / this.D.hp), 0, 1); }
+  lost(d) { return d > this.range; }
+  // In space everything is faster and further apart.
+  get range() { return this.D.reach * (this.space ? 3 : 1); }
 }
 const cols = V(); function basis(x, y, z) { void cols; const m = [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z], t = m[0] + m[4] + m[8], q = new Quaternion(); // columns x, y, z
   if (t > 0) { const s = .5 / Math.sqrt(t + 1); return q.set((m[7] - m[5]) * s, (m[2] - m[6]) * s, (m[3] - m[1]) * s, .25 / s); }
@@ -52,7 +56,7 @@ export const cleanRc = m => { const v = (a, n) => Array.isArray(a) && a.length =
 export class RcView {
   constructor(parent) {
     const e = this.el = document.createElement('div'); e.id = 'rc'; e.setAttribute('aria-hidden', 'true'); parent.append(e); const ladder = [-60, -45, -30, -15, 0, 15, 30, 45, 60].map(a => `<g transform="translate(0 ${-a * 4})"><path d="${a ? `M-62 0h-34v${a > 0 ? 5 : -5}M62 0h34v${a > 0 ? 5 : -5}` : 'M-150 0h110M150 0h-110'}"/>${a ? `<text x="-108" y="3">${a}</text>` : ''}</g>`).join('');
-    e.innerHTML = `<svg class="frame" viewBox="-500 -300 1000 600"><path class="corner" d="M-470-220v-50h70M470-220v-50h-70M-470 220v50h70M470 220v50h-70"/><g class="roll"><g class="pitch">${ladder}</g></g><path class="cross" d="M-26 0h16M26 0h-16M0-26v16M0 26v-16"/><circle r="1.6"/><path class="arc" d="M-96 0a96 96 0 0 1 28-68M96 0a96 96 0 0 0-28-68" opacity=".4"/><g class="home"><path d="M0-128l8 14h-16z"/></g></svg><div class="tl"><b></b><i class="rec">●</i> <span class="time"></span></div><div class="tr"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><b class="dist"></b></div><div class="bl"><b class="spd"></b><small>m/s</small></div><div class="br"><span class="rk"></span><b class="am"></b><s></s></div><div class="mid"></div><div class="hpbar"><s></s></div>`;
+    e.innerHTML = `<svg class="frame" viewBox="-500 -300 1000 600"><path class="corner" d="M-470-220v-50h70M470-220v-50h-70M-470 220v50h70M470 220v50h-70"/><g class="roll"><g class="pitch">${ladder}</g></g><path class="cross" d="M-26 0h16M26 0h-16M0-26v16M0 26v-16"/><circle r="1.6"/><path class="arc" d="M-96 0a96 96 0 0 1 28-68M96 0a96 96 0 0 0-28-68" opacity=".4"/><g class="home"><path d="M0-128l8 14h-16z"/></g></svg><div class="tl"><b></b><span class="time"></span></div><div class="tr"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><b class="dist"></b></div><div class="bl"><b class="spd"></b><small>m/s</small></div><div class="br"><span class="rk"></span><b class="am"></b><s></s></div><div class="mid"></div><div class="hpbar"><s></s></div>`;
     const q = s => e.querySelector(s); Object.assign(this, { name: q('.tl b'), time: q('.time'), bars: [...e.querySelectorAll('.bars i')], dist: q('.dist'), spd: q('.spd'), am: q('.am'), amBar: q('.br s'), rk: q('.rk'), mid: q('.mid'), hp: q('.hpbar s'), roll: q('.roll'), pitch: q('.pitch'), home: q('.home') });
   }
   // home: the way to the ship on the picture (radians, 0 up).

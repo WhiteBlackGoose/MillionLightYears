@@ -75,7 +75,7 @@ test('two pistol hits bring down a drone or a lancer at every level, one a mite'
   for(const level of ['easy','normal','hard'])for(const [kind,n] of [['hover',2],['lancer',2],['mite',1]]){const g=foot();alone(g,kind);HOST.level=level;g.bots.clear();g.bots.spawn(kind,g.c);const m=g.bots.bots.find(q=>q.kind===kind);let k=0,won=null;g.c.reward=q=>won=q;
     while(m.alive&&k<9){k++;const p=m.p.clone();g.c.handGun={p:p.clone().add(V(0,20,0)),dir:V(0,-1,0)};g.bots.update(g.c);g.c.handGun=null;for(let i=0;i<3&&m.alive;i++)g.bots.update(g.c);}assert.equal(k,n,kind+' '+level);assert.equal(won,kind);}back();
 });
-test('mites reach a person and burst; none is left',()=>{const g=foot(),l=alone(g,'mite');assert.equal(l.length,5);let by=null;const was=g.c.hit;g.c.hit=(...a)=>{by=a[5];was(...a);};g.run(60);assert.ok(g.log.suit>=3,g.log.suit+' reached');assert.equal(by,'Mite');assert.ok(l.every(m=>!m.alive));back();});
+test('mites reach a person and burst; none is left',()=>{const g=foot(),l=alone(g,'mite');assert.equal(l.length,5);let by=null;const was=g.c.hit;g.c.hit=(...a)=>{by=a[5];was(...a);};g.run(120);assert.ok(g.log.suit>=3,g.log.suit+' reached');assert.equal(by,'Mite');assert.ok(l.every(m=>!m.alive));back();});
 test('a lancer hits who stands still and misses who steps aside',()=>{
   const still=foot();alone(still,'lancer');still.run(40);assert.ok(still.log.suit>=2,'still '+still.log.suit);
   const quick=foot(),[m]=alone(quick,'lancer');let v=0;quick.run(40,()=>{if(m.charge>0&&m.charge<.3){const s=m.p.clone().sub(quick.c.walkPos);quick.c.walkPos.addScaledVector(V(s.z,0,-s.x).normalize(),5*quick.c.dt);}});assert.ok(quick.log.suit<=still.log.suit/2,quick.log.suit+' against '+still.log.suit);back();

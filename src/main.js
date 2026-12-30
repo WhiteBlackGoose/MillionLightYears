@@ -47,7 +47,7 @@ import { consume, EDIBLE, GARDENS, PICK } from './food.js';
 import { tellPlace, takePlace } from './ship-place.js';
 import { Loader, tick } from './loader.js';
 import { Scope } from './scope.js';
-import { Bays, kindOf, EVERY } from './bays.js';
+import { Bays, kindOf, placeOf, EVERY } from './bays.js';
 import { Posts, outpostsOf, RELOAD, NAMES } from './combat/outposts.js';
 import { Diary, DiaryView, SIGN } from './diary.js';
 import { shipPlain, RcDrone, RcView, DRONES, cleanRc, IN_SPACE } from './rc.js';
@@ -90,6 +90,7 @@ import { stepBody, newBody, clearance } from './station/body.js';
 import { seatNear, sitDown, standUp, stepSit, lieDown } from './station/sit.js';
 import { Trace } from './trace.js';
 import { setWay } from './shuffle.js';
+import { MateMarks } from './mate-marks.js';
 import { Vitals, playVitals } from './vital-sounds.js';
 import { Sidearm } from './sidearm.js';
 import { weight, NONE } from './station/felt.js';
@@ -291,6 +292,12 @@ const wardrobe=fittingRoom(astronaut,post,data=>{
   setPause(false);
   if(data)toast('Outfit equipped');
 });
+// The touch buttons for the two places one goes to most.
+function toWardrobe() {
+  if (!inside) goInside('pilot'); if (!inside) return; transit.close(); if (inside.eva) evaEnd(inside); lock.reset();
+  Object.assign(inside, { buck: false, ride: null, gun: null, sit: null, pitch: 0, mx: 0, my: 0, boom: undefined }); inside.p.copy(NODES.wardrobe.p); inside.v.set(0, 0, 0); inside.q.identity(); toast('Wardrobe');
+}
+function toSeat() { transit.close(); goInside('pilot'); }
 function fitOutfit(){
   if(!inside || inside.room?.id!=='wardrobe' || inside.ride || CREW.frozen || dead)return;
   setPause(true);
@@ -539,7 +546,7 @@ function botsStep(dt) {
   if (spaceFire) { const f = spaceFire; spaceFire = null; f(); }
   bots.update({ outposts: posts, posts: ps, world: near0, seed: st.seed, onPost: postFell, shake: k => { shake = Math.max(shake, k * .8); }, dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
     aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, reward, walkPos: walk.pos, rover: !!walk.rover,
-    ...(rc ? { drone: true, aimDir: V(0, 0, -1).applyQuaternion(cam.quaternion), hot: rc.kind === 'small' } : {}), fired: () => ledger.shot(), shipGun: weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
+    ...(rc ? { drone: true, aimDir: V(0, 0, -1).applyQuaternion(cam.quaternion) } : {}), fired: () => ledger.shot(), shipGun: weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
     people: [...(multi.host && multi.live ? crewOut() || [] : []), ...rcTargets()], hit: (a, dir, kind, h, id, by) => { if (id === 'rc') rcHurt(a); else if (kind === 'drone') battle.ouch(id.slice(3), a, dir, kind, by); else if (kind !== 'ship' && id !== 'me') battle.ouch(id, a, dir, kind, by); else playerHit(a, dir, kind, h, by); }, say, toast }); handShot = null; battle.step(performance.now()); postsHud(near0);
 }
 // What one brings down gives something back: its cell charges the suit and the jets, its plates patch it.
@@ -644,11 +651,12 @@ function postGone(id) {
 }
 // Marks on the view: where they are, also behind the horizon (dim). A click: fly there.
 const postEls = [], postBox = document.createElement('div'); postBox.id = 'postmarks'; document.body.append(postBox);
+const POST_LAND = 2850; // m: out of its sight, within reach of a drone
 function goPost(e) {
   if (!helm() || P.state !== 'fly' || inside) return; if (e.space) { choose({ b: e.place }); return; } const b = e.body, u = e.p.clone().normalize(), x = V().crossVectors(u, Math.abs(u.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), y = V().crossVectors(u, x); let best = null, bs = 1e9;
   // The flattest dry spot some way off, out of reach of its turrets.
-  for (let k = 0; k < 24; k++) { const a = k * .2618, r = (950 + k % 3 * 160) / b.R, d = u.clone().addScaledVector(x, Math.cos(a) * r).addScaledVector(y, Math.sin(a) * r).normalize(), h = b.terrain.hf(d.x, d.y, d.z, 2); if (b.P.sea && h < 3) continue; let s = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = d.clone().addScaledVector(x, i * 25 / b.R).addScaledVector(y, j * 25 / b.R).normalize(); s = Math.max(s, Math.abs(b.terrain.hf(q.x, q.y, q.z, 2) - h)); } if (s < bs) { bs = s; best = d; } }
-  if (!best) return; if (multi.guest) multi.order('site', [b.name, best.toArray()]); else DO.site(b.name, best.toArray()); toast('Landing site 1 km from the outpost · L lands there'); audio.chime(2);
+  for (let k = 0; k < 24; k++) { const a = k * .2618, r = (POST_LAND + k % 3 * 160) / b.R, d = u.clone().addScaledVector(x, Math.cos(a) * r).addScaledVector(y, Math.sin(a) * r).normalize(), h = b.terrain.hf(d.x, d.y, d.z, 2); if (b.P.sea && h < 3) continue; let s = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = d.clone().addScaledVector(x, i * 25 / b.R).addScaledVector(y, j * 25 / b.R).normalize(); s = Math.max(s, Math.abs(b.terrain.hf(q.x, q.y, q.z, 2) - h)); } if (s < bs) { bs = s; best = d; } }
+  if (!best) return; if (multi.guest) multi.order('site', [b.name, best.toArray()]); else DO.site(b.name, best.toArray()); toast('Landing site 3 km from the outpost · L lands there'); audio.chime(2);
 }
 function postsHud(b) {
   const l = b && !rc && !scope.on && !paused && mode === 'flight' && !dead ? bots.field.list : [], F0 = bots.field.list; props.clrs = F0.filter(e => !e.space).map(e => ({ d: (e.up ||= e.p.clone().normalize()), r: 100 })); props.posts = bots.field.collide;
@@ -1299,11 +1307,12 @@ function evaStep(I, inp, dt) { const E = I.eva; E.t += dt; if (hole || P.state !
   { const t = jets.twist || 0; E.jets = jets.multiplyScalar(5).applyQuaternion(I.body.clone().invert()); E.jets.twist = t; }
   if (E.reel && inLock(I.p) && I.p.z > LOCK.out + 1.2) { E.reel = false; lock.go(false); }
   if (lock.phase !== 'open' && lock.outer < .7) evaEnd(I); }
+let bigDrone = false; // the touch button for the large one
 function useSpot() { const I = inside; if (I.ride) return; if (I.eva && harm.near) return; if (healUp()) return; if (!transit.isOpen && !harm.near && eat()) return; if (I.eva && !inLock(I.p)) { reelIn(); return; } if (transit.isOpen) { transitGo(transit.take()); return; } if (harm.near) return; /* held: mends */ if (I.gun != null) { recall(); return; } if (I.buck) { leaveInside(); toast('Outside view'); return; }
   const s = I.spot, stop = atStop();
   if (s && (!stop || atDesk(I))) { if (s.act) { s.act(ship.interior.ctx); return; }
     if (s.id === 'wardrobe') fitOutfit(); else if (s.id === 'map') { freePtr(); setMode('map'); } else if (s.id === 'solar') survey(true); else if (s.id === 'gaze') { if (P.state === 'fly' && target && !target.star) { if (multi.guest) toast('Telescope: only for the host'); else if (multi.remote) multi.hint(true); else { telescope(); toast('Telescope on ' + target.name); } } else toast(target ? 'The telescope needs a planet or moon as waypoint, in flight' : 'Choose a waypoint first: T or the map'); }
-    else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { const n = +s.id.slice(6), o = atGun(n, others('in'), roomAt); if (o) { toast(`${o.name} sits here`); return; } launch(n); }
+    else if (s.id === 'hatch') lockUse(); else if (s.id.startsWith('turret')) { const n = +s.id.slice(6), o = atGun(n, others('in'), roomAt); if (o) { toast(`${o.name} sits here`); return; } launch(n, keys.ShiftLeft || keys.ShiftRight || bigDrone ? 'large' : 'small'); bigDrone = false; }
     return; }
   if (stop) { transit.open(stop, harm.damage.any ? harm.damage : null); return; }
   if (handAct()) return; if (pickRipe()) return;
@@ -1316,18 +1325,20 @@ let foeNear = false, foeT = 0; const nearFoe = () => { const t = performance.now
 const plan = v => v.set(v.x, -v.z, v.y);
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 const bays = new Bays(), rcView = new RcView(document.body), rcMates = new Map(), homing = []; let rc = null, rcEnd = 0, rcTold = 0, bayTold = 0, bayVer = -1, rcVoice = null;
-const bayHint = i => { const k = kindOf(i); return bays.n[i] > 0 ? 'Fly a drone' : `Next one in ${Math.ceil((1 - bays.progress(k)) * EVERY[k])} s`; };
+// g: the bay, 0..3. One key starts a small one, with Shift the large one.
+const bayWait = k => `${Math.ceil((1 - bays.progress(k)) * EVERY[k])} s`, bayHint = g => ['small', 'large'].map(k => { const n = bays.n[placeOf(g, k)]; return `${k === 'large' ? 'Shift+E large' : 'Small'} ${n > 0 ? '×' + n : 'in ' + bayWait(k)}`; }).join(' · ');
 const planPoint = p => fromShip(V(p.x, p.z, -p.y).divideScalar(SCALE)), planDir = d => V(d.x, d.z, -d.y).applyQuaternion(ship.group.quaternion);
 const rcFrame = d => d.space || !nb?.terrain ? { p: P.pos, q: ID0 } : { p: nb.pos, q: nb.terrain.q }, ID0 = new THREE.Quaternion();
 const rcWorld = (d, p = d.p) => { const f = rcFrame(d); return p.clone().applyQuaternion(f.q).add(f.p); };
 function bayTake(i) { if (!bays.take(i)) return false; if (multi.guest) multi.send('bay', { do: 'take', i }); return true; }
 function bayBack(i) { bays.back(i); if (multi.guest) multi.send('bay', { do: 'back', i }); }
-function launch(i) {
+function launch(g, kind = 'small') {
+  const i = placeOf(g, kind);
   const I = inside; if (!I || I.gun != null || rc) return; if (warp || P.state === 'fly' && P.w > 3e6) { toast('Too fast for a drone'); return; }
-  if (!bayTake(i)) { toast(bayHint(i)); audio.tone(170, .12, .05, 'square', 130); return; }
-  const bay = ship.bays[i], space = P.state !== 'landed' || !nb?.terrain, w = planPoint(bay.start), out = planDir(bay.out), up = planDir(bay.up), q = new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), out, up));
+  if (!bayTake(i)) { toast(`${DRONES[kind].name}: next one in ${bayWait(kind)}`); audio.tone(170, .12, .05, 'square', 130); return; }
+  const bay = ship.bays[g], space = P.state !== 'landed' || !nb?.terrain, w = planPoint(bay.start), out = planDir(bay.out), up = planDir(bay.up), q = new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), out, up));
   if (space) rc = new RcDrone(kindOf(i), i, true, w.sub(P.pos), q); else { const qi = nb.terrain.qi; rc = new RcDrone(kindOf(i), i, false, w.sub(nb.pos).applyQuaternion(qi), qi.clone().multiply(q)); }
-  rc.v.copy(out).multiplyScalar(14); if (!space) rc.v.applyQuaternion(nb.terrain.qi); rcEnd = 0; I.gun = i; I.mx = I.my = 0; for (const k of ['handFire', 'rcRocket', 'KeyH']) keys[k] = false; ship.setInside(false); ship.interior.group.visible = false; body.classList.add('rc'); flashC.set(1, 1, 1); flash = .5; audio.boom(.3, 900); audio.tone(240, .5, .08, 'sawtooth', 900); if (!document.pointerLockElement) lockPtr(); hudT = 0;
+  rc.v.copy(out).multiplyScalar(14); if (!space) rc.v.applyQuaternion(nb.terrain.qi); rcEnd = 0; I.gun = g; I.mx = I.my = 0; for (const k of ['handFire', 'rcRocket', 'KeyH']) keys[k] = false; ship.setInside(false); ship.interior.group.visible = false; body.classList.add('rc'); flashC.set(1, 1, 1); flash = .5; audio.boom(.3, 900); audio.tone(240, .5, .08, 'sawtooth', 900); if (!document.pointerLockElement) lockPtr(); hudT = 0;
 }
 // Back from the picture to the chair. how: 'home' it flies back by itself, 'lost' it is gone.
 function rcClose(how) {
@@ -1358,7 +1369,7 @@ function rcEye(I, dt) {
       d.far = w.distanceTo(P.pos); if (d.lost(d.far)) { setTimeout(() => { rcClose('home'); toast('Signal lost'); }); } } }
   // The way home on the picture, the state of the link.
   const wq = frame.q.clone().multiply(d.view), eyeW = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(wq)), h = P.pos.clone().sub(eyeW).applyQuaternion(wq.clone().invert()), noise = rcEnd ? 1 : d.noise(d.far || 0);
-  post.u.uRc.value.set(d.kind === 'small' ? 1 : 2, noise, 0); rcSound(d, noise); rcView.draw(d, { on: true, noise, far: d.far || 0, home: shipPlain(h, d.space) ? null : Math.atan2(h.x, h.y), warn: rcEnd ? 'NO SIGNAL' : noise > .6 ? 'WEAK SIGNAL' : '', len: dist });
+  post.u.uRc.value.set(2, noise, 0); rcSound(d, noise); rcView.draw(d, { on: true, noise, far: d.far || 0, home: shipPlain(h, d.space) ? null : Math.atan2(h.x, h.y), warn: rcEnd ? 'NO SIGNAL' : noise > .6 ? 'WEAK SIGNAL' : '', len: dist });
   if (multi.on && performance.now() - rcTold > 90) { rcTold = performance.now(); if (!rcEnd) multi.send('rc', { k: d.kind, b: d.space ? null : nb.name, p: d.p.toArray(), q: d.q.toArray(), v: d.v.toArray() }); }
   const l = eyeW.sub(P.pos).applyQuaternion(camQ.clone().invert()); return { feet: I.p.clone(), eye: V(l.x, -l.z, l.y), view: cq.invert().multiply(wq), visible: false };
 }
@@ -1369,6 +1380,12 @@ function rcSound(d, noise = 0) {
   const t = x.currentTime, k = d.thrust + d.boost * .6, base = d.kind === 'small' ? 210 : 92, { g, f, a, b, ng } = rcVoice; a.frequency.setTargetAtTime(base * (1 + k * .8), t, .05); b.frequency.setTargetAtTime(base * (1.013 + k * .83), t, .05); f.frequency.setTargetAtTime(base * 5 * (1 + k), t, .05); ng.gain.setTargetAtTime(.05 + noise * .8, t, .05); g.gain.setTargetAtTime(.05, t, .08);
 }
 // Drones of the others: seen where they say.
+const mateMarks = new MateMarks(document.body);
+// Where the others are: on foot, outside, or the drone one of them flies; aboard the ship's plan shows it.
+function mateMarksStep() {
+  const l = []; if (multi.on && mode === 'flight' && !dead && !warp) for (const [id, p] of multi.peers) { const D = rcMates.get(id), n = p.now; if (D) l.push({ name: p.name, rel: D.root.position, drone: true }); if (n && p.where && (n.k === 'walk' || n.f & FLAG.eva || (P.state === 'walk' || rc || evaOn()) && !D)) l.push({ name: p.name, rel: p.where, drone: false }); }
+  mateMarks.draw(l, cam, innerWidth, innerHeight);
+}
 const rcMatePos = s => { const v = V().fromArray(s.v).multiplyScalar(Math.min(.4, (performance.now() - s.t) / 1000)).add(V().fromArray(s.p)); if (s.b === null) return v.add(P.pos); const b = bodies.find(o => o.name === s.b); return b?.terrain ? v.applyQuaternion(b.terrain.q).add(b.pos) : null; };
 function rcOtherEnd(p) { const s = p.rc, w = s && rcMatePos(s); if (w) bots.rcBoom(s.b === null ? null : nb, w, DRONES[s.k].ram, true); }
 function rcMatesStep() {
@@ -1381,7 +1398,7 @@ function bayStep(dt) {
   for (let i = homing.length - 1; i >= 0; i--) if ((homing[i].t -= dt) <= 0) { bayBack(homing[i].i); homing.splice(i, 1); }
   let fresh; for (const n of bays.news()) { fresh = n.bay; const D = DRONES[n.kind]; toast(`${D.name} ready`); say(`${D.name} ready.`); [660, 880, 1320].forEach((f, i) => setTimeout(() => audio.tone(f, .22, .07, 'triangle', f), i * 110)); }
   if (bayVer !== bays.version) { bayVer = bays.version; ship.dock(bays.n); bayTold = 0; } if (multi.host && multi.on && performance.now() - bayTold > 3000) { bayTold = performance.now(); multi.send('bays', { ...bays.save(), new: fresh }); } else if (multi.host && multi.on && fresh !== undefined) multi.send('bays', { ...bays.save(), new: fresh });
-  rcMatesStep();
+  rcMatesStep(); mateMarksStep();
 }
 function leadStep(on) { let s = 0;
   if (on && HOST.on) { const dir = V(0, 0, -1).applyQuaternion(cam.quaternion), w = bots.leadMark(camPos.clone(), dir, WEAPONS[rc.D.gun]), v = w && w.clone().applyQuaternion(cam.quaternion.clone().invert()); if (v && v.z < 0 && w.angleTo(dir) > 1e-4) { const t = Math.tan(cam.fov * Math.PI / 360); s = 1; leadEl.style.transform = `translate(${(1 - v.x / v.z / t / cam.aspect) / 2 * innerWidth}px,${(1 + v.y / v.z / t) / 2 * innerHeight}px)`; } }
@@ -2320,7 +2337,7 @@ function touchState() {
     if (I.sit) return { kind: 'seat', main: [B('person', 'Stand up', 'KeyU')], tray: [view], top: MENU };
     const p = cabinPrompt(I), can = p && p[0] === 'E' ? B(p[1].startsWith('Transit') ? 'open' : 'hand', p[1].replace(' · U sit down', ''), 'KeyE') : p && p[0] === 'U' ? B('seat', 'Sit down', 'KeyU') : null;
     const hand = ship.interior.hands, grab = hand.held ? B('down', 'Let go', '', { run: handAct }) : hand.aimed ? B('hand', 'Take ' + thing(hand.aimed).slice(4), '', { run: handAct }) : null, use = can && !/^(Take|Let go)/.test(p[1]) ? can : null;
-    return { kind: 'cabin', stick: true, sprint: true, main: [grab, use, use?.key !== 'KeyU' && p?.[1].endsWith('U sit down') && B('seat', 'Sit down', 'KeyU')].filter(Boolean), holds: [...(I.free || I.fly ? [H('down', 'Down', 'KeyX')] : []), H(I.free ? 'up' : 'jump', I.free ? 'Up' : 'Jump, again for jets', 'Space'), ...(hand.held ? [H('throw', 'Throw', 'throw', v => { if (v) windT = performance.now(); else if (windT) throwIt(); })] : [])], tray: [view, out, B('seat', 'Pilot seat', '', { run: () => $('#visit-seat').click() }), B('person', 'Wardrobe', '', { run: () => $('#visit-wardrobe').click() })], top: MENU }; }
+    return { kind: 'cabin', stick: true, sprint: true, main: [grab, use, use && I.spot?.id.startsWith('turret') && bays.n[placeOf(+I.spot.id.slice(6), 'large')] > 0 && B('missile', 'Large drone', '', { run: () => { bigDrone = true; useSpot(); bigDrone = false; } }), use?.key !== 'KeyU' && p?.[1].endsWith('U sit down') && B('seat', 'Sit down', 'KeyU')].filter(Boolean), holds: [...(I.free || I.fly ? [H('down', 'Down', 'KeyX')] : []), H(I.free ? 'up' : 'jump', I.free ? 'Up' : 'Jump, again for jets', 'Space'), ...(hand.held ? [H('throw', 'Throw', 'throw', v => { if (v) windT = performance.now(); else if (windT) throwIt(); })] : [])], tray: [view, out, B('seat', 'Pilot seat', '', { run: toSeat }), B('person', 'Wardrobe', '', { run: toWardrobe })], top: MENU }; }
   if (gaze) return { kind: 'gaze', main: [B('back', gazeFrom ? 'Leave telescope' : 'Stop orbiting', 'KeyE')], top: MENU };
   if (multi.passenger && P.state !== 'walk') return { kind: 'landed', main: [B('enter', 'Go inside', 'KeyE'), ...(P.state === 'landed' ? [B('person', 'Step out', 'KeyB')] : [])], top: MENU };
   if (P.state === 'descend') return { kind: 'land', main: [B('close', 'Cancel landing', 'KeyG')], top: MENU };

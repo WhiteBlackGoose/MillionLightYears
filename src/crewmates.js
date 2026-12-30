@@ -43,7 +43,7 @@ class Mate {
     // In the tubes: their own car around them.
     const ride = has(s.f, FLAG.ride) && view.car; if (ride && !this.car) view.car.parent.add(this.car = view.car.clone()); if (this.car) { this.car.visible = !!ride; if (ride) this.car.position.copy(s.at); }
     // The name: small, a fixed size on the screen, behind walls only close by.
-    const t = this.tag, h = 17 / view.h * view.tan * 2 * Math.min(1, .55 + 6 / Math.max(6, d)); t.visible = d < 1500 && !view.bare; t.position.copy(s.feet).addScaledVector(up, seat ? 1.95 : 2.12); t.scale.set(h * t.userData.w, h, 1); t.material.depthTest = d > NEAR; t.material.opacity = Math.min(1, Math.max(.35, 1.25 - d / 200));
+    const t = this.tag, h = 17 / view.h * view.tan * 2 * Math.min(1, .55 + 6 / Math.max(6, d)); t.visible = d < (s.k === 'walk' || has(s.f, FLAG.eva) ? 25 : 1500) && !view.bare; /* from there on: mate-marks.js */ t.position.copy(s.feet).addScaledVector(up, seat ? 1.95 : 2.12); t.scale.set(h * t.userData.w, h, 1); t.material.depthTest = d > NEAR; t.material.opacity = Math.min(1, Math.max(.35, 1.25 - d / 200));
   }
   dispose() { this.hide(); this.dropTag(); this.car?.removeFromParent(); for (const o of [this.actor.group, this.rover, this.light]) if (o) { this.scene.remove(o); o.traverse(m => { if (m.geometry !== beamGeo) m.geometry?.dispose(); m.material?.dispose?.(); }); } this.actor.wake.points.geometry.dispose(); }
 }
@@ -64,7 +64,7 @@ export class Crewmates {
     this.lift = this.pilot = this.lock = null; this.feet = []; let torch = null, near = 70, others = 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
     for (const id of [...this.mates.keys()]) if (!peers.has(id)) this.forget(id);
     for (const p of order) {
-      const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null;
+      const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null; p.where = s ? s.feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(s.q), 1.2) : null;
       if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = p.id === env.pilot ? 0 : ++others; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
       if (!s || !this.seen(s, env)) { this.mates.get(p.id)?.hide(); continue; }
       let o = this.mates.get(p.id); if (!o) this.mates.set(p.id, o = new Mate(this.scene)); o.dress(p); o.show(dt, s, env.view);
