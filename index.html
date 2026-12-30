@@ -76,14 +76,17 @@
   <canvas class="embers"></canvas>
   <div class="shade"></div>
   <div class="tt">
-    <h1>1.000.000<br>Light Years</h1>
+    <h1 translate="no">1.000.000<br>Light Years</h1>
     <div id="play-wrap">
       <canvas aria-hidden="true"></canvas><button id="play"><b>Play</b><small></small></button>
-      <button id="more" aria-label="More: new universe, start from, saves" aria-expanded="false"></button>
+      <button id="more" title="Saved games" aria-label="Saved games" aria-expanded="false"></button>
       <div id="more-menu" hidden></div>
     </div>
+    <nav id="modes" aria-label="Ways to play"></nav>
+    <p class="note" id="mode-note" role="status"></p>
   </div>
   <div class="reel"><p class="caption" aria-live="polite"></p><nav aria-label="Pictures from the game"><button class="prev" aria-label="Previous picture"></button><div class="dots"></div><button class="next" aria-label="Next picture"></button></nav></div>
+  <div class="seg langs" id="title-lang" role="group" aria-label="Language"></div>
   <div id="start-from" role="dialog" aria-label="Start from" hidden><header><h2>Start from</h2><div class="how"></div><button id="sf-close" aria-label="Back"></button></header><div class="grid"></div><p class="note" role="status"></p></div>
 </div>
 <div id="multi" role="dialog" aria-label="Multiplayer" hidden></div>
@@ -122,6 +125,7 @@
 </section>
 </div>
 <div class="set" hidden>
+<div class="row"><b>Language</b><div class="seg langs" role="group" aria-label="Language"></div></div>
 <div class="row"><b>Sound</b><button id="psound" class="switch" aria-label="Sound" aria-pressed="true"><i></i></button></div>
 <div class="row"><b>Frame rate</b><button id="meter" class="switch" aria-label="Show the frame rate" aria-pressed="false"><i></i></button></div>
 <div class="more"><button id="ptut" class="quiet">Tutorial</button><button id="padmin" class="quiet">Situations</button></div>

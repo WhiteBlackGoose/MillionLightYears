@@ -26,6 +26,7 @@ export class Lobby {
   }
   open() { this.title.picking = true; this.title.el.classList.add('picking'); this.box.hidden = false; this.draw(); }
   close() { this.box.hidden = true; if (this.title.on) { this.title.picking = false; this.title.el.classList.remove('picking'); document.getElementById('more')?.focus(); } }
+  versus() { this.me(); this.close(); this.game.versus(); }
   say(t) { const n = this.box.querySelector('.note'); if (n) n.textContent = t || ''; }
   wait(on) { this.waiting = on; this.box.classList.toggle('waiting', on); this.say(on ? 'Waiting for the host …' : ''); }
   me() { const name = cleanName(this.name?.value); this.multi.setMe({ name: name || 'Crew', outfit: this.look }); this.game.outfit({ ...this.multi.me.outfit }); }
@@ -49,12 +50,12 @@ export class Lobby {
   row(ic, name, small, act, cls = '') { const b = el('button', 'mi ' + cls, `${icon(ic)}<b></b><small></small>`); b.querySelector('b').textContent = name; b.querySelector('small').textContent = small || ''; b.onclick = act; return b; }
   games(info) {
     const s = el('section', 'games'), list = el('div'); s.append(list); const save = this.game.save(), H = this.game.HOST;
-    const here = i => { list.replaceChildren(); if (i?.players > 0) { const b = this.row('crew', i.world || i.name || 'This world', '', () => this.join(), 'game'); const n = b.querySelector('small'); n.innerHTML = icon('person'); n.append(String(i.players)); b.insertAdjacentHTML('beforeend', icon('go')); list.append(b); } }; here(info);
+    const here = i => { list.replaceChildren(); if (i?.players > 0 && !i.world) { const b = this.row('target', 'Versus', '', () => this.versus(), 'game'), n = b.querySelector('small'); n.innerHTML = icon('person'); n.append(String(i.players)); b.insertAdjacentHTML('beforeend', icon('go')); list.append(b); } else if (i?.players > 0) { const b = this.row('crew', i.world || i.name || 'This world', '', () => this.join(), 'game'); const n = b.querySelector('small'); n.innerHTML = icon('person'); n.append(String(i.players)); b.insertAdjacentHTML('beforeend', icon('go')); list.append(b); } }; here(info);
     const more = el('div'); s.append(more); findGames().then(a => { if (this.box.hidden) return; for (const g of a) { const b = this.row('crew', g.world || g.name || new URL(g.url).hostname, '', () => { this.me(); location.href = g.url; }); const n = b.querySelector('small'); n.innerHTML = icon('person'); n.append(String(g.players)); more.append(b); } });
     // The number of people changes while one looks.
     clearInterval(this.poll); this.poll = setInterval(async () => { if (this.box.hidden || this.waiting) { if (this.box.hidden) clearInterval(this.poll); return; } const i = await serverInfo(); if (i && i.players !== this.multi.info?.players) { this.multi.info = i; here(i); } }, 3000);
     const own = el('div', 'own'); if (save) own.append(this.row('orbit', 'Continue', placeOf(save), () => this.host('go'), 'now'));
-    own.append(this.row('flame', 'New Story', '', () => this.host('story')), this.row('plus', 'Free Flight', '', () => this.host('free')), this.row('target', 'Start From', '', () => this.host('from')));
+    own.append(this.row('target', 'Versus', '', () => this.versus()), this.row('flame', 'New Story', '', () => this.host('story')), this.row('plus', 'Free Flight', '', () => this.host('free')), this.row('target', 'Start From', '', () => this.host('from')));
     const how = () => H.on ? LEVELS[H.level]?.name || 'On' : 'Off', h = this.row('fire', 'Hostiles', how(), () => { nextLevel(); this.game.saveHost(); h.querySelector('small').textContent = how(); h.setAttribute('aria-pressed', String(H.on)); }); h.setAttribute('aria-pressed', String(H.on)); own.append(h); s.append(own, this.typed()); return s;
   }
   typed() { const f = el('form', 'typed', `${icon('home')}<input aria-label="Address" placeholder="192.168.1.20" autocomplete="off" spellcheck="false" inputmode="url" maxlength="80"><button aria-label="Go there">${icon('go')}</button>`), i = f.querySelector('input'); i.onkeydown = e => { e.stopPropagation(); if (e.code === 'Escape') i.blur(); }; f.querySelector('button').type = 'submit'; f.onsubmit = e => { e.preventDefault(); const u = address(i.value); if (!u) { this.say('That is not an address'); return; } if (this.name) this.me(); location.href = u; }; return f; }

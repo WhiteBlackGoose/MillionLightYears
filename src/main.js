@@ -1,3 +1,4 @@
+import { LANGS, choice, setLang } from './i18n.js';
 import {beginAim,beginLook,dragLook,endLook,looking} from './free-look.js';
 import {fittingRoom} from './wardrobe.js';
 import {aimLights} from './headlights.js';
@@ -2313,7 +2314,10 @@ function traceFrame(raw) {
   trace.begin(); trace.frame(raw, multi.guest && multi.track.at ? performance.now() - multi.track.at : null);
 }
 let titleFrames = 0;
-function frameBody(now) { fingers?.update(now);
+// Versus is a game of its own (versus/), loaded when wanted; the title page waits behind it.
+let versus = null, versusOpening = false; async function openVersus() { if (versus || versusOpening) return; versusOpening = true; try { audio.start(); const [{ Versus }, info] = await Promise.all([import('./versus/index.js'), multi.ready]); lobby.close(); document.body.classList.add('versus'); title.on = false; versus = new Versus({ renderer, post, audio, me: multi.me, online: !!info, touch: phone, rename: name => multi.setMe({ name }), leave: () => location.reload() }); if (import.meta.env.DEV && window.__g) window.__g.versus = versus; } catch (e) { console.error(e); title.on = true; document.body.classList.remove('versus'); toast('Could not be opened. Try again'); } versusOpening = false; }
+function frameBody(now) {
+  if (versus) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; versus.frame(dt, now); return; } fingers?.update(now);
   // The rooms are the same in every game: most of them stand before one presses Play.
   if (title.on && !phone && !loader.on && !ship.interior.built && ++titleFrames > 90 && titleFrames % 2) try { ship.interior.prepare(5); } catch (e) { console.error(e); }
   const raw = now - last; last = now; const dt = Math.min(.05, Math.max(.001, raw / 1000)); if(wardrobe.active && !multi.on){wardrobe.render(dt);return;} if (paused && !multi.on) { post.render(scene, cam); return; } clock.value += dt; shared.uTime.value = clock.value; post.u.uTime.value = clock.value % 100;
@@ -2353,6 +2357,8 @@ let hostUI = () => {};
   sync(); hostUI = sync;
 }
 $('#htut').onclick = () => { showHelp(false); tut.open(); }; function soundUI() { $('#psound').setAttribute('aria-pressed', !audio.m); } $('#ptut').onclick = () => { setPause(false); tut.open(); }; onPress($('#resume'), () => { if (!paused) return; setPause(false); fullScreen(); }); $('#padmin').onclick = () => { setPause(false); adminMenu(true); }; $('#admin-close').innerHTML = icon('close'); $('#admin-close').onclick = () => adminMenu(false); $('#psound').onclick = () => { audio.mute(); soundUI(); }; $('#pset').onclick = () => { soundUI(); settings(true); }; $('#pback').onclick = () => settings(false); for (const e of document.querySelectorAll('#pause [data-i]')) e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); // The game is saved, then the landing page opens afresh.
+// The language: the browser's, or one's own choice. The page starts again with it.
+for (const e of document.querySelectorAll('.langs')) { e.translate = false; for (const [k, name] of [['auto', 'Auto'], ...Object.entries(LANGS)]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.l = k; b.textContent = name; b.setAttribute('aria-pressed', String(k === choice())); e.append(b); } e.onclick = ev => { ev.stopPropagation(); const k = ev.target.dataset?.l; if (!k || k === choice()) return; setLang(k); if (started && !warp) try { saveNow(); } catch (x) { console.error(x); } location.reload(); }; }
 onPress($('#pexit'), () => { const b = $('#pexit'); if (b.disabled) return; b.disabled = true; b.textContent = '…'; try { saveNow(); } catch (e) { console.error(e); } multi.forget(); location.reload(); }); $('#mDiary').onclick = e => { e.stopPropagation(); diaryView.show(true); }; $('#phelp').onclick = () => { setPause(false); showHelp(true); }; function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); fullScreen(); if (isNew) { const seed = st.seed, outfit = st.outfit, gen = st.gen; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit, gen }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; loader.open(dest?.name || (at ? at.excursion?.body || at.landing?.body || at.ref || at.star?.name : '') || ''); await tick(); await tick(); spawn(at, dest); started = true; await ready(); restoreMotion(at); restorePlace(at?.aboard); restoreView(at?.view); if (!multi.guest) bots.load(at?.foes); if (at?.board === 'taken') toast('The ship took you along'); multi.begun(); if (dest && dest.how !== 'far') await settle(dest); if (dest?.story) { ship.interior.build(); const f = ship.interior.beds[0].at; restorePlace({ p: [f.x, f.y, f.z], q: [0, 0, 0, 1], pitch: 0, buck: false }); wakeUp = true; } setMode('flight'); rcBack = at?.rc || at?.homing ? { a: at.rc, back: at.homing } : null; drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest?.story) banner(target.name, 'Cryo deck. One of forty-one is awake.'); else if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); if (phone) $('#banner p').textContent = withoutKeys($('#banner p').textContent); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at && !dest?.story) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
 // Solar arrays: total output, and a switch for each of the six arrays
 // (port and starboard, fore to aft) and for all of them.
@@ -2540,14 +2546,14 @@ const hostFirst = () => title.mp ? multi.open('host') : null;
 // another one takes its place.
 const saves = new Saves(); saves.adopt(localStorage);
 const title = new Title($('#title'), { save, saves: () => saves.list(), places: () => stars.marks,
-  onPlay: () => save ? begin(false) : beginStory(), onMulti: () => lobby.open(),
+  onPlay: () => save ? begin(false) : beginStory(), onMulti: () => lobby.open(), onVersus: () => openVersus(),
   onNew: async mode => { const no = await hostFirst(); if (no) return no; if (await saves.keep(save) === false) return false; if (mode === 'story') beginStory(); else begin(true); },
   onDrop: id => saves.drop(id),
   onLoad: async s => { const kept = await saves.keep(save); if (kept === false) return false;
     try { localStorage.setItem(KEY, JSON.stringify(s.save)); } catch { if (kept) saves.drop(kept); return false; }
     await saves.drop(s.id); save = s.save; for (const k in st) delete st[k]; Object.assign(st, fresh(), save); astronaut.equip(st.outfit); loadGalaxy(); begin(false); },
   onStart: async dest => { const no = await hostFirst(); if (no) return no; if (await saves.keep(save) === false) return false; begin(true, dest); } });
-const lobby = new Lobby(title, multi, { save: () => save, outfit: o => { st.outfit = o; astronaut.equip(o); }, go: () => save ? begin(false) : beginStory(), HOST, saveHost: () => { saveHost(); bots.settingsChanged(); } });
+const lobby = new Lobby(title, multi, { save: () => save, outfit: o => { st.outfit = o; astronaut.equip(o); }, go: () => save ? begin(false) : beginStory(), versus: () => openVersus(), HOST, saveHost: () => { saveHost(); bots.settingsChanged(); } });
 gmap.marks = postMark; gmap.choir = () => { const n = diary.sums(); return { on: HOST.on, version: posts.version + '/' + diary.version, post: n.post, free: n.free, freed: diary.l.filter(e => e.k === 'free' && e.p), turnOn: multi.guest ? null : () => { HOST.on = true; saveHost(); bots.settingsChanged(); hostUI(); } }; }; gmap.posts = b => outpostsOf(st.seed, b).map(e => ({ ...e, name: NAMES[e.space ? 'space' : 'ground'], gone: posts.dead(e.id) }));
 gmap.D = gmap.tD = 57000; gmap.e = .42; loadGalaxy(); { const m = stars.marks[0]; sky.bakeNow(stars, V(m.x, m.y, m.z)); } drawSpectrum(); requestAnimationFrame(frame); setTimeout(warmEnv, 300);
 // Dev only: ?surface continues the game and, unless already on the ground,

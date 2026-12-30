@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { phone } from './device.js';
 // Illustrated tutorial in chapters. {X} in the text becomes a key.
 const $ = q => document.querySelector(q);
@@ -50,7 +51,7 @@ const FINGERS = [
   ['Start', 'Your ship', 'Go inside at any time, even on autopilot.', ['Step on a ring of light, tap <b>Transit</b>, tap a room', 'Without gravity you fly: push off with your thumb', 'The menu at the top right has graphics, sound and Situations, which jumps you to any place'], PIC.decks],
 ];
 const S = phone ? FINGERS : KEYS;
-const CH = [...new Set(S.map(s => s[0]))], keys = t => t.replace(/\{([^}]+)\}/g, '<kbd>$1</kbd>');
+const CH = [...new Set(S.map(s => s[0]))], keys = t => tr(t).replace(/\{([^}]+)\}/g, '<kbd>$1</kbd>');
 export class Tutorial {
   constructor(onToggle) { this.i = 0; this.on = false; this.cb = onToggle; $('#tnext').onclick = () => this.go(1); $('#tback').onclick = () => this.go(-1); $('#tskip').onclick = () => this.close(); $('#tdots').innerHTML = S.map(() => '<i></i>').join(''); [...$('#tdots').children].forEach((e, i) => e.onclick = () => { this.i = i; this.draw(); }); $('#tch').innerHTML = CH.map(c => `<button>${c}</button>`).join(''); [...$('#tch').children].forEach((e, k) => e.onclick = () => { this.i = S.findIndex(q => q[0] === CH[k]); this.draw(); if (!phone) $('#tnext').focus(); }); }
   open() { this.i = 0; this.on = true; $('#tut').hidden = false; this.draw(); this.cb(true); if (!phone) $('#tnext').focus(); }

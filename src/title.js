@@ -1,6 +1,7 @@
 // The landing page: the game's own pictures fill the screen, one flowing into
 // the next, with the menu over them.
 import { icon } from './holo.js';
+import { sign } from './versus/icons.js';
 import { buildSystem } from './system.js';
 import { placeOf } from './saves.js';
 import { PlayButton } from './play-button.js';
@@ -29,7 +30,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export class Title {
   // live: whether the galaxy behind the pictures needs drawing.
-  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onStart, onMulti, places }) {
+  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onStart, onMulti, onVersus, places }) {
     Object.assign(this, { el, saves, places, onStart, i: -1, t: 0, on: true, live: true, pics: new Map() });
     this.stage = $('.stage', el); this.dots = $('.dots', el); this.cap = $('.caption', el);
     // The live galaxy first, then the pictures.
@@ -53,23 +54,22 @@ export class Title {
     // For the multiplayer page: open the world to others first, then begin.
     this.newOr = async (fresh, first) => { if (fresh) { const r = await onNew(fresh); return r === false ? 'Your current game could not be stored in the browser, so nothing was changed.' : r; } const no = await first(); if (!no) onPlay(); return no; };
     const fill = async () => { const kept = await this.saves();
-      menu.innerHTML = `<button class="mi story">${icon('flame')}<b>New Story</b></button><button class="mi new">${icon('plus')}<b>Free Flight</b></button><button class="mi from">${icon('orbit')}<b>Start From</b></button><button class="mi multi">${icon('crew')}<b>Multiplayer</b></button><p class="note" role="status"></p>`;
-      $('.new', menu).onclick = () => { this.mp = false; act(() => onNew('free'), $('.note', menu)); }; $('.story', menu).onclick = () => { this.mp = false; act(() => onNew('story'), $('.note', menu)); };
-      $('.from', menu).onclick = () => { shut(); this.mp = false; this.places_(true); };
-      $('.multi', menu).onclick = () => { shut(); onMulti(); };
+      menu.innerHTML = '<p class="note" role="status"></p>'; const end = menu.lastChild; more.hidden = !kept.length && !save;
       // The game Play goes on with comes first.
       for (const s of [...(save ? [{ save, now: true }] : []), ...kept]) {
         const row = document.createElement('div'); row.className = 'slot';
         row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button>${s.now ? '' : `<button class="del" aria-label="Delete this save">${icon('trash')}</button>`}`;
         $('b', row).textContent = placeOf(s.save); $('small', row).textContent = s.now ? 'Last played' : new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); $('.multi', menu).after(row); continue; }
+        if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); end.before(row); continue; }
         $('.mi', row).onclick = () => act(() => onLoad(s), $('.note', menu));
         const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(fill); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
-        $('.multi', menu).after(row);
+        end.before(row);
       }
-      // Newest on top.
-      const rows = [...menu.querySelectorAll('.slot')].reverse(); $('.multi', menu).after(...rows);
     };
+    // Every way to play is a button of its own, with a word on what it is.
+    const modes = $('#modes', el), note = $('#mode-note', el), go = (ic, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); shut(); this.mp = false; f(); }; modes.append(b); };
+    if (save) $('#play b', el).textContent = 'Continue'; else $('#play small', el).textContent = 'The story begins';
+    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); fill().catch(() => { });
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
     el.addEventListener('click', e => { shut(); });
