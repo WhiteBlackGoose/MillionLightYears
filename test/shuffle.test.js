@@ -16,3 +16,9 @@ test('one universe has the same worlds in every browser: the way goes with the s
   const R = w => { setWay(w); return buildSystem(star).bodies.map(b => b.R).join(); }; assert.notEqual(R('v8'), R('moz')); assert.equal(R('moz'), R('moz')); setWay(undefined); assert.equal(getWay(), 'v8');
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'); assert.match(src, /function loadGalaxy\(\) \{ st\.gen = setWay\(st\.gen\)/); assert.match(src, /saveData\(\) \{ return \{ gen: st\.gen/);
 });
+test('Chromium 154 sorts short lists without looking for a run first; a world marked "own" is looked up again', () => {
+  const run = (n, seed) => { let h = seed; setWay('cr'); return shuffled(Array.from({ length: n }, (_, i) => i), () => { h = Math.imul(h ^ h >>> 13, 1274126177) + 12345 | 0; return (h >>> 0) / 4294967296; }).join(); };
+  // Taken from the browser itself.
+  assert.equal(run(4, 7919), '2,1,3,0'); assert.equal(run(6, 7919 * 3), '1,4,5,3,0,2'); assert.equal(run(9, 7919 * 2), '0,1,6,2,7,5,3,4,8'); assert.equal(run(9, 7919), '2,7,1,5,3,4,8,0,6');
+  assert.notEqual(setWay('own'), 'own'); setWay('v8');
+});
