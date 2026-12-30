@@ -609,14 +609,14 @@ export function hostiles(scene, audio, laser) {
         if (m.boost > .5 && m.dom === 's' && d < 8000 && m.model.engines.length) { const e = m.model.engines[(now * 60 | 0) % m.model.engines.length], ep = t2.copy(e.p).applyQuaternion(m.q).add(m.p), back = t3.set(0, 0, -1).applyQuaternion(m.q); fx.puff(frameOf(ref), ep, back.multiplyScalar(200).add(m.v), .18, e.r * 3, m.stance === 'retaliate' || m.stance === 'passive' ? [4, 8, 20] : [20, 6, 2], { fall: false, grow: 1.5, drag: 1 }); }
       }
       // Bracket and label.
-      if (mi < marks.length && HOST.on && (m.dom === 's' ? d < NEAR : d < 1200 && (m.alert > .3 || d < m.cls.gun.range * 1.2))) {
+      if (mi < marks.length && HOST.on && (m.dom === 's' ? d < NEAR : d < (c.drone ? 2500 : 1200) && (c.drone || m.alert > .3 || d < m.cls.gun.range * 1.2))) {
         const v = t2.copy(rel).applyQuaternion(qT.copy(cq).invert()), M = marks[mi], hostile = stanceHostile(m) && !m.fleeing;
         const cls = hostile ? 'ct hostile' : m.stance === 'passive' ? 'ct passive' : 'ct neutral';
         if (v.z < 0 && Math.abs(v.x / -v.z * f / cam.aspect) < 1 && Math.abs(v.y / -v.z * f) < 1) {
           const x = (v.x / -v.z * f / cam.aspect * .5 + .5) * W, y = (-v.y / -v.z * f * .5 + .5) * H, px = Math.max(16, Math.min(160, (m.R || 5) / d * f * H));
           M.e.className = cls; M.e.style.transform = `translate(${x | 0}px,${y | 0}px)`; M.br.style.width = M.br.style.height = (px | 0) + 'px';
           M.lb.textContent = `${m.cls.name}${m.fleeing ? ' · fleeing' : ''} · ${d < 1000 ? (d | 0) + ' m' : (d / 1000).toFixed(1) + ' km'}`; M.hp.style.width = (100 * Math.max(0, m.hp / m.maxHp) | 0) + '%'; mi++;
-        } else if (hostile && (m.dom === 's' ? d < 9000 : m.alert > .3)) {
+        } else if (hostile && (m.dom === 's' ? d < (c.drone ? NEAR : 9000) : c.drone || m.alert > .3)) {
           const a = Math.atan2(-v.y, v.x), x = W / 2 + Math.cos(a) * W * .42, y = H / 2 + Math.sin(a) * H * .4;
           M.e.className = cls + ' edge'; M.e.style.transform = `translate(${x | 0}px,${y | 0}px) rotate(${a}rad)`; mi++;
         }

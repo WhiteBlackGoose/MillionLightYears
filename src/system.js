@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rng, V } from './glsl.js';
 import { AU } from './core.js';
+import { shuffled } from './shuffle.js';
 import { makeName } from './galaxy.js';
 import { starRadius, starName, tempColor, starClass } from './stars.js';
 import { Terrain } from './terrain.js';
@@ -40,7 +41,7 @@ function rocky(r, type, R, pos, sun, name, o = {}) {
     const small = Math.min(1, R / 3e6), F = (k, L, amp, o = {}) => ({ k, L, amp, th: r.range(-.12, .16), f: r.range(2.2, 6), ...o }), pool = {
       volcano: () => F('volcano', R * r.range(.05, .13), hMaxBase * r.range(.5, 1.1), { any: 1 }), mesa: () => F('mesa', r.range(2500, 14000), r.range(90, 450) * k), columns: () => F('columns', r.range(5, 26), r.range(8, 45)), pools: () => F('pools', r.range(120, 900), r.range(15, 90)), swirl: () => F('swirl', r.range(1500, 9000), r.range(30, 240)), needles: () => F('needles', r.range(140, 600), r.range(25, 150)), plates: () => F('plates', r.range(60, 700), r.range(14, 130)), rift: () => F('rift', r.range(15000, 90000) * small, r.range(500, 3200) * small), flats: () => F('flats', r.range(300, 2000), r.range(1, 6)), stardune: () => F('stardune', r.range(300, 1300), r.range(30, 170)), karst: () => F('karst', r.range(180, 800), r.range(35, 180)), honeycomb: () => F('honeycomb', r.range(30, 400), r.range(8, 70)) };
     const LIKE = { terran: ['mesa', 'rift', 'karst', 'volcano', 'plates', 'pools'], ocean: ['karst', 'volcano', 'needles', 'columns'], desert: ['stardune', 'mesa', 'flats', 'needles', 'swirl', 'rift'], mesa: ['mesa', 'rift', 'needles', 'pools', 'plates'], ice: ['plates', 'honeycomb', 'needles', 'rift', 'swirl', 'flats'], lava: ['volcano', 'columns', 'plates', 'honeycomb'], barren: ['volcano', 'rift', 'plates', 'flats', 'columns'], toxic: ['pools', 'karst', 'honeycomb', 'volcano'], exotic: Object.keys(pool), crystal: ['needles', 'columns', 'honeycomb', 'plates', 'karst'], fungal: ['karst', 'pools', 'swirl', 'mesa'], salt: ['flats', 'honeycomb', 'pools', 'swirl', 'plates'], carbon: ['columns', 'plates', 'volcano', 'needles', 'stardune'], metal: ['plates', 'columns', 'rift', 'mesa'], painted: ['mesa', 'swirl', 'rift', 'pools', 'needles'], glow: ['karst', 'pools', 'swirl', 'honeycomb'], sulfur: ['volcano', 'pools', 'flats', 'plates'] }[type] || Object.keys(pool);
-    const bag = [...LIKE].sort(() => r() - .5), n = 3 + (r() * 3 | 0); P.forms = []; for (let i = 0; i < Math.min(n, bag.length); i++) P.forms.push(pool[bag[i]]()); if (r() < .4) P.forms.push(pool[r.pick(Object.keys(pool))]());
+    const bag = shuffled(LIKE, r), n = 3 + (r() * 3 | 0); P.forms = []; for (let i = 0; i < Math.min(n, bag.length); i++) P.forms.push(pool[bag[i]]()); if (r() < .4) P.forms.push(pool[r.pick(Object.keys(pool))]());
   }
   // ---- surface materials
   { const j = (c, dh, ds, dl) => { const q = new THREE.Color(c.x, c.y, c.z), o = {}; q.getHSL(o); return hsl(o.h + dh, Math.max(0, Math.min(1, o.s * ds)), Math.max(.015, Math.min(.95, o.l * dl))); }, sch = r.pick([.06, .12, .33, .5, -.15, .03]);

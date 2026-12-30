@@ -89,6 +89,8 @@ import { stepSpace, spaceView, inLock, spaceDist, LINE } from './station/spacewa
 import { stepBody, newBody, clearance } from './station/body.js';
 import { seatNear, sitDown, standUp, stepSit, lieDown } from './station/sit.js';
 import { Trace } from './trace.js';
+import { setWay } from './shuffle.js';
+import { Vitals, playVitals } from './vital-sounds.js';
 import { Sidearm } from './sidearm.js';
 import { weight, NONE } from './station/felt.js';
 import { apart, inSeat, atGun, yields } from './station/apart.js';
@@ -188,7 +190,7 @@ addEventListener('resize', resize); resize();
 const KEY = 'afterlight-2'; let save = null; try { save = JSON.parse(localStorage.getItem(KEY)); } catch { }
 const epoch0 = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 100); return d.getTime(); };
 const fresh = (n = 1) => ({ landscapes:{}, epoch: epoch0(), shipT: 0, crewT: 0, earthT: 0, leg: { ship: 0, crew: 0, earthT: 0 }, seed: (Math.random() * 1e9) | 0, got: [], n, landed: 0, years: 0, spent: 0 });
-const st = Object.assign(fresh(), save || {}); // st.origin: universe position (ly) where this game began if (!st.epoch) Object.assign(st, { epoch: epoch0(), shipT: 0, crewT: 0 }); if (st.earthT === undefined) { st.earthT = 0; st.leg = { ship: st.shipT, crew: st.crewT, earthT: 0 }; } if (!st.leg) st.leg = { ship: st.shipT, crew: st.crewT, earthT: st.earthT };
+const st = Object.assign(fresh(), save || { gen: 'v8' }); // st.origin: universe position (ly) where this game began if (!st.epoch) Object.assign(st, { epoch: epoch0(), shipT: 0, crewT: 0 }); if (st.earthT === undefined) { st.earthT = 0; st.leg = { ship: st.shipT, crew: st.crewT, earthT: 0 }; } if (!st.leg) st.leg = { ship: st.shipT, crew: st.crewT, earthT: st.earthT };
 astronaut.equip(st.outfit);
 const P = { pos: V(), q: new THREE.Quaternion(), w: 0, thr: .4, drift: V(), hull: 100, roll: 0, inv: 0, boostT: 0, state: 'fly' };
 const bare = s => ({ ...s, c: undefined, G: undefined });
@@ -230,7 +232,7 @@ function restorePlace(a) { const ok = v => Array.isArray(v) && v.every(Number.is
   I.q.fromArray(a.q).normalize(); I.body.copy(I.q); I.pitch = THREE.MathUtils.clamp(+a.pitch || 0, -1.45, 1.45); walk.pov = !!a.pov; inside = I; setAboard(true);
   if (a.out && P.state === 'fly' && spaceDist(p.x, p.y, p.z) < 0 && p.distanceTo(LOCK.hook) < LINE + 9) { I.buck = false; I.p.copy(p); I.coast = P.w; lock.jump(I.p); evaBegin(I); } }
 function persist() { if (multi.guest) { multi.keepPlace(); return; } try { localStorage.setItem(KEY, JSON.stringify(saveData())); } catch { } }
-function saveData() { return { posts: posts.save(), diary: diary.save(), bays: bays.save(), crew: st.crew, outfit:st.outfit, suit:st.suit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), near: gazeFrom && gaze ? tellPlace(gazeFrom.ref, gazeFrom.ref.pos.clone().add(gazeFrom.rel), gazeFrom.q, D) : tellPlace(P.ref, P.pos, P.q, D, !!P.ref && !!corotates(P.ref)), aboard: savedPlace(), wounds: harm.save(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
+function saveData() { return { gen: st.gen, posts: posts.save(), diary: diary.save(), bays: bays.save(), crew: st.crew, outfit:st.outfit, suit:st.suit, landscapes:st.landscapes, splits:st.splits, seed: st.seed, got: st.got, n: st.n, landed: st.landed, origin: st.origin, years: st.years, spent: st.spent, epoch: st.epoch, shipT: st.shipT, crewT: st.crewT, earthT: st.earthT, leg: st.leg, at: anchor && { g: cur.id, star: { ...anchor, c: undefined, G: undefined, land: anchor.land }, pos: (gazeFrom && gaze ? gazeFrom.ref.pos.clone().add(gazeFrom.rel) : P.pos).toArray(), q: (gazeFrom && gaze ? gazeFrom.q : P.q).toArray(), near: gazeFrom && gaze ? tellPlace(gazeFrom.ref, gazeFrom.ref.pos.clone().add(gazeFrom.rel), gazeFrom.q, D) : tellPlace(P.ref, P.pos, P.q, D, !!P.ref && !!corotates(P.ref)), aboard: savedPlace(), wounds: harm.save(), ref: P.ref?.name || null, track: tracking?.name || null, w: P.w, D: D.toArray(), drift: P.drift.toArray(), thr: P.thr, hold: hold && { n: hold.n, auto: hold.auto }, glide, picked, state: P.state === 'descend' ? 'fly' : P.state,
     car: P.state === 'walk' ? elev.car : undefined, landing:P.state==='landed'?P.landing:undefined,
     parked:P.state==='landed'?walk.parked:undefined,
     excursion: P.state === 'walk' && nb?.terrain ? saveExcursion(nb,P,walk,walkT) : undefined, way: saveTarget(), meas: shared.uMeas.value } }; }
@@ -312,7 +314,8 @@ const keys = {}, mouse = { x: 0, y: 0, down: false };
 const tmp = V(), tmp2 = V(), F = V(), A = V(), dq = new THREE.Quaternion(), eul = new THREE.Euler(), m4 = new THREE.Matrix4(), camPos = V();
 
 function galPos() { return gal.set(anchor.x + P.pos.x / LY, anchor.y + P.pos.y / LY, anchor.z + P.pos.z / LY); }
-function loadGalaxy() { uni = new Universe(st.seed); stars.uni = uni; setGalaxy(uni.home); gmap.setUniverse(uni); }
+// st.gen: which browser's way of shuffling this universe was made with (shuffle.js).
+function loadGalaxy() { st.gen = setWay(st.gen); uni = new Universe(st.seed); stars.uni = uni; setGalaxy(uni.home); gmap.setUniverse(uni); }
 function setGalaxy(G) { cur = G; uni.pin(G); stars.setGalaxy(G); sky.setGalaxy(); }
 // metres from the anchor to a star (or galaxy centre), also across galaxies
 const starRel = (s, o) => { const g = s.G && s.G !== cur ? s.G : null; return o.set((s.x - anchor.x + (g ? g.pos[0] - cur.pos[0] : 0)) * LY, (s.y - anchor.y + (g ? g.pos[1] - cur.pos[1] : 0)) * LY, (s.z - anchor.z + (g ? g.pos[2] - cur.pos[2] : 0)) * LY); };
@@ -489,7 +492,7 @@ function sightStep(able, range) {
 }
 function armStep(dt, b, suit, able) {
   const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view;
-  if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; // a quick click counts once the weapon is ready
+  if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; // a click shorter than a picture still counts
   if (!kind || !able) sightStep(able, null); if (!kind) { view.aim = null; return; }
   // The hand points at what the middle of the view shows.
   const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
@@ -536,7 +539,7 @@ function botsStep(dt) {
   if (spaceFire) { const f = spaceFire; spaceFire = null; f(); }
   bots.update({ outposts: posts, posts: ps, world: near0, seed: st.seed, onPost: postFell, shake: k => { shake = Math.max(shake, k * .8); }, dt, camPos, camera: cam, state: P.state, ref: P.ref || null, nb, bodies, W, alt, inside: !!inside, dead: !!dead || !!warp || !!hole, cave: !!cave,
     aimFrom: camPos, aimDir: cursorDir(true), shipPos: P.pos, shipQ: ship.group.quaternion, shipR: SHIP_R, threat: worldThreat(), strike: harm.strike, shipPoint: harm.shipPoint, reward, walkPos: walk.pos, rover: !!walk.rover,
-    ...(rc ? { aimDir: V(0, 0, -1).applyQuaternion(cam.quaternion), hot: rc.kind === 'small' } : {}), fired: () => ledger.shot(), shipGun: weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
+    ...(rc ? { drone: true, aimDir: V(0, 0, -1).applyQuaternion(cam.quaternion), hot: rc.kind === 'small' } : {}), fired: () => ledger.shot(), shipGun: weaponsReady() && !!keys.Space && !gaze, handGun: handShot,
     people: [...(multi.host && multi.live ? crewOut() || [] : []), ...rcTargets()], hit: (a, dir, kind, h, id, by) => { if (id === 'rc') rcHurt(a); else if (kind === 'drone') battle.ouch(id.slice(3), a, dir, kind, by); else if (kind !== 'ship' && id !== 'me') battle.ouch(id, a, dir, kind, by); else playerHit(a, dir, kind, h, by); }, say, toast }); handShot = null; battle.step(performance.now()); postsHud(near0);
 }
 // What one brings down gives something back: its cell charges the suit and the jets, its plates patch it.
@@ -559,7 +562,8 @@ function lookAround(b) { const u = upAt(b, walk.pos), s = u.dot(b.sunDir), hh = 
 // health beats red, air narrows with the breath, hunger sways in amber.
 const lack = document.createElement('div'); lack.id = 'lack'; lack.setAttribute('aria-hidden', 'true'); lack.innerHTML = '<i class="food"></i><i class="air"></i><i class="hp"></i>'; document.body.append(lack);
 const lackOf = { hp: [lack.querySelector('.hp'), 65], o2: [lack.querySelector('.air'), .35], food: [lack.querySelector('.food'), .3] };
-function drawLack() { const s = suitOf(), on = mode === 'flight' && !dead && !warp && !paused; for (const [k, v] of [['hp', bots.suit.hp], ['o2', s.o2], ['food', s.food]]) { const [e, from] = lackOf[k], w = on ? Math.max(0, Math.min(1, 1 - v / from)) : 0, t = w > .01 ? (.45 + .55 * Math.min(1, w * 1.3)).toFixed(2) : '0'; if (e.dataset.k === t) continue; e.dataset.k = t; e.style.setProperty('--k', t); e.classList.toggle('on', t !== '0'); e.classList.toggle('bad', w > .6); } }
+const vitals = new Vitals();
+function drawLack() { const s = suitOf(), on = mode === 'flight' && !dead && !warp && !paused; { const t = performance.now(); playVitals(vitals.step(Math.min(.5, (t - (vitals.at ?? t)) / 1000), { hp: bots.suit.hp, o2: s.o2, food: s.food, power: s.power }, on), audio, say); vitals.at = t; } for (const [k, v] of [['hp', bots.suit.hp], ['o2', s.o2], ['food', s.food]]) { const [e, from] = lackOf[k], w = on ? Math.max(0, Math.min(1, 1 - v / from)) : 0, t = w > .01 ? (.45 + .55 * Math.min(1, w * 1.3)).toFixed(2) : '0'; if (e.dataset.k === t) continue; e.dataset.k = t; e.style.setProperty('--k', t); e.classList.toggle('on', t !== '0'); e.classList.toggle('bad', w > .6); } }
 function suitStep(dt) {
   const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
@@ -896,7 +900,7 @@ addEventListener('mousedown', e => {
   if(rc) { if(!document.pointerLockElement) lockPtr(); if(e.button===0) keys.handFire=true; if(e.button===2) keys.rcRocket=true; return; }
   if(e.button===2 && armed && arm.kind==='pulse' && !walk.rover) { setScope(!scope.on); return; }
   if(e.button===2 && mouseLooks() && inside && inside.gun==null){ pressAt={t:performance.now(),d:0}; if(ship.interior.hands.held)windT=performance.now(); return; }
-  if(e.button===0 && armed && !e.ctrlKey) { e.preventDefault(); /* no text selection or drag: it would swallow the movement */ keys.handFire=keys.handTap=true; const who=freeLookActor(); if(who) beginAim(who); return; }
+  if(e.button===0 && armed && !e.ctrlKey) { e.preventDefault(); /* no text selection or drag: it would swallow the movement */ keys.handFire=true; keys.handTap=arm.ready; const who=freeLookActor(); if(who) beginAim(who); return; }
   const actor=freeLookActor();
   if(actor && inside?.gun==null && (e.button===0 || e.button===2 && armed)){
     beginLook(actor);
@@ -1348,8 +1352,9 @@ function rcEye(I, dt) {
   else { const s = fingers?.stick, inp = { f: ok ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) || s?.y || 0 : 0, r: ok ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) || s?.x || 0 : 0, u: ok ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: (keys.KeyQ ? 1 : 0) - (keys.KeyR ? 1 : 0), boost: !!sk, dyaw: -I.mx * .0021, dpitch: -I.my * .0021 }; I.mx = I.my = 0;
     const n = Math.max(1, Math.ceil(dt / .02)); let end = null; for (let i = 0; i < n && !end; i++) end = d.step(dt / n, i ? { ...inp, dyaw: 0, dpitch: 0 } : inp, rcHit);
     const w = rcWorld(d); if (end || bots.rcTouch(d.space ? null : nb, w, d.D.r)) rcCrash(); else {
-      const q = frame.q.clone().multiply(d.q), dir = V(0, 0, -1).applyQuaternion(q), v = d.v.clone().applyQuaternion(frame.q), side = d.kind === 'large' ? (d.ammo % 2 ? 1 : -1) * .3 : 0, from = () => rcWorld(d).add(V(side, -.32, -d.D.r).applyQuaternion(q)), b = d.space ? null : nb;
-      const g = ok && d.fire(keys.handFire); if (g) { ledger.shot(); bots.rcShot(b, from(), dir, v, g); shake = Math.max(shake, d.kind === 'large' ? .05 : .02); } if (ok && d.rocket(keys.rcRocket || keys.KeyH)) { ledger.shot(); bots.rcShot(b, from(), dir, v, 'rocket'); audio.boom(.25, 900); }
+      // Along the picture, which leans with the flight, and over the ground to what the cross was on: only the speed that way adds to the shot's.
+      const q = frame.q.clone().multiply(d.view), dir = V(0, 0, -1).applyQuaternion(q), v = d.v.clone().applyQuaternion(frame.q); if (!d.space) v.copy(dir).multiplyScalar(Math.max(0, d.v.clone().applyQuaternion(frame.q).dot(dir))); const side = d.kind === 'large' ? (d.ammo % 2 ? 1 : -1) * .3 : 0, from = () => rcWorld(d).add(V(side, -.32, -d.D.r).applyQuaternion(q)), eyeAt = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(q)), to = eyeAt.addScaledVector(dir, d.space ? 1500 : 150).sub(from()).normalize(), b = d.space ? null : nb;
+      const g = ok && d.fire(keys.handFire); if (g) { ledger.shot(); bots.rcShot(b, from(), to, v, g); shake = Math.max(shake, d.kind === 'large' ? .05 : .02); } if (ok && d.rocket(keys.rcRocket || keys.KeyH)) { ledger.shot(); bots.rcShot(b, from(), to, v, 'rocket'); audio.boom(.25, 900); }
       d.far = w.distanceTo(P.pos); if (d.lost(d.far)) { setTimeout(() => { rcClose('home'); toast('Signal lost'); }); } } }
   // The way home on the picture, the state of the link.
   const wq = frame.q.clone().multiply(d.view), eyeW = rcWorld(d).add(V(0, 0, -d.D.r * .55).applyQuaternion(wq)), h = P.pos.clone().sub(eyeW).applyQuaternion(wq.clone().invert()), noise = rcEnd ? 1 : d.noise(d.far || 0);
@@ -2274,7 +2279,7 @@ let hostUI = () => {};
   sync(); hostUI = sync;
 }
 $('#htut').onclick = () => { showHelp(false); tut.open(); }; function soundUI() { $('#psound').setAttribute('aria-pressed', !audio.m); } $('#ptut').onclick = () => { setPause(false); tut.open(); }; $('#resume').onclick = () => { setPause(false); fullScreen(); }; $('#padmin').onclick = () => { setPause(false); adminMenu(true); }; $('#admin-close').innerHTML = icon('close'); $('#admin-close').onclick = () => adminMenu(false); $('#psound').onclick = () => { audio.mute(); soundUI(); }; $('#pset').onclick = () => { soundUI(); settings(true); }; $('#pback').onclick = () => settings(false); for (const e of document.querySelectorAll('#pause [data-i]')) e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); // The game is saved, then the landing page opens afresh.
-$('#pexit').onclick = () => { saveNow(); multi.forget(); location.reload(); }; $('#mDiary').onclick = e => { e.stopPropagation(); diaryView.show(true); }; $('#phelp').onclick = () => { setPause(false); showHelp(true); }; function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); fullScreen(); if (isNew) { const seed = st.seed, outfit = st.outfit; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; loader.open(dest?.name || (at ? at.excursion?.body || at.landing?.body || at.ref || at.star?.name : '') || ''); await tick(); await tick(); spawn(at, dest); started = true; await ready(); restoreMotion(at); restorePlace(at?.aboard); if (at?.board === 'taken') toast('The ship took you along'); multi.begun(); if (dest && dest.how !== 'far') await settle(dest); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); if (phone) $('#banner p').textContent = withoutKeys($('#banner p').textContent); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
+$('#pexit').onclick = () => { saveNow(); multi.forget(); location.reload(); }; $('#mDiary').onclick = e => { e.stopPropagation(); diaryView.show(true); }; $('#phelp').onclick = () => { setPause(false); showHelp(true); }; function begin(isNew, dest) { if (!title.on) return; title.leave(); audio.start(); fullScreen(); if (isNew) { const seed = st.seed, outfit = st.outfit, gen = st.gen; for (const k in st) delete st[k]; Object.assign(st, fresh(), dest ? { seed } : {}, { outfit, gen }); loadGalaxy(); } mouse.x = mouse.y = 0; mouse.px = innerWidth / 2; mouse.py = innerHeight / 2; setMode('warp'); goWarp(async () => { const at = !isNew && save?.at; loader.open(dest?.name || (at ? at.excursion?.body || at.landing?.body || at.ref || at.star?.name : '') || ''); await tick(); await tick(); spawn(at, dest); started = true; await ready(); restoreMotion(at); restorePlace(at?.aboard); if (at?.board === 'taken') toast('The ship took you along'); multi.begun(); if (dest && dest.how !== 'far') await settle(dest); setMode('flight'); drawSpectrum(); if (P.state !== 'walk') say(at ? 'Welcome back aboard. All systems nominal.' : 'Welcome aboard. All systems nominal.', true); if (dest) banner(target.name, target.label || dest.label); else banner(P.state === 'walk' ? nb.name : at ? sys.name : target.name, P.state === 'walk' ? 'Surface excursion resumed. Click to look around.' : at ? $('#place p').textContent : 'Hold W at full throttle to boost toward the world ahead. X brakes. Press ? for everything else.'); if (phone) $('#banner p').textContent = withoutKeys($('#banner p').textContent); let seen; try { seen = localStorage.getItem('afterlight-tut'); } catch { } if (!seen && !at) { const w = setInterval(() => { if (!warp && mode === 'flight') { clearInterval(w); tut.open(); } }, 100); } }, 2.6, 'arrive'); }
 // Solar arrays: total output, and a switch for each of the six arrays
 // (port and starboard, fore to aft) and for all of them.
 const solarHolo = new SolarHolo($('#sol-grid'), { set: (k, on) => { ship.setArray(k, on); solarT = 0; }, all: on => { ship.setArray(-1, on); solarT = 0; } });

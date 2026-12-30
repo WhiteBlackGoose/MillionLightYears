@@ -1,4 +1,5 @@
 import { Grass } from './grass.js';
+import { shuffled } from './shuffle.js';
 import {lamps,HEADLIGHTS} from './headlights.js';
 import {Ruins} from './landscape-damage.js';
 import {formation,spray} from './formations.js';
@@ -469,7 +470,7 @@ export class Props {
     // small and medium rocks in two levels of detail
     for (let k = 0; k < 3; k++) { const st = k === 1 ? 1 : k === 2 && r() < .5 ? 2 : 0, sp = { g: 0, cell: 8, rad: 14, p: [.5, .22, .12][k] * body.rocky, s: [[.12, 1.6], [.3, 3.4], [.5, 6]][k], pow: [4, 5, 6][k], tilt: .6, sink: .22, slope: 1, surface: true, seedK: k, hit: [.82, st === 2 ? 1.1 : .55] }; const mo = { color: RC.clone().offsetHSL(r.gauss() * .02, 0, r.gauss() * .04), rock: 1, rough: body.M.gloss > .5 ? .45 : .92, metal: body.M.metal * .7, c2: G2, fq: .35 }; add(rock(s + k, 7, st), mo, { ...sp, near: 42, max: 260 }); add(rock(s + k, 3, st), mo, { ...sp, far: 42, max: 520 }); }
     // boulders and landmarks on a coarse grid
-    const big = [() => [rock(s + 9, 11, 0), [6, 26]], () => [arch(s), [14, 60]], () => [pillar(s + 3), [10, 48]], () => [columns(s + 4), [9, 34]], () => [rock(s + 7, 11, 2), [10, 40]]], nb = body.landmarks; const pick = [...big].sort(() => r() - .5);
+    const big = [() => [rock(s + 9, 11, 0), [6, 26]], () => [arch(s), [14, 60]], () => [pillar(s + 3), [10, 48]], () => [columns(s + 4), [9, 34]], () => [rock(s + 7, 11, 2), [10, 40]]], nb = body.landmarks; const pick = shuffled(big, r);
     for (let k = 0; k < nb; k++) { const [g, sz] = pick[k](); add(g, { color: RC.clone().offsetHSL(0, 0, r.gauss() * .05), rock: 1, rough: .9, metal: body.M.metal * .5, c2: G2, fq: .09 }, { g: 1, cell: 130, rad: 9, p: r.range(.06, .2), s: sz, pow: 2.5, tilt: .15, sink: .12, reg: [r.range(-.2, .15), k], max: 120, surface: true, seedK: 20 + k, hit: [[.85, .5], [0, 0], [.45, 2.7], [.8, .9], [.8, 1.1]][big.indexOf(pick[k])], legs: big.indexOf(pick[k]) === 1 }); }
     const glow = body.glow ? col(body.glow) : new THREE.Color('#9ff'); const mx = Math.max(glow.r, glow.g, glow.b, 1); glow.multiplyScalar(1 / mx);
     if (body.crystals) for (let k = 0; k < 2; k++) add(crystal(r, glow.clone().offsetHSL(r.gauss() * .06, 0, r.gauss() * .08)), { vc: 1, rough: .12, metal: .1, em: glow, ei: .28, flat: 1, tex: false }, { g: 0, cell: 11, rad: 11, p: .16, s: [.4, k ? 5 : 2.4], pow: 3.5, tilt: .4, sink: .05, reg: [r.range(-.1, .12), 40 + k], max: 240, surface: true, seedK: 40 + k, hit: [.3, 1.2] });

@@ -9,6 +9,8 @@ export class Sidearm {
   turn(d) { this.pick = (this.pick + Math.sign(d) + ARMS.length) % ARMS.length; return this.name; }
   // Charged again: 0..1.
   get charge() { return this.kind === 'laser' ? 1 - this.warm : this.kind ? 1 - this.cool[this.kind] / WEAPONS[this.kind].every : 1; }
+  // In the hand and full: only then does a click count. One made earlier is not kept for later.
+  get ready() { return !!this.kind && this.kind === this.name && this.on >= 1 && (this.kind === 'laser' ? !this.tired : !(this.cool[this.kind] > 0)); }
   // able: hands free for it. Returns the kind that fires now, or null.
   step(dt, able, fire) {
     this.beam = false; if (!this.lit) this.warm = Math.max(0, this.warm - dt / WEAPONS.laser.rest); this.lit = false; if (this.tired && !this.warm) this.tired = false;
