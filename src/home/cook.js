@@ -9,6 +9,7 @@ import { TEAM } from '../versus/forge.js';
 import { ITEM, builder } from './goods.js';
 import * as VM from '../versus/models.js';
 import { probe, bake } from './bake.js';
+import { afar } from './afar.js';
 const half = DataUtils.toHalfFloat, OWN = new Color(TEAM), MARKS = [R.FIELD, R.STRIP, R.EDGE, R.BOARD].map(c => new Color(c));
 // Warm white glass that glows is a lamp: its colour can be chosen (lights.js).
 export const isLamp = (r, g, b, e) => e > .3 && r > .9 && g > .55 && g < .95 && b > .3 && b < .8 && r > g && g > b;
@@ -24,8 +25,9 @@ const LAMP = new Color(0xff8001), MARKS5 = [...MARKS, LAMP];
 // One cell: job.parts [{ id, m, paint, tone, tint }], job.sky
 export function lit(job) {
   const r = bake(job.parts.map(({ id, m, paint, tone, tint }) => ({ ...parts(id), m, paint: j => paint?.[j - 2] || null, tone, tint })), job.sky), N = r.light.length, a = new Uint16Array(N), b = new Uint16Array(N); for (let i = 0; i < N; i++) { a[i] = half(Math.min(60, r.light[i])); b[i] = half(r.from[i]); } return { id: job.key, light: a, from: b, lamps: r.lamps, mid: Array.from({ length: 3 }, (_, i) => r.light[(20 + 40 * (13 + 26 * 20)) * 4 + i]) }; }
+// ["afar", how far off the shape may be, ...the part]: the same with fewer triangles.
 export function cook(id) {
-  const { bin, screens } = R.still(make(id)), { p, n, c, k } = taken(bin), N = p.length / 3; const it = edges(p, n); let e; do e = it.next(); while (!e.done); e = e.value;
+  const [w, far, ...rest] = JSON.parse(id), few = w === 'afar', { bin, screens } = R.still(make(few ? JSON.stringify(rest) : id)), { p, n, c, k } = few ? afar(taken(bin), far) : taken(bin), N = p.length / 3; const it = edges(p, n); let e; do e = it.next(); while (!e.done); e = e.value;
   const normal = new Int8Array(N * 4), color = new Uint16Array(N * 3), lit = new Uint16Array(N * 2), edge = new Uint16Array(N * 4), stuff = new Uint8Array(N); let box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (let i = 0; i < N; i++) { const a = i * 3, r = c[a], g = c[a + 1], b = c[a + 2]; let mark = Math.abs(r - OWN.r) + Math.abs(g - OWN.g) + Math.abs(b - OWN.b) < .003 ? 1 : 0; for (let j = 0; j < 4; j++) if (Math.abs(r - MARKS[j].r) + Math.abs(g - MARKS[j].g) + Math.abs(b - MARKS[j].b) < .003) mark = 2 + j; if (isLamp(r, g, b, k[i * 4])) mark = 6;
     for (let j = 0; j < 3; j++) { normal[i * 4 + j] = Math.round(n[a + j] * 127); color[a + j] = half(c[a + j]); edge[i * 4 + j] = half(e[a + j]); box[j] = Math.min(box[j], p[a + j]); box[j + 3] = Math.max(box[j + 3], p[a + j]); }

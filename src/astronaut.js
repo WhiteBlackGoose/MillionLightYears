@@ -664,6 +664,12 @@ export function makeAstronaut() {
       arm.rotation.x=lerp(arm.rotation.x,lerp(.62,1.02,p),w); arm.rotation.z=lerp(arm.rotation.z,lerp(.12,-.02,p),w);
       elbow.rotation.x=lerp(elbow.rotation.x,lerp(.98,.86,p),w); elbow.rotation.z*=1-w;
     }
+    // A thing that has its own place (in the view, or before the chest): the
+    // palm goes to it whatever the body does. grip: where, in the suit's space.
+    { const r=limbs.find(l=>l.s>0); if(r) { r.home??=r.arm.position.clone(); r.arm.position.copy(r.home);
+      if(view.grip && view.hold>.002) { weapons??=aimRig(hips,chest,head,limbs,holster); group.updateMatrixWorld(true);
+        const to=chest.worldToLocal(group.localToWorld(V().copy(view.grip))); weapons.reach(r,to,view.hold); group.updateMatrixWorld(true);
+        const at=chest.worldToLocal(r.elbow.localToWorld(V(.035,-.385,.02))); r.arm.position.addScaledVector(to.sub(at),view.hold); } } }
     if(view.aim?.on>0) weapons??=aimRig(hips,chest,head,limbs,holster);
     if(weapons?.active || view.aim?.on>0)
       weapons.pose(dt,view.aim,view.pov,grounded && !view.free ? 1-run : 0);
@@ -683,7 +689,7 @@ export function makeAstronaut() {
   }
   // free: {speed, stroke, near} while floating in the cabin, else null.
   let torso=null;
-  const view={pov:0,free:null,hold:0,aim:null};
+  const view={pov:0,free:null,hold:0,grip:null,aim:null};
   let weapons;
   animate(0,0,false,false);
   // The rider's eye, in the suit's own space.
@@ -843,5 +849,5 @@ function aimRig(hips,chest,head,[left,right],holster) {
     support.copy(gun.grip).applyQuaternion(quaternion).add(position);
     reach(left,support,assist*smoothstep(on,.49,.93));
   }
-  return {pose,get active(){return active;}};
+  return {pose,reach,get active(){return active;}};
 }
