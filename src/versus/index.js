@@ -124,7 +124,7 @@ export class Versus {
   up(e) { if (this.finger?.id === e.pointerId) this.finger = null; if (e.button === 0) this.fire = false; const g = this.grab; if (g && g.id === e.pointerId) { this.grab = null; if (g.far < 7 && this.phase === 'build' && g.b !== 1) this.place(e.clientX, e.clientY, g.b === 2); } }
   drag(e) { this.mx = e.clientX; this.my_ = e.clientY; const f = this.finger; if (f?.id === e.pointerId) { this.turn((e.clientX - f.x) * 1.6, (e.clientY - f.y) * 1.6); f.x = e.clientX; f.y = e.clientY; return; } const g = this.grab; if (!g || g.id !== e.pointerId) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; g.far += Math.abs(dx) + Math.abs(dy); g.x = e.clientX; g.y = e.clientY; if (g.far < 7) return; const o = this.orbit; if (g.b === 0) { o.a -= dx * .006; o.e = clamp(o.e + dy * .006, -1.35, 1.35); } else { const c = this.view.cam, r = V(1, 0, 0).applyQuaternion(c.quaternion), u = V(0, 1, 0).applyQuaternion(c.quaternion); o.c.addScaledVector(r, -dx * o.d * .0012).addScaledVector(u, dy * o.d * .0012).clampLength(0, 30); } }
   move(e) { if (this.phase !== 'fight' || this.menu) return; e.stopImmediatePropagation(); if (this.locked || e.buttons) this.turn(e.movementX, e.movementY); }
-  turn(x, y) { const k = .0021 * this.view.cam.fov / 58, far = this.my?.on === 'gun'; this.yaw -= x * k; this.pitch = clamp(this.pitch - y * k, far ? -.9 : -1.5, far ? .9 : 1.5); if (far) this.yaw = clamp(this.yaw, -1.1, 1.1); }
+  turn(x, y) { const k = .0021 * this.view.cam.fov / 58, far = this.my?.on === 'gun'; this.yaw += x * k; this.pitch = clamp(this.pitch - y * k, far ? -.9 : -1.5, far ? .9 : 1.5); if (far) this.yaw = clamp(this.yaw, -1.1, 1.1); }
 
   // ---- a frame
   frame(dt, now) {
