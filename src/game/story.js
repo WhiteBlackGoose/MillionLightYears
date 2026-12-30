@@ -2,7 +2,8 @@
 // each waits for something to happen (on, with the values that must match, n times) or to be so (when).
 // say: lines over the radio, [who, what]; at the start of the mission, of a step, or when it is done.
 import { list } from './goods.js';
-export const VOICES = { wren: { name: 'Wren', c: '#8fd8ff' }, ilen: { name: 'Ilen', c: '#ff9a6a' }, tamsin: { name: 'Tamsin', c: '#ffd27a' } };
+import { ACTS, ACT_VOICES } from './acts.js';
+export const VOICES = { wren: { name: 'Wren', c: '#8fd8ff' }, ilen: { name: 'Ilen', c: '#ff9a6a' }, tamsin: { name: 'Tamsin', c: '#ffd27a' }, ...ACT_VOICES };
 export const MISSIONS = list({
   wake: { act: 1, title: 'The last one awake', after: [], pay: 40,
     say: [['wren', 'You are up. Good. I am Wren, I keep this ship. I have kept it alone for a while.'], ['wren', 'The others are still frozen, all forty of them, and I cannot thaw anybody while the ship is broken. That leaves you.']],
@@ -29,6 +30,7 @@ export const MISSIONS = list({
     end: [['ilen', 'I see you rising. If you want to know where my words come from, come and find me. I am in no hurry any more.'], ['wren', 'I have your course, if you want one. Or we go wherever you like. It is a large sky.']] },
   trade: { act: 1, title: 'A friendly voice', after: ['wheels'], pay: 0, side: true,
     say: [['tamsin', 'Hello down there! Tamsin, of the Tetherfolk. We dig rocks and we sell what comes out. You look like someone who digs.'], ['tamsin', 'I can drop goods right into your hold, and I buy what you have too much of. Fair prices. Mostly.']],
-    steps: [{ text: 'Trade with Tamsin', how: 'Tab, then 3', on: 'trade' }], end: [['tamsin', 'Pleasure. I am always on this channel. Try not to get burnt.']] },
+    steps: [{ text: 'Trade with Tamsin', how: 'Tab, then 6', on: 'trade' }], end: [['tamsin', 'Pleasure. I am always on this channel. Try not to get burnt.']] },
+  ...ACTS,
 });
 export const firstOf = mode => mode === 'story' ? 'wake' : null;

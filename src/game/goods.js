@@ -12,7 +12,7 @@ export const GOODS = list({
 // What stays with one for good: tools and weapons. arm: its place in the hand (sidearm.js).
 export const GEAR = list({
   pistol: { name: 'Pistol', arm: 1 }, blast: { name: 'Blast gun', arm: 2 }, laser: { name: 'Cutting laser', arm: 3, note: 'Cuts ore out of the ground' }, pulse: { name: 'Burst laser', arm: 4 },
-  pack2: { name: 'Large pack', note: 'Carries twice as much' }, deepscan: { name: 'Ore scanner', note: 'Shows deposits from far away' },
+  pack2: { name: 'Large pack', note: 'Carries twice as much' }, deepscan: { name: 'Ore scanner', note: 'Shows deposits from far away' }, tap: { name: 'Bugs', note: 'To plant at Choir outposts, unseen' },
 });
 // at: 'any' in the field, from the pack; 'ship' aboard, from the hold.
 export const RECIPES = list({
@@ -20,7 +20,7 @@ export const RECIPES = list({
   plate: { n: 1, at: 'any', of: { iron: 2 } }, glass: { n: 1, at: 'any', of: { silicon: 2 } }, wire: { n: 2, at: 'any', of: { copper: 1 } },
   fibre: { n: 2, at: 'ship', of: { biomass: 2 } }, circuit: { n: 1, at: 'ship', of: { silicon: 2, wire: 2 } }, alloy: { n: 1, at: 'ship', of: { titanium: 2, carbon: 1 } }, cell: { n: 1, at: 'ship', of: { uranium: 1, plate: 1, wire: 1 } }, lens: { n: 1, at: 'ship', of: { lumen: 2, glass: 1 } },
   blast: { gear: 1, at: 'ship', of: { plate: 6, circuit: 2, sulfur: 4 } }, pulse: { gear: 1, at: 'ship', of: { alloy: 3, circuit: 4, glass: 2 }, after: 'fire' },
-  pack2: { gear: 1, at: 'ship', of: { fibre: 4, plate: 2 } }, deepscan: { gear: 1, at: 'ship', of: { circuit: 2, glass: 2 } },
+  pack2: { gear: 1, at: 'ship', of: { fibre: 4, plate: 2 } }, deepscan: { gear: 1, at: 'ship', of: { circuit: 2, glass: 2 } }, tap: { gear: 1, at: 'ship', of: { circuit: 3, wire: 2 }, after: 'fire' },
 });
 // Parts of the ship that are broken when the story begins, and what mends them.
 export const SYSTEMS = list({
@@ -29,7 +29,7 @@ export const SYSTEMS = list({
   drive: { name: 'Main drive', room: 'core', of: { alloy: 4, circuit: 3, cell: 1 } },
 });
 // What the Choir leaves behind: from a craft, to whoever brought it down; from an outpost, into the hold.
-export const LOOT = { kill: { plate: 1, wire: 1 }, post: { uranium: 3, titanium: 8, circuit: 3, sulfur: 4 }, killPay: 10 };
+export const LOOT = { kill: { plate: 1, wire: 1 }, post: { uranium: 3, titanium: 8, circuit: 3, sulfur: 4, helium: 2, antimatter: 1 }, killPay: 10 };
 // Tamsin's shop: what one pays for a thing, and what one gets.
 export const PRICE = { sell: .5, buy: 2, gear: { blast: 260, pulse: 620, pack2: 180, deepscan: 220 } };
 export const TRADED = ['iron', 'silicon', 'carbon', 'copper', 'titanium', 'sulfur', 'uranium', 'biomass', 'plate', 'glass', 'wire', 'circuit', 'alloy', 'fibre', 'cell'];

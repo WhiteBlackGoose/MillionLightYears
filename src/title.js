@@ -69,7 +69,7 @@ export class Title {
     // Every way to play is a button of its own, with a word on what it is.
     const modes = $('#modes', el), note = $('#mode-note', el), go = (ic, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); shut(); this.mp = false; f(); }; modes.append(b); };
     if (save) $('#play b', el).textContent = 'Continue'; else $('#play small', el).textContent = 'The story begins';
-    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); fill().catch(() => { });
+    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('wrench', 'Sandbox', 'Build your station, all is free', () => act(() => onNew('sandbox'), note)); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); fill().catch(() => { });
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
     el.addEventListener('click', e => { shut(); });

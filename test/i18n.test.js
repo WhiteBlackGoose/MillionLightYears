@@ -5,10 +5,13 @@ import de from '../src/lang/de.js';
 import ru from '../src/lang/ru.js';
 import { MISSIONS, VOICES } from '../src/game/story.js';
 import { GOODS, GEAR, SYSTEMS } from '../src/game/goods.js';
+import { ENGINES, CREW, FOLK, JOBS, STAGES } from '../src/game/more.js';
+import { ROOMS, ITEMS, WALLS, FLOORS, ROOM_GROUPS, ITEM_GROUPS } from '../src/home/catalog.js';
 const D = translator(de, 'de'), R = translator(ru, 'ru');
 test('the language: the first known one of the browser, or the one chosen', () => { assert.equal(pickLang('auto', ['fr-FR', 'de-AT', 'en']), 'de'); assert.equal(pickLang(null, ['ru-RU']), 'ru'); assert.equal(pickLang('auto', ['ja']), 'en'); assert.equal(pickLang('en', ['de']), 'en'); assert.equal(pickLang('xx', undefined), 'en'); });
 test('everything the story and the goods say is there in both languages', () => {
   const all = [...Object.values(MISSIONS).flatMap(m => [m.title, ...(m.say || []).map(x => x[1]), ...(m.end || []).map(x => x[1]), ...m.steps.flatMap(s => [s.text, ...(s.how ? [s.how] : []), ...(s.say || []).map(x => x[1])])]), ...[GOODS, GEAR, SYSTEMS, VOICES].flatMap(o => Object.values(o).flatMap(x => [x.name, ...(x.note ? [x.note] : [])]))];
+  all.push(...Object.values(MISSIONS).flatMap(m => m.steps.flatMap(q => (q.choice || []).flatMap(c => [c[1], ...(c[2] ? [c[2].why] : [])]))), ...[ROOMS, ITEMS, CREW, FOLK].flatMap(o => Object.values(o).flatMap(q => [q.name, ...(q.note ? [q.note] : []), ...(q.job ? [q.job] : [])])), ...ENGINES.flatMap(e => [e.name, e.note]), ...Object.values(JOBS).map(j => j.text), ...STAGES, ...[WALLS, FLOORS, ROOM_GROUPS, ITEM_GROUPS].flatMap(l => l.map(q => q[0])));
   for (const s of all) for (const [d, n] of [[de, 'de'], [ru, 'ru']]) assert.ok(Object.hasOwn(d, s), `${n}: ${s}`);
 });
 test('both have the same texts, and the same gaps', () => { assert.deepEqual(Object.keys(de), Object.keys(ru)); const n = s => (s.match(/\{\}/g) || []).length; for (const k in de) { assert.equal(n(de[k]), n(k), k); assert.equal(n(ru[k]), n(k), k); assert.ok(/[а-яё]/i.test(ru[k]) || !/[a-z]{4}/i.test(ru[k]) || k.length < 12, ru[k]); } });
