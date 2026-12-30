@@ -54,6 +54,8 @@ export function blend({ a, b, u }) {
   const o = { ...b, p: lerp(a.p, b.p, u), q: slerp(a.q, b.q, u), v: lerp(a.v, b.v, Math.min(1, u)), s: a.s + (b.s - a.s) * Math.min(1, u) }; if (a.h && b.h) o.h = slerp(a.h, b.h, u); if (a.l != null && b.l != null) o.l = a.l + (b.l - a.l) * Math.min(1, u); return o;
 }
 
+// So long without a word (ms): their tab sleeps in the background. Nobody fights them meanwhile.
+export const AWAY = 4000;
 export class Crewmates {
   constructor(scene) { this.scene = scene; this.mates = new Map(); this.lift = null; }
   forget(id) { this.mates.get(id)?.dispose(); this.mates.delete(id); }
@@ -64,7 +66,7 @@ export class Crewmates {
     this.lift = this.pilot = this.lock = null; this.feet = []; let torch = null, near = 70, others = 0; const order = [...peers.values()].sort((a, b) => (b.id === env.host) - (a.id === env.host) || (a.id < b.id ? -1 : 1));
     for (const id of [...this.mates.keys()]) if (!peers.has(id)) this.forget(id);
     for (const p of order) {
-      const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null; p.where = s ? s.feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(s.q), 1.2) : null;
+      const sm = p.track?.sample(now), m = sm && blend(sm), s = m && m.k !== 'none' && now - p.track.at < 8000 ? this.place(m, env) : null; p.now = m || null; p.away = !p.track || now - p.track.at > AWAY; p.where = s ? s.feet.clone().addScaledVector(V(0, 1, 0).applyQuaternion(s.q), 1.2) : null;
       if (m && has(m.f, FLAG.seat) && m.k === 'in') { const n = p.id === env.pilot ? 0 : ++others; if (!n) this.pilot = m.q; if (n && s) { s.stand = true; s.feet.add(V(SEAT[Math.min(n, 4)], -1.9 + .02, 1.9).applyQuaternion(env.ship.plan)); } }
       if (!s || !this.seen(s, env)) { this.mates.get(p.id)?.hide(); continue; }
       let o = this.mates.get(p.id); if (!o) this.mates.set(p.id, o = new Mate(this.scene)); o.dress(p); o.show(dt, s, env.view);

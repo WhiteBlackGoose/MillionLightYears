@@ -521,7 +521,7 @@ function otherCharge(m) {
 // Who else of the crew is outside under the open sky, for the attackers.
 function crewOut() {
   if (!nb?.terrain) return null; const l = [];
-  for (const [id, p] of multi.peers) { const n = p.now; if (!n || n.k !== 'walk' || n.b !== nb.name || n.f & (FLAG.cave | FLAG.dive)) continue; const pos = V().fromArray(n.p), r = n.f & FLAG.rover; pos.addScaledVector(pos.clone().normalize(), r ? 1.1 : .95).applyQuaternion(nb.spinQ).add(nb.pos); l.push({ id, kind: r ? 'rover' : 'suit', pos, r: r ? 2.2 : .9 }); }
+  for (const [id, p] of multi.peers) { const n = p.now; if (!n || p.away || n.k !== 'walk' || n.b !== nb.name || n.f & (FLAG.cave | FLAG.dive)) continue; const pos = V().fromArray(n.p), r = n.f & FLAG.rover; pos.addScaledVector(pos.clone().normalize(), r ? 1.1 : .95).applyQuaternion(nb.spinQ).add(nb.pos); l.push({ id, kind: r ? 'rover' : 'suit', pos, r: r ? 2.2 : .9 }); }
   return l;
 }
 // Hostile and neutral craft, turrets and drones (hostiles.js).

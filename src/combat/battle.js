@@ -13,7 +13,7 @@ export function cleanEvent(e, host) {
   if (e.t === 'dead') return host && id(e.id) ? { t: 'dead', id: e.id } : null;
   if (e.t === 'shot') return (e.dom === 's' || e.dom === 'g') && v3(e.p) && v3(e.v, 1e6) && v3(e.col, 40) && num(e.w, 5) && num(e.len, 500) && num(e.life, 20) ? { t: 'shot', dom: e.dom, b: typeof e.b === 'string' ? e.b.slice(0, 60) : null, own: e.own ? 1 : 0, k: e.k | 0, p: e.p, v: e.v, col: e.col, w: e.w, len: e.len, life: e.life, stop: num(e.stop, 1e5) && e.stop > 0 ? e.stop : 0 } : null;
   if (e.t === 'ray') return (e.b === null || typeof e.b === 'string') && v3(e.p) && v3(e.e) && Math.hypot(e.p[0] - e.e[0], e.p[1] - e.e[1], e.p[2] - e.e[2]) < 3500 ? { t: 'ray', b: e.b === null ? null : e.b.slice(0, 60), p: e.p, e: e.e } : null;
-  if (e.t === 'beam') return typeof e.b === 'string' && v3(e.p) && v3(e.e) && Math.hypot(e.p[0] - e.e[0], e.p[1] - e.e[1], e.p[2] - e.e[2]) < 400 ? { t: 'beam', b: e.b.slice(0, 60), p: e.p, e: e.e } : null;
+  if (e.t === 'beam') return typeof e.b === 'string' && v3(e.p) && v3(e.e) && Math.hypot(e.p[0] - e.e[0], e.p[1] - e.e[1], e.p[2] - e.e[2]) < 600 ? { t: 'beam', b: e.b.slice(0, 60), p: e.p, e: e.e, w: e.w === 'roverlaser' ? e.w : undefined } : null;
   return null;
 }
 export const cleanWork = e => e?.t === 'work' && typeof e.id === 'string' && num(e.dt, 1) && e.dt > 0 ? { t: 'work', id: e.id, dt: e.dt } : null;
