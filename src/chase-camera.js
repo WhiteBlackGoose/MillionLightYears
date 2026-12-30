@@ -36,10 +36,12 @@ export function chaseView(walk,body,up,forward,contacts,dt) {
   // Riding the outside lift: a still view from beside the glass.
   if(walk.liftView && !walk.pov) return {position:walk.liftView.clone(),look:walk.pos.clone().sub(walk.liftView).normalize()};
   if(walk.pov && !walk.rover) {
-    const look=forward.clone().multiplyScalar(Math.cos(walk.pitch)).addScaledVector(up,Math.sin(walk.pitch));
+    const orbit=cameraOrbit(walk,dt), tilt=MathUtils.clamp(walk.pitch+(orbit?.pitch??0),-1.5,1.5);
+    if(orbit) forward=forward.clone().applyAxisAngle(up,orbit.yaw);
+    const look=forward.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(up,Math.sin(tilt));
     walk.boom=0;
     // Looking down, the head leans out over the chest plate.
-    const lean=Math.max(0,-Math.sin(walk.pitch));
+    const lean=Math.max(0,-Math.sin(tilt));
     return {position:walk.pos.clone().addScaledVector(up,-.1-.1*lean).addScaledVector(forward,.13+.22*lean),look,pov:true};
   }
   // First person in the rover: from the rider's visor, following the slope.

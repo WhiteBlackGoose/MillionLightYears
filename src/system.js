@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { rng, V } from './glsl.js';
 import { AU } from './core.js';
-import { shuffled } from './shuffle.js';
+import { shuffled, getWay } from './shuffle.js';
 import { makeName } from './galaxy.js';
 import { starRadius, starName, tempColor, starClass } from './stars.js';
 import { Terrain } from './terrain.js';
@@ -13,7 +13,7 @@ export const WEATHER = { clear: 'Clear', rain: 'Rain', storm: 'Thunderstorm', sn
 const LABEL = { terran: 'Temperate world', ocean: 'Ocean world', desert: 'Desert world', ice: 'Ice world', lava: 'Lava world', barren: 'Barren world', toxic: 'Toxic world', exotic: 'Exotic world', mesa: 'Canyon world', crystal: 'Crystal world', fungal: 'Fungal world', salt: 'Salt world', carbon: 'Carbon world', metal: 'Metal world', painted: 'Painted world', glow: 'Luminous world', sulfur: 'Sulphur world', gas: 'Gas giant', icegiant: 'Ice giant', asteroid: 'Asteroid' };
 function rocky(r, type, R, pos, sun, name, o = {}) {
   const seed = (r() * 1e9) | 0, big = Math.min(1, R / 6e6), k = r.range(.6, 1.5), hMaxBase = Math.min(5200, R * .00095 + 350);
-  const P = { key: 'k' + seed, R, seed, cont: hMaxBase * .55 * k, contF: r.range(1.1, 2.6), warp: r.range(.15, .6), bias: 0, ridge: hMaxBase * r.range(.35, .9), ridgeL: Math.min(R * .16, r.range(18000, 90000)), hill: r.range(.02, .07), dune: 0, terrace: 0, crater: 0, craterL: R * .55, craterMax: hMaxBase, spire: 0, canyon: 0, crack: 0, sea: 0, shape: 0 };
+  const P = { key: getWay() + seed, /* the workers keep height functions by it: the other way of shuffling gives other land for the same seed */ R, seed, cont: hMaxBase * .55 * k, contF: r.range(1.1, 2.6), warp: r.range(.15, .6), bias: 0, ridge: hMaxBase * r.range(.35, .9), ridgeL: Math.min(R * .16, r.range(18000, 90000)), hill: r.range(.02, .07), dune: 0, terrace: 0, crater: 0, craterL: R * .55, craterMax: hMaxBase, spire: 0, canyon: 0, crack: 0, sea: 0, shape: 0 };
   const b = { kind: 'rock', type, label: LABEL[type], name, pos, R, P, sunDir: V(), sunCol: V(1, 1, 1), weather: [], g: 9.81 * (R / 6.37e6) * r.range(.7, 1.3), solid: 1 };
   let pal, atm = null; const H = Math.max(3500, Math.min(17000, R * .0026)), h0 = r();
   const air = (tau, mie, cloud, cc = V(.95, .96, 1), press = 1) => ({ H, top: H * 8, tau, mie, cloud, cloudC: cc, cloudF: r.range(2.2, 4.5) * Math.max(.5, big), cloudH: H * r.range(.28, .5), press });
