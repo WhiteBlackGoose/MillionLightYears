@@ -296,25 +296,6 @@ function fitOutfit(){
   $('#pause').hidden=true;
   wardrobe.open(st.outfit);
 }
-$('#visit-wardrobe').onclick=()=>{
-  if(!inside)goInside('pilot');
-  if(!inside)return;
-  transit.close();
-  if(inside.eva)evaEnd(inside);
-  lock.reset();
-  Object.assign(inside,{buck:false,ride:null,gun:null,pitch:0,mx:0,my:0,boom:undefined});
-  inside.p.copy(NODES.wardrobe.p);
-  inside.v.set(0,0,0);
-  inside.q.identity();
-  mouse.x=mouse.y=0;
-  setPause(false);
-  toast('Wardrobe · E to change');
-};
-$('#visit-seat').onclick=()=>{
-  transit.close();
-  goInside('pilot');
-  setPause(false);
-};
 function settings(on) { $('#pause .menu').hidden = on; $('#pause .set').hidden = !on; $('#pause h1').textContent = on ? 'Settings' : 'Paused'; (on ? $('#pback') : $('#pset')).focus?.(); }
 function setPause(v) {
   if(v)cancelFreeLook();
@@ -322,8 +303,6 @@ function setPause(v) {
   if(v){
     showShipActions();
     settings(false);
-    $('#cabins').hidden=!!(dead || hole || gaze || CREW.frozen || P.state==='walk');
-    $('#visit-seat').hidden=!inside || inside.buck;
   }
   spreadSetting.hidden=!(v && P.state==='walk' && walk.rover && walk.burstMode);
   if(!spreadSetting.hidden)showSpread(walk.burstSpread);
@@ -887,7 +866,8 @@ function freeLookActor(){
 addEventListener('mousemove', e => {
   const actor=freeLookActor();
   if(!e.ctrlKey)unpinLook();
-  if(!phone && !(e.buttons&1)){ keys.handFire=keys.roverFire=false; if(actor?.orbit?.aim) endLook(actor); } // a release the page never heard of
+  // Never read e.buttons here: with the mouse captured Firefox says 0 while a
+  // button is down. Only mouseup and blur let go of the trigger.
   if(pressAt) pressAt.d+=Math.abs(e.movementX||0)+Math.abs(e.movementY||0);
   if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   if(actor?.orbit?.pinned)return;
