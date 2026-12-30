@@ -1745,4 +1745,12 @@ export default {
   "Enter · Back to your station": "Enter · Назад на станцию",
   "New Game": "Новая игра",
   "Together": "Вместе",
+  "Look from behind": "Вид сзади",
+  "Take the controls": "Взять управление",
+  "Leave the controls": "Отойти от управления",
+  "Gravity on": "Включить гравитацию",
+  "Gravity off": "Выключить гравитацию",
+  "A station does not land": "Станция не садится",
+  "The winch pulls you in": "Лебёдка тянет вас",
+  "Wait until": "Ждать до",
 };

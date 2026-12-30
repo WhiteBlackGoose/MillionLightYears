@@ -3,6 +3,7 @@
 import { GOODS, GEAR, RECIPES, SYSTEMS, PRICE, TRADED } from './goods.js';
 import { MISSIONS, VOICES } from './story.js';
 import { sum, room, whyNot } from './rules.js';
+import { picture } from './pictures.js';
 import { ENGINES, CREW, FOLK, JOBS, stage, STAGES } from './more.js';
 const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
 const S = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
@@ -12,7 +13,7 @@ const ORE = '<path d="M4 17l3-9 5-4 6 5 2 8-7 4z" fill="currentColor" fill-opaci
   circuit: '<rect x="7" y="7" width="10" height="10" rx="1.500"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/>', alloy: '<path d="M3 17l3-7h12l3 7zM8 10l2-5h4l2 5"/>', fibre: '<path d="M4 6c5 4 11-4 16 0M4 12c5 4 11-4 16 0M4 18c5 4 11-4 16 0"/>', cell: '<rect x="6" y="6" width="12" height="15" rx="2"/><path d="M10 6V3h4v3M13 9l-3 5h4l-3 4"/>', lens: '<path d="M12 3c5 5 5 13 0 18-5-5-5-13 0-18zM2 12h5M17 12h5"/>',
   pistol: '<path d="M3 7h17v4h-9l-1 3H8l-1.500 5.500H3L4.500 11 3 10z"/>', blast: '<path d="M2 9h5l2-2h9v7h-9l-1 4H5l1-4H2zM18 9h4v3h-4"/>', laser: '<path d="M2 9h10l2 2v3H8l-2 5H3l1-5H2zM16 12h2M20 12h2"/>', pulse: '<path d="M1.500 12h17v3h-8l-1 4H7l.5-4h-6zM8 12V8h7v4M20 13.500h3"/>', pack2: '<path d="M6 21V10a6 6 0 0 1 12 0v11zM9 6V3h6v3M9 14h6v4H9z"/>', deepscan: '<path d="M12 21v-8M5 10a8 8 0 0 1 14 0M8 12a4.500 4.500 0 0 1 8 0"/><circle cx="12" cy="14" r="1.500"/>',
   rover: '<path d="M2 14l4-5h9l6 4v3H2zM5 20h4M15 20h4"/>', bays: '<path d="M12 9l3 5H9zM10 11L4 9M14 11l6-2"/><circle cx="4" cy="7" r="2"/><circle cx="20" cy="7" r="2"/>', drive: '<path d="M9 3h6v6l4 6H5l4-6zM8 18l-1 3M12 18v4M16 18l1 3"/>' };
-export const sign = id => S(SHAPE[id] || ORE), colour = id => GOODS[id]?.c || '#bfe9ff', COIN = S('<circle cx="12" cy="12" r="8.500"/><path d="M9 16V8l3 4 3-4v8"/>');
+export const sign = id => picture(id) || S(SHAPE[id] || ORE), colour = id => GOODS[id]?.c || '#bfe9ff', COIN = S('<circle cx="12" cy="12" r="8.500"/><path d="M9 16V8l3 4 3-4v8"/>');
 const chip = (id, n, have) => `<span class="chip${have !== undefined && have < n ? ' lack' : ''}" style="--c:${colour(id)}" title="${GOODS[id].name}">${sign(id)}<i>${have === undefined ? n : `${Math.min(have, 999)}/${n}`}</i></span>`;
 const WHY = { ship: 'Only aboard', goods: 'Not enough material', locked: 'Not yet', owned: 'Yours', marks: 'Not enough marks', full: 'The pack is full', lab: 'Needs a laboratory at the station', medbay: 'Needs a medical bay at the station', beds: 'Needs one more bed', busy: 'Three jobs at a time' };
 export class GameUi {

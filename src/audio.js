@@ -22,6 +22,11 @@ export class Audio {
     motor.type='triangle'; motor.connect(hum).connect(out);
     hiss.start(); motor.start();
     this.surface={filter,jet,motor,hum};
+    // The air and the machines of one's own station, and one's breath in the suit outside it.
+    const loop=(type,q)=>{const s=x.createBufferSource(),b=x.createBiquadFilter(),g=x.createGain();s.buffer=nb;s.loop=true;b.type=type;b.Q.value=q;g.gain.value=0;s.connect(b).connect(g).connect(out);s.start(0,Math.random());return {b,g};};
+    const air=loop('bandpass',.5), breath=loop('bandpass',1.4), low=x.createGain(); air.b.frequency.value=340; breath.b.frequency.value=900; low.gain.value=0;
+    for(const [h,v] of [[49,.6],[98.4,.3],[147.3,.1]]){const o=x.createOscillator(),g=x.createGain();o.frequency.value=h;g.gain.value=v;o.connect(g).connect(low);o.start();} low.connect(out);
+    this.home={air,breath,low};
     this.next = x.currentTime + 4;
   }
   chord(k) { if (!this.x) return; (CH[k] || CH.star).forEach((h, i) => this.osc[i].forEach(o => o.frequency.setTargetAtTime(h * PITCH, this.x.currentTime, 1.2))); this.k = k; }
@@ -68,5 +73,11 @@ export class Audio {
     motor.frequency.setTargetAtTime((64+level*94+rover*66)*PITCH,t,.08);
     hum.gain.setTargetAtTime(.07*level+.055*rover,t,.06);
   }
+  // inside: 0..1 air and machines; suit: 0..1 breathing; t: seconds, for the breath.
+  station(inside, suit, now = 0) {
+    if (!this.home) return; const { air, breath, low } = this.home, t = this.x.currentTime, p = now % 4.2 / 4.2, k = p < .36 ? Math.sin(p / .36 * Math.PI) : p > .46 && p < .92 ? .75 * Math.sin((p - .46) / .46 * Math.PI) : 0;
+    air.g.gain.setTargetAtTime(.075 * inside, t, .25); low.gain.setTargetAtTime(.045 * inside, t, .3); breath.g.gain.setTargetAtTime(.16 * suit * k, t, .06); breath.b.frequency.setTargetAtTime(p < .42 ? 1150 : 720, t, .08); }
+  // A rush of air or a scrape: noise whose colour slides from a to b.
+  rush(a, b, dur = .5, vol = .2, q = 1) { if (!this.x) return; const x = this.x, t = x.currentTime, s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.03, dur / 4)); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f).connect(g); g.connect(this.out); g.connect(this.rev); s.start(t, Math.random()); s.stop(t + dur + .05); }
   mute() { if (!this.x) return; this.m = !this.m; this.out.gain.setTargetAtTime(this.m ? 0 : .5, this.x.currentTime, .1); return this.m; }
 }

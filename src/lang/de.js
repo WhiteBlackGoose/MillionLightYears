@@ -1745,4 +1745,12 @@ export default {
   "Enter · Back to your station": "Eingabe · Zurück zu deiner Station",
   "New Game": "Neues Spiel",
   "Together": "Zusammen",
+  "Look from behind": "Von hinten schauen",
+  "Take the controls": "Steuer übernehmen",
+  "Leave the controls": "Steuer verlassen",
+  "Gravity on": "Schwerkraft an",
+  "Gravity off": "Schwerkraft aus",
+  "A station does not land": "Eine Station landet nicht",
+  "The winch pulls you in": "Die Winde zieht dich heran",
+  "Wait until": "Warten bis",
 };

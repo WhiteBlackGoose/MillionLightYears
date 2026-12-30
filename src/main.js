@@ -741,7 +741,7 @@ function setAnchor(s) {
 // way from it, in the morning. A few seeds are tried until there is such a world.
 function beginStory(mode = 'story') {
   let b = null; for (let i = 0; i < 60 && !b; i++) { st.seed = (Math.random() * 1e9) | 0; setWay(st.gen); uni = new Universe(st.seed); stars.uni = uni; setGalaxy(uni.home); b = storyWorld(); }
-  gmap.setUniverse(uni); newMode = mode; homeFirst = mode === 'sandbox'; begin(true, b && { mark: stars.marks[0], body: b.name, name: b.name, label: b.label, how: 'landed', story: mode === 'story' });
+  gmap.setUniverse(uni); newMode = mode; homeFirst = mode === 'sandbox'; begin(true, b && { mark: stars.marks[0], body: b.name, name: b.name, label: b.label, how: mode === 'sandbox' ? 'far' : 'landed', still: mode === 'sandbox', story: mode === 'story' });
 }
 // Peaceful but for the outposts: threat 1 or 2.
 const storyWorld = () => buildSystem(stars.marks[0]).bodies.find(b => ['terran', 'mesa', 'fungal', 'exotic'].includes(b.type) && b.R > 1e6 && [1, 2].includes(threatOf(st.seed, b.name)) && outpostsOf(st.seed, b)[0]?.space === false) || null;
@@ -784,10 +784,10 @@ function spawn(saved, dest) { if (saved) play.load(st.game, multi.guest); else p
     const b = bodies.find(b => b.name === dest.body) || sys.main, lit = b.sunDir?.lengthSq() > .5;
     const n = lit ? b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .9) : V(.35, .25, 1); if (lit) n.y += .2; n.normalize();
     const k = { asteroid: 4, blackhole: 22, quasar: 26, pulsar: 40, nebula: 60, binary: 14, star: 7, gas: 3.4 }[dest.kind] || 2.7;
-    P.pos.copy(b.pos).addScaledVector(n, b.R * k); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b;
+    P.pos.copy(b.pos).addScaledVector(n, b.R * k); if (dest.still) { P.pos.copy(b.pos).addScaledVector(n, b.R * 2.1); m4.lookAt(b.pos, P.pos, V(0, 1, 0)); } else m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b; // a station begins at rest, the world under its floors
   }
   else { setAnchor(stars.marks[0]); const b = bodies.find(b => b.type === 'terran' && !b.moon), n = b.sunDir.clone().applyAxisAngle(V(0, 1, 0), .95); n.y = .22; n.normalize(); P.pos.copy(b.pos).addScaledVector(n, b.R * 2.7); m4.lookAt(P.pos, b.pos, V(0, 1, 0)); P.q.setFromRotationMatrix(m4); target = b; P.ref = b; }
-  F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); trip = null; picked = false; hold = null; EN.last = 0; EN.skip = true; setTimeout(setOrigin); P.w = 0; P.thr = .3; P.drift.set(0, 0, 0); P.hull = 100; P.state = 'fly'; P.inv = 3; galPos(); stars.update(gal, 0, px()); sky.bakeNow(stars, gal); envMap(); trails.reset();
+  F.set(0, 0, -1).applyQuaternion(P.q); head = null; lockCourse(); trip = null; picked = false; hold = null; EN.last = 0; EN.skip = true; setTimeout(setOrigin); P.w = 0; P.thr = dest?.still && !saved ? 0 : .3; P.drift.set(0, 0, 0); P.hull = 100; P.state = 'fly'; P.inv = 3; galPos(); stars.update(gal, 0, px()); sky.bakeNow(stars, gal); envMap(); trails.reset();
 }
 const px = () => post.scale * renderer.getPixelRatio() * innerHeight / 900;
 // The surroundings as the ship's metal reflects them. One generator for good: a
@@ -808,7 +808,7 @@ function goWarp(fn, dur = 2.6, sound = 'warp') { if (warp) return; warp = { t: 0
 let bt, tt;
 function banner(h, p, c) { if (phone) p = withoutKeys(p || ''); const b = $('#banner'); b.querySelector('h1').textContent = h; b.querySelector('p').textContent = p; b.style.setProperty('--c', c || '#f2ead9'); b.classList.add('on'); clearTimeout(bt); bt = setTimeout(() => b.classList.remove('on'), 4800); }
 let ear = null; // on the host: a guest at the controls hears of it too
-function toast(s) { if (ear?.(s)) return; if (phone && !(s = withoutKeys(s))) return; const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
+function toast(s) { if (ear?.(s)) return; if (phone && !(s = withoutKeys(s))) return; const t = $('#toast'); t.textContent = s.replace(/<sup>(.*?)<\/sup>/g, (_, d) => d.replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || (c === '-' || c === '−' ? '⁻' : c))); t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
 const specX = [6, 19, 34, 48, 62, 76, 92];
 $('#spectrum').innerHTML = LIGHTS.map((l, i) => `<i data-id="${l.id}" style="left:${specX[i]}%;--c:${l.hue}"></i>`).join('');
 function drawSpectrum() { const n = st.got.length; $('#speccap').textContent = n === 7 ? 'All seven lights: fall into the Heart' : `Lights gathered ${n} of 7`; document.querySelectorAll('#spectrum i').forEach(e => e.classList.toggle('on', st.got.includes(e.dataset.id))); const l = LIGHTS.find(l => l.id === st.got.at(-1)); ship.glow.value.copy(l ? C(l.hue) : V(1, .68, .35)); }
@@ -923,7 +923,7 @@ addEventListener('mousemove', e => {
 document.addEventListener('mouseleave', () => { mouse.x = mouse.y = 0; });
 addEventListener('blur', () => { cancelFreeLook(); look.on = look.pinned = false; steerT = -1; for (const k in keys) keys[k] = false; mouse.down = false; mouse.x = mouse.y = 0; });
 addEventListener('mousedown', e => {
-  if (phone) return;
+  if (phone || home && !home.helm) return;
   // The admin menu takes the mouse: no steering, firing or pointer lock.
   if (!$('#admin').hidden) return;
   // On the hologram a click goes there: to what the cross is at, or, with a free pointer, to what is under it.
@@ -952,7 +952,7 @@ addEventListener('mousedown', e => {
   }
   if (e.button === 2 && mode === 'flight') { if (!inside && (P.state === 'fly' || P.state === 'descend') && !paused && !dead && !warp && !gaze && helpHidden()) { if (act('steer', cursorDir(true).toArray())) steerT = 0; } return; } mouse.down = true; gmap.moved = 0; if (e.button === 0 && mode === 'flight' && P.state !== 'walk' && !inside && !paused && !dead && !gaze && helpHidden()) { look.on = true; look.pinned = false; look.moved = 0; } if (mouseLooks()) lockPtr(); });
 addEventListener('mouseup', e => {
-  if (phone) return;
+  if (phone || home && !home.helm) return;
   if(e.button===0) keys.roverFire=keys.handFire=false; if(e.button===2) keys.rcRocket=false;
   if(e.button===2 && windT){ throwIt(); pressAt=null; return; }
   // A click, not a drag: take what one looks at, or put down what one holds.
@@ -963,11 +963,12 @@ addEventListener('mouseup', e => {
     if(look.on)look.pinned=e.ctrlKey;
   }
   if (e.button === 2) steerT = -1; else if (e.button === 0) { if (look.on && (look.moved || 0) < 5 && mode === 'flight' && P.state === 'fly' && !inside && !paused && helpHidden()) { const hv = pickHover(); if (!hv || hv.b === nb) pickSite(); } look.on = false; }  const was = mouse.down; mouse.down = false; if (was && mode === 'map' && !warp && helpHidden() && e.button === 0) gmap.click(); });
-addEventListener('dblclick', () => { if (phone) return; if (mode === 'map') gmap.dbl(); else if (mode === 'flight' && P.state === 'fly' && !paused && !dead && !warp && !gaze && helpHidden() && !inside) { const hv = pickHover(); if (hv?.b && hv.b === nb && pickSite()) return; const was = target; choose(pickHover()); if (glide && target !== was) { glide = false; toast('Autopilot off, new waypoint: ' + target.name); } } });
+addEventListener('dblclick', () => { if (phone || home && !home.helm) return; if (mode === 'map') gmap.dbl(); else if (mode === 'flight' && P.state === 'fly' && !paused && !dead && !warp && !gaze && helpHidden() && !inside) { const hv = pickHover(); if (hv?.b && hv.b === nb && pickSite()) return; const was = target; choose(pickHover()); if (glide && target !== was) { glide = false; toast('Autopilot off, new waypoint: ' + target.name); } } });
 const turnSurvey = (dx, dy) => { const S = inside.survey; S.yaw -= dx * .005; S.pitch = THREE.MathUtils.clamp(S.pitch + dy * .005, -1.6, 1.3); };
 const look = { on: false, pinned: false, yaw: 0, pitch: 0, q: new THREE.Quaternion() }, camBase = new THREE.Quaternion();
 let wheelA=0,lastRoverScroll=-Infinity,scrollDirection=0;
 addEventListener('wheel',e=>{
+  if(home && !home.helm)return;
   const delta=e.deltaY*(e.deltaMode?30:1);
   if(areaBig && mode==='flight'){ areaMap.zoom(delta); return; }
   if(inside && transit.isOpen){ transit.step(delta<0?-1:1); return; }
@@ -1178,13 +1179,11 @@ function landStep(dt) { const L = land, b = L.b, R0 = P.pos.distanceTo(b.pos), u
   else { const left = hT - LH; want.copy(t).multiplyScalar(Math.min(6, ground * .6)).addScaledVector(u, -Math.max(1.3, Math.min(75, left * .42))); { const dv = want.clone().sub(v).multiplyScalar(1 - Math.exp(-dt * 2.2)); if (dv.length() > GENTLE * dt) dv.setLength(GENTLE * dt); v.add(dv); } turnNose(P.q, u, u, dt, L, .5); L.left = left; if (left < .25) { P.pos.copy(b.pos).addScaledVector(u, b.R + th + LH); P.w = 0; D.copy(F); site = null; touchDown(); return; } }
   ENG.copy(v).sub(v0).divideScalar(Math.max(dt, 1e-3)); P.w = v.length(); if (P.w > 1e-6) D.copy(v).divideScalar(P.w); { const st0 = P.pos.clone(); P.pos.addScaledVector(D, P.w * dt); const u2 = upAt(b, P.pos), g2 = b.R + b.terrain.height(u2) + LH * .9; if (P.pos.distanceTo(b.pos) < g2 && L.phase === 'go') P.pos.copy(b.pos).addScaledVector(u2, g2); } F.set(0, 0, -1).applyQuaternion(P.q); if (L.phase === 'down' || F.dot(u) > .8) ACC.lerp(V(0, 0, -(.45 + .4 * Math.min(1, P.w / 60))), 1 - Math.exp(-dt * 6)); }
 function showShipActions(){
-  const panel=$('#ship-actions');
-  panel.hidden=!!(dead || hole || !nb?.terrain || (P.state!=='landed' && P.state!=='walk'));
-  if (multi.guest) panel.hidden=true;
-  if(panel.hidden)return;
+  const off=!!(dead || hole || multi.guest || !nb?.terrain || home?.real || (P.state!=='landed' && P.state!=='walk'));
+  $('#recover-ship').hidden=$('#evening').hidden=off;
+  if(off)return;
   const b=nb,pose=validLanding(P.landing,b,LEGS)?P.landing:null;
   const site=pose?V().fromArray(pose.ship).normalize():upAt(b,P.pos).applyQuaternion(b.terrain.qi);
-  $('#ship-location').textContent=b.name;
   $('#recover-ship').onclick=()=>{
     if(!paused || b!==nb)return;
     fixLanding(b,site,pose?new THREE.Quaternion().fromArray(pose.orientation):null);
@@ -1193,21 +1192,13 @@ function showShipActions(){
     setPause(false);
     toast('Ship recovered at the landing site');
   };
-  $('#evening').hidden=P.state!=='landed' && P.state!=='walk';
-  if(P.state!=='landed' && P.state!=='walk'){
-    $('#sun-angle').textContent='Remote access';
-    return;
-  }
   // On foot the sun is forecast where the walker is (the rover can be far from the ship).
   const here=P.state==='walk'?upAt(b,walk.pos).applyQuaternion(b.terrain.qi):site;
   const times=forecastEvening(b,here,st.earthT);
-  $('#sun-angle').textContent=`Sun ${times.degrees.toFixed(1)}°`;
   for(const name of ['sunrise','sunset','dusk']){
     const button=$('#wait-'+name),seconds=times[name];
     button.disabled=seconds===null;
-    const angle=name==='dusk'?'−6°':'0°';
-    button.querySelector('small').textContent=button.disabled
-      ?`None in the next ${span(times.horizon)}`:`${angle} · in ${span(seconds)}`;
+    button.querySelector('small').textContent=button.disabled?'–':span(seconds);
     button.onclick=()=>{
       if(!paused || b!==nb || (P.state!=='landed' && P.state!=='walk') || !seconds)return;
       setPause(false);
@@ -1279,7 +1270,7 @@ const beside = I => { I.buck = false; I.p.copy(CAPS).add(V(1.6, -1.9, 1.9)); I.b
 // One seat, one pilot: once a frame, whatever brought one here.
 function seatStep() {
   if (P.state === 'walk' || inside) outFrom = null; if (dead || warp || hole) return; if (gaze && multi.remote) endGaze();
-  const sits = P.state !== 'walk' && (inside ? inside.buck : !outFrom && !(gaze && gazeFrom)); if (multi.seat(sits)) return;
+  const sits = home?.real ? home.helm : P.state !== 'walk' && (inside ? inside.buck : !outFrom && !(gaze && gazeFrom)); const sat = multi.seat(sits); if (sat) homeWait = 0; if (sat) return; if (home?.real) { if (home.helm && (homeWait ||= performance.now()) && performance.now() - homeWait > 1200) { homeWait = 0; home.steer(false); multi.hint(true); } return; } // somebody else flies: a moment for them to get up
   if (inside) beside(inside); else outFrom = beside(newBody()); multi.hint(true);
 }
 function leaveInside() { inside = null; setAboard(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); camBase.copy(P.q); }
@@ -1345,7 +1336,7 @@ const leadEl = document.createElement('div'); leadEl.id = 'lead'; document.body.
 // What flies about the ship, in its own metres (the defence hub shows it).
 const contacts = () => { if (!HOST.on) return []; const q = ship.group.quaternion.clone().invert(); return bots.contacts(P.pos).map(c => { const v = plan(c.v.applyQuaternion(q)); return { x: v.x, y: v.y, z: v.z, hostile: c.hostile, far: c.far, kind: c.kind }; }); };
 let foeNear = false, foeT = 0; const nearFoe = () => { const t = performance.now(); if (t > foeT) { foeT = t + 250; foeNear = scopeSurvey(contacts()).alarm; } };
-const plan = v => v.set(v.x, -v.z, v.y);
+const plan = v => v.set(v.x, -v.z, v.y), DECKS = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2), homeQ = new THREE.Quaternion(); // the decks lie across the way of flight
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 const rack = new Rack(), rcTurn = { x: 0, y: 0 }; let rackVer = -1;
 const bays = new Bays(), rcView = new RcView(document.body), rcMates = new Map(), homing = []; let rc = null, rcEnd = 0, rcTold = 0, bayTold = 0, bayVer = -1, rcVoice = null;
@@ -1773,7 +1764,7 @@ function simulate(dt) {
   if (P.state === 'fly' && !hole && !dead && !gaze && !glide) { let best = null, bd = 1; for (const b of bodies) if (b.parent && (b.kind === 'rock' || b.kind === 'gas')) { const q = b.pos.distanceTo(P.pos) / Math.max(arrive(b) * 3, b.R * 6); if (q < bd) { bd = q; best = b; } } if (best !== autoNear) { autoNear = best; if (best && best !== P.ref) matchRef(best, true); } } Wlim = Math.max(1, Math.max(nearD, 1) * .25 / (Math.max(P.w, 1) * dt));
   // air
   const atm = nb?.atm, h = nb ? P.pos.distanceTo(nb.pos) - nb.R : 0, dens = atm ? Math.exp(-Math.max(h, 0) / atm.H) : 0, inAir = atm && h < atm.top;
-  const man = ctl && (!!rem || !inside && mode === 'flight' && helpHidden() && !multi.passenger), stick = rem || (man && fingers ? fingers.stick : IDLE); if (rem) steerT = rem.s ? .3 : -1; else if (multi.passenger) steerT = -1;
+  const man = ctl && (!!rem || !inside && !homeAway() && mode === 'flight' && helpHidden() && !multi.passenger), stick = rem || (man && fingers ? fingers.stick : IDLE); if (rem) steerT = rem.s ? .3 : -1; else if (multi.passenger) steerT = -1;
   if (man) { if (steerT >= 0) { steerT += dt; if (steerT > .25) head = rem ? V().fromArray(rem.d) : cursorDir(false); } if (PK.ArrowLeft) yaw = 1; if (PK.ArrowRight) yaw = -1; if (PK.ArrowUp) pitch = 1; if (PK.ArrowDown) pitch = -1; if (stick.x || stick.y) { yaw = -stick.x; pitch = stick.y; } if (pitch || yaw) { head = null; if (glide) glide = false; } roll = (PK.KeyA ? 1 : 0) - (PK.KeyD ? 1 : 0); if (PK.KeyW) P.thr = Math.min(1, P.thr + dt * .7); if (PK.KeyS) P.thr = Math.max(0, P.thr - dt * .7); }
   let escW = null; if (escapeG && (P.state !== 'fly' || gaze || dead)) escapeG = null; if (escapeG) escW = escapeStep();
   // Holding W at full throttle boosts (as Shift used to): past the
@@ -2011,6 +2002,7 @@ function camera(dt, move) { ear = null;
     astronaut.wake.update(dt,suit,walk.velocity.clone().addScaledVector(up,walk.vy),pressure);
     astronaut.wake.points.visible &&= suit.visible;
   }
+  else if (homeAway()) { eul.set(0, 0, P.roll); camQ.copy(P.q).multiply(dq.setFromEuler(eul)); homeQ.copy(camQ).multiply(DECKS); home.frame(dt); const c = home?.pic.cam; if (!c) return; cam.quaternion.copy(homeQ).multiply(c.quaternion); A.copy(c.position).applyQuaternion(homeQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
   else if (inside?.survey) surveyView(dt);
   else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && mode === 'flight'; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
     // The planet pulls from where it is, as hard as it is near (station/felt.js).
@@ -2060,18 +2052,19 @@ function camera(dt, move) { ear = null;
     if ((inn.tt -= dt) < 0) { inn.tt = .25; const [n, un] = speedText(P.w); inn.text([P.state === 'landed' ? `Landed on ${nb?.name}` : `${n} ${un}`, hold ? `Gear ${gearName(hold.n)}, ${hold.t}` : glide ? 'Autopilot' : 'Manual', `Waypoint: ${target?.name || 'none'}`, `Felt gravity ${gees(gI.length())}`, `Energy spent: ${si(st.spent || 0, 'J').replace(/<sup>/g, '^').replace(/<[^>]+>/g, '')}`]); }
     cam.quaternion.copy(cabinQ).multiply(qc); A.set(eye.x, eye.z, -eye.y).applyQuaternion(camQ); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); }
   else if (gaze && target && !target.star) { if (!gz) { const l = target.sunDir && target.sunDir.lengthSq(); const d = P.pos.clone().sub(target.pos); gz = { a: l ? Math.atan2(target.sunDir.x, target.sunDir.z) + .8 : Math.atan2(d.x, d.z), p: 0 }; } gz.a += dt * .05; gz.p += dt * .1; const D = target.kind === 'rock' ? target.R * 2.6 : arrive(target) * 1.15; camPos.set(Math.sin(gz.a) * D, D * (.16 + .12 * Math.sin(gz.p)), Math.cos(gz.a) * D).add(target.pos); m4.lookAt(camPos, target.pos, V(0, 1, 0)); cam.quaternion.setFromRotationMatrix(m4); P.w = 0; P.pos.copy(camPos); P.q.copy(cam.quaternion); }
-  else { const tall = nb && (P.state === 'landed' || (P.state === 'descend' && land && (land.phase === 'down' || F.dot(upAt(nb, P.pos)) > .55)) || (leaving && alt < 800)); if (tall) { const u = upAt(nb, P.pos), hh = (land?.h || V(1, 0, 0).applyQuaternion(P.q)).clone(); hh.addScaledVector(u, -hh.dot(u)); if (hh.lengthSq() < .01) hh.set(1, 0, 0).applyQuaternion(P.q).addScaledVector(u, -u.x); hh.normalize().addScaledVector(u, P.state === 'landed' ? -.02 : -.12); m4.lookAt(V(), hh, u); camQ.setFromRotationMatrix(m4); } else camQ.copy(P.q); camBase.slerp(camQ, 1 - Math.exp(-dt * 5.5)); if (!look.on && !look.pinned) { look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.exp(-dt * 4); look.pitch *= Math.exp(-dt * 4); } look.q.setFromEuler(eul.set(look.pitch, look.yaw, 0, 'YXZ')); eul.order = 'XYZ'; cam.quaternion.copy(camBase).multiply(look.q); A.set(0, tall ? 1.2 : 3.4, tall ? 15 : 19).multiplyScalar(SCALE).applyQuaternion(cam.quaternion); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); if (nb?.terrain && alt < 400) { const u = upAt(nb, camPos), g = nb.R + nb.terrain.height(u) + 1.2, d = camPos.distanceTo(nb.pos); if (d < g) { camPos.addScaledVector(u, g - d); shipRel.addScaledVector(u, d - g); } } }
+  else { const tall = nb && (P.state === 'landed' || (P.state === 'descend' && land && (land.phase === 'down' || F.dot(upAt(nb, P.pos)) > .55)) || (leaving && alt < 800)); if (tall) { const u = upAt(nb, P.pos), hh = (land?.h || V(1, 0, 0).applyQuaternion(P.q)).clone(); hh.addScaledVector(u, -hh.dot(u)); if (hh.lengthSq() < .01) hh.set(1, 0, 0).applyQuaternion(P.q).addScaledVector(u, -u.x); hh.normalize().addScaledVector(u, P.state === 'landed' ? -.02 : -.12); m4.lookAt(V(), hh, u); camQ.setFromRotationMatrix(m4); } else camQ.copy(P.q); camBase.slerp(camQ, 1 - Math.exp(-dt * 5.5)); if (!look.on && !look.pinned) { look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.exp(-dt * 4); look.pitch *= Math.exp(-dt * 4); } look.q.setFromEuler(eul.set(look.pitch, look.yaw, 0, 'YXZ')); eul.order = 'XYZ'; cam.quaternion.copy(camBase).multiply(look.q); A.set(0, tall ? 1.2 : 3.4, tall ? 15 : 19).multiplyScalar(home?.real ? home.span : SCALE).applyQuaternion(cam.quaternion); camPos.copy(P.pos).add(A); shipRel.copy(A).negate(); if (nb?.terrain && alt < 400) { const u = upAt(nb, camPos), g = nb.R + nb.terrain.height(u) + 1.2, d = camPos.distanceTo(nb.pos); if (d < g) { camPos.addScaledVector(u, g - d); shipRel.addScaledVector(u, d - g); } } }
   if (photo && P.state !== 'walk' && !inside) { const u = nb?.terrain ? upAt(nb, P.pos) : V(0, 1, 0).applyQuaternion(P.q), v = photo(u); camPos.copy(v.position); cam.quaternion.setFromRotationMatrix(m4.lookAt(V(), v.look, v.up || u)); shipRel.copy(P.pos).sub(camPos); }
   if(P.state==='landed' && walk.parked && nb?.terrain)showParked(parkedPose(walk.parked,nb,exterior,dt),nb,dt);
   if (P.state === 'walk' || (gaze && !inside)) shipRel.copy(P.pos).sub(camPos); camMove.copy(camPos).sub(lastCam); lastCam.copy(camPos); if (P.pos.length() > 1e14) camMove.copy(move); if (camMove.length() > 1e5) camMove.setLength(60);
-  ship.group.visible = !dead && (!gaze || !!inside); ship.group.position.copy(shipRel); { const on = (P.state === 'fly' || P.state === 'descend') && !gaze && !dead, accG = on && !hole ? ACC.length() : 0, liftW = 0; if (takeT > 0) ACC.z = Math.min(ACC.z, -.95);  takeT = Math.max(0, takeT - dt); THR = Math.max(accG, GH.acc.length() * .8, liftW * .55);
+  ship.group.visible = !dead && !home?.real && (!gaze || !!inside); ship.group.position.copy(shipRel); { const on = (P.state === 'fly' || P.state === 'descend') && !gaze && !dead, accG = on && !hole ? ACC.length() : 0, liftW = 0; if (takeT > 0) ACC.z = Math.min(ACC.z, -.95);  takeT = Math.max(0, takeT - dt); THR = Math.max(accG, GH.acc.length() * .8, liftW * .55);
     elevStep(dt); const accAll = ACC.clone().add(GH.acc); ship.animate(dt, { legs: legGround.length ? legGround : null, acc: accAll, bank: on ? P.roll : 0, state: P.state, alt: nb?.terrain ? alt : 1e9, w: P.w, rel: hole ? 1 : Math.min(1, Math.max(0, (gamma - 1.05) / 1.5)), lift: 0, final: P.state === 'descend' && land && (land.phase === 'down' || F.dot(upAt(land.b, P.pos)) > .7) && alt < 1200 || (leaving && alt < 340), g: gearAt(P.w), ...shipSun() }); kickF += (Math.max(0, -ACC.z) - kickF) * Math.min(1, dt * 3); if (accG > .55) shake = Math.max(shake, accG * .22);
     const bI = nb?.terrain && alt < 520 && F.dot(upAt(nb, P.pos)) > .6 ? Math.min(1.3, Math.max(0, -ACC.z) * 1.8) * (1 - Math.max(0, alt * 13 / SCALE - 34) / 136) : 0; blast.mesh.scale.setScalar(.36 * SCALE); blast.u.uI.value += (bI - blast.u.uI.value) * Math.min(1, dt * 4); blast.mesh.visible = blast.u.uI.value > .01 && !dead; if (blast.mesh.visible) { const u = upAt(nb, P.pos), day = Math.max(.06, Math.min(1, u.dot(nb.sunDir) * 1.6 + .3)); const wet = nb.P.sea && nb.terrain.raw(u) < 0; blast.u.uC.value.copy(wet ? V(.85, .9, .95) : nb.B ? nb.B[0].clone().lerp(V(.6, .6, .6), .4) : nb.pal[0]).multiplyScalar(day); blast.mesh.position.copy(ship.group.position).addScaledVector(u, -Math.max(0, alt - .4)); blast.mesh.quaternion.setFromUnitVectors(V(0, 1, 0), u); } }
   if (shake > .01) { ship.group.position.add(V().randomDirection().multiplyScalar(shake * .9)); shake *= Math.exp(-dt * 4); } ship.group.updateMatrixWorld();
-  trails.mesh.visible = P.state === 'fly' && !gaze && P.w < 900 && P.w > 3 && P.pos.length() < 1e14; if (trails.mesh.visible) trails.update(ship, camPos, move, dt); else trails.reset();
-  const dc = dust.u.uCam.value; dc.set(((dc.x + camMove.x) % 260 + 260) % 260, ((dc.y + camMove.y) % 260 + 260) % 260, ((dc.z + camMove.z) % 260 + 260) % 260); dust.u.uVel.value.copy(D).multiplyScalar(Math.min(P.w, 3000)); dust.mesh.visible = P.state === 'fly' && !gaze && P.w > 1; dust.u.uFrom.value = inside && !inside.eva && !inside.survey ? 30 : 8; // none in the rooms
+  if (home?.real) { if (home.helm) { homeQ.copy(P.q).multiply(dq.setFromEuler(eul.set(0, 0, P.roll))).multiply(DECKS); home.pic.cam.position.copy(shipRel).negate().applyQuaternion(homeQ.clone().invert()); home.frame(dt); } home?.pic.place(ship.group.position, homeQ); }
+  trails.mesh.visible = P.state === 'fly' && !home?.real && !gaze && P.w < 900 && P.w > 3 && P.pos.length() < 1e14; if (trails.mesh.visible) trails.update(ship, camPos, move, dt); else trails.reset();
+  const dc = dust.u.uCam.value; dc.set(((dc.x + camMove.x) % 260 + 260) % 260, ((dc.y + camMove.y) % 260 + 260) % 260, ((dc.z + camMove.z) % 260 + 260) % 260); dust.u.uVel.value.copy(D).multiplyScalar(Math.min(P.w, 3000)); dust.mesh.visible = P.state === 'fly' && !gaze && P.w > 1; dust.u.uFrom.value = inside && !inside.eva && !inside.survey || homeAway() && home.view === 'walk' ? 30 : 8; // none in the rooms
   // First person: a near plane close enough for the gloves.
-  { const n = walk.pov && (P.state === 'walk' || (inside && !inside.survey && !inside.buck && inside.gun == null)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
+  { const n = homeAway() && home.view !== 'orbit' || walk.pov && (P.state === 'walk' || (inside && !inside.survey && !inside.buck && inside.gun == null)) ? .015 : .1; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } }
   const fov = photo?.fov || (rc ? rc.D.lens : phone && cam.aspect < 1 ? 78 : scope.on ? scope.fov : 64); if (photo?.fov) cam.fov = fov + .1; post.u.uSpeed.value = kickF * .9; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * (scope.on || cam.fov < 45 ? 16 : 3)); cam.updateProjectionMatrix(); }
   cam.position.set(0, 0, 0); cam.updateMatrixWorld(); shared.uFwd.value.set(0, 0, -1).applyQuaternion(cam.quaternion);
   // light on the ship: by the star's real output and distance, softened as an eye would
@@ -2085,9 +2078,10 @@ function camera(dt, move) { ear = null;
   if (!inside || inside.eva) { const inn = ship.interior, close = inn.built && ship.group.visible && mode === 'flight' && ship.group.position.lengthSq() < 170 * 170, e = close ? ship.group.position.clone().negate().applyQuaternion(ship.group.quaternion.clone().invert()) : null;
     const any = inn.peek(e && V(e.x, -e.z, e.y), dt, !!inside); ship.clearPanes.value = close ? 1 : 0; inn.group.visible = any || !!inside; if (inn.car && !inside) inn.car.visible = false; }
   if (!inside || inside.survey) $('#grabdot').className = '';
-  cabinLamp.visible=!!inside && !inside.survey && inside.gun==null && !(inside.eva && !inLock(inside.p));
-  if(inside){
-    cabinLamp.position.set(0,1.1,.6).applyQuaternion(ship.interior.group.quaternion).applyQuaternion(camQ);
+  const indoors=homeAway() && home.view==='walk';
+  cabinLamp.visible=indoors || !!inside && !inside.survey && inside.gun==null && !(inside.eva && !inLock(inside.p));
+  if(inside || indoors){
+    cabinLamp.position.set(0,1.1,.6).applyQuaternion(DECKS).applyQuaternion(camQ);
     hemi.groundColor.set(0x4a4650);
     hemi.intensity=Math.max(hemi.intensity,.3);
   }else hemi.groundColor.set(0x2a2622);
@@ -2321,8 +2315,9 @@ let versus = null, versusOpening = false; async function openVersus() { if (vers
 let home = null, homeOpening = false; async function openHome(kind, create) {
   if (home || homeOpening || warp || dead || !play.world.w.homes[kind]) return; homeOpening = true; play.ui.show(false); freePtr(); for (const k in keys) keys[k] = false;
   try { const { Home } = await import('./home/index.js'); if (warp || dead) return; body.classList.add('at-home'); let next = null;
-    home = new Home({ renderer, post, audio, world: play.world, kind, touch: phone, me: multi.me, busy: () => play.ui.isOpen || paused, outfit: () => st.outfit, others: () => play.guests().map(o => ({ ...o, outfit: multi.crew?.peers?.get(o.id)?.outfit })), here: (p, yaw) => play.at(kind, p, yaw), craft: () => play.ui.show(true, 'make'), go: k => { if (!play.world.w.homes[k]) return; next = k; create = false; home.leave(); }, create, quit: () => $('#pexit').click(), other: () => { const k = kind === 'space' ? 'ground' : 'space'; if (!play.world.w.homes[k]) play.world.found(k, nb?.name, nb?.type); if (!play.world.w.homes[k]) return; next = k; create = true; home.leave(); }, battle: play.world.guest ? null : () => openClash('test'),
-      leave: () => { home = null; body.classList.remove('at-home'); try { saveNow(); } catch (e) { console.error(e); } if (next) openHome(next, create); else { if (play.world.mode === 'sandbox' && !phone) toast('Enter · Back to your station'); if (!phone) lockPtr(); } } });
+    const real = kind === 'space' && P.state === 'fly' && !hole && scene.environment ? { scene } : null;
+    home = new Home({ renderer, post, audio, world: play.world, kind, touch: phone, me: multi.me, real, g: kind === 'ground' && grounded() ? nb?.g : 9.81, weight: had => { const cq = P.q.clone().invert(), own = v => plan(v.clone().applyQuaternion(cq)), p = own(PULL); return real ? weight(p, own(FELT).sub(p), had) : null; }, helm: real ? helmHome : null, elsewhere: () => mode !== 'flight' || paused || !helpHidden() || tut.on, busy: () => play.ui.isOpen || paused, outfit: () => st.outfit, others: () => play.guests().map(o => ({ ...o, outfit: multi.crew?.peers?.get(o.id)?.outfit })), here: (p, yaw) => play.at(kind, p, yaw), craft: () => play.ui.show(true, 'make'), go: k => { if (!play.world.w.homes[k]) return; next = k; create = false; home.leave(); }, create, quit: () => $('#pexit').click(), other: () => { const k = kind === 'space' ? 'ground' : 'space'; if (!play.world.w.homes[k]) play.world.found(k, nb?.name, nb?.type); if (!play.world.w.homes[k]) return; next = k; create = true; home.leave(); }, battle: play.world.guest ? null : () => openClash('test'),
+      leave: () => { home = null; giveBody(); audio.station(0, 0); body.classList.remove('at-home', 'at-helm'); audio.propulsion(0, 0); camBase.copy(P.q); try { saveNow(); } catch (e) { console.error(e); } if (next) openHome(next, create); else { if (play.world.mode === 'sandbox' && !phone) toast('Enter · Back to your station'); if (!phone) lockPtr(); } } });
     if (import.meta.env.DEV && window.__g) window.__g.home = home;
   } catch (e) { console.error(e); body.classList.remove('at-home'); home = null; toast('Could not be opened. Try again'); } finally { homeOpening = false; } }
 // A fight of stations within the story: one's own against the Choir's (versus/). The ship waits as at home.
@@ -2335,10 +2330,17 @@ let clash = null, clashOpening = false; async function openClash(id) {
 function clashFrame(dt, now) { clock.value += dt; if (multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } if (!clash) return; const u = post.u; u.uHeat.value = u.uBend.value = u.uSpeed.value = u.uWarp.value = 0; play.time(dt); clash.frame(dt, now); }
 // How far the engine carries one, in the story: the autopilot refuses what is too far.
 function inReach() { const s = target?.star; if (!s) return true; const ly = starRel(s, V()).distanceTo(P.pos) / LY, other = !!(s.G && s.G !== cur); if (play.world.reach(ly, other)) return true; toast(other ? 'Another galaxy: only the fold engine gets there' : `Too far for this engine: ${ly < 100 ? ly.toFixed(1) : Math.round(ly).toLocaleString('en')} light years`); say('Out of reach.'); audio.tone(170, .2, .06, 'square', 120); return false; }
+// At the controls of one's own station: it flies as the ship does.
+let homeWait = 0, homeKept = null; // one's body aboard the ship, while one flies the station
+function keepBody() { if (inside) { homeKept = inside; leaveInside(); } }
+function giveBody() { if (!homeKept) return; inside = homeKept; homeKept = null; setAboard(true); inside.mx = inside.my = 0; }
+function helmHome(on) { if (on) keepBody(); else giveBody(); body.classList.toggle('at-home', !on); body.classList.toggle('at-helm', on); for (const k in keys) keys[k] = false; steerT = -1; mouse.x = mouse.y = 0; camBase.copy(P.q); look.on = look.pinned = false; look.yaw = look.pitch = 0; }
+const homeAway = () => !!home?.real && !home.helm; // in the station's rooms or outside it, not at its controls
 function homeFrame(dt, now) { clock.value += dt; if (multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } if (!home) return; if (dead || warp || hole) { home.leave(); if (!home) return; } const u = post.u; u.uHeat.value = u.uBend.value = u.uSpeed.value = u.uWarp.value = 0; u.uFlash.value.w = 0; play.homeStep(dt); home.frame(dt); }
 function frameBody(now) {
   if (clash) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; clashFrame(dt, now); return; }
-  if (home) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; homeFrame(dt, now); return; }
+  if (home?.real && (dead || hole || P.state !== 'fly' || warp && !home.helm)) home.leave();
+  if (home && !home.real) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; homeFrame(dt, now); return; }
   if (versus) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; versus.frame(dt, now); return; } fingers?.update(now);
   // The rooms are the same in every game: most of them stand before one presses Play.
   if (title.on && !phone && !loader.on && !ship.interior.built && ++titleFrames > 90 && titleFrames % 2) try { ship.interior.prepare(5); } catch (e) { console.error(e); }
@@ -2352,7 +2354,7 @@ function frameBody(now) {
     const recording=profile && !document.hidden && !warp;
     if(recording) profile.start(inside ? 'cabin' : P.state!=='walk' ? P.state :
       walk.rover ? 'rover' : walk.flying ? 'jets' : 'walk');
-    if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); playStep(dt); } else { trace.mark('early'); simulate(dt); trace.mark('sim'); laserStep(dt); trace.mark('laser'); botsStep(dt); trace.mark('bots'); hud(dt); playStep(dt); trace.mark('hud'); } }
+    if (mode === 'flight') { if (perf) { perf.time('sim', () => simulate(dt)); perf.time('laser', () => laserStep(dt)); perf.time('bots', () => botsStep(dt)); perf.time('hud', () => hud(dt)); playStep(dt); } else { trace.mark('early'); simulate(dt); trace.mark('sim'); laserStep(dt); trace.mark('laser'); botsStep(dt); trace.mark('bots'); hud(dt); if (homeAway()) play.homeStep(dt); else playStep(dt); trace.mark('hud'); } }
     if (multi.on) { seatStep(); keepApart(dt); multi.step(dt, now); if (wardrobe.active) { const g = astronaut.group; g.position.set(0, 0, 0); g.quaternion.identity(); g.visible = true; astronaut.view.free = null; wardrobe.render(dt); return; } }
     if(recording) profile.rendering();
     mist.prepare(renderer, post.rt);

@@ -564,3 +564,31 @@ export function builder(k) {
   k.pipe([[-.033,.026,-.11],[-.052,.001,-.137],[-.051,-.002,-.198],[-.033,.035,-.229]]
     .map(p=>new Vector3(...p)),.005,orange);
 }
+
+// The controls of the station: a desk one stands at, screens round it, a throttle, a stick and a ball that shows the way
+// of flight. The pilot stands at +z.
+export function helm(k) {
+  const lit=0x6fe6ff, warm=0xffb45e, V3=(x,y,z)=>new Vector3(x,y,z);
+  k.cyl(at(0,.05,-.05),.46,.42,.1,graphite,0,40); k.cyl(at(0,.115,-.05),.43,.43,.03,orange,0,40);
+  k.cyl(at(0,.45,-.08),.2,.15,.66,white,0,32); for(const y of [.26,.45,.64]) k.torus(at(0,y,-.08,Math.PI/2),.19-(y-.26)*.09,.012,black);
+  for(const s of [-1,1]) k.pipe([V3(s*.16,.12,-.2),V3(s*.24,.45,-.24),V3(s*.2,.8,-.2)],.026,orange,0,12);
+  k.soft(at(0,.86,.02,.3),1.06,.12,.52,white,.05); k.soft(at(0,.915,.04,.3),.94,.03,.42,black,.012);
+  k.soft(at(0,.83,.275,.3),1.1,.05,.05,graphite,.02);
+  for(const s of [-1,0,1]) { const m=at(s*.62,1.2,-.24+Math.abs(s)*.17,-.16,-s*.62); k.soft(m,.62,.42,.05,graphite,.03); k.soft(m.clone().multiply(at(0,0,.024)),.56,.36,.02,black,.012); const q=(x,y,w,h,c,g)=>k.box(m.clone().multiply(at(x,y,.036)),w,h,.004,c,g);
+    if(!s) { k.torus(m.clone().multiply(at(0,0,.037)),.13,.0035,lit,1.6); k.torus(m.clone().multiply(at(0,0,.037)),.075,.0025,lit,1.1); q(0,0,.3,.003,lit,1); q(0,0,.003,.3,lit,1); q(.05,.045,.02,.02,warm,2); }
+    else { for(let i=0;i<6;i++) q(-.2+i*.08,-.13+(.05+.1*Math.abs(Math.sin(i*2.1+s)))/2,.05,.05+.1*Math.abs(Math.sin(i*2.1+s)),i===3?warm:lit,1.1); for(let i=0;i<4;i++) q(-.09-(i%2)*.03,.135-i*.034,.3-(i%2)*.06,.01,lit,.7); }
+    k.pipe([V3(s*.5,.86,-.16+Math.abs(s)*.1),V3(s*.58,1,-.27+Math.abs(s)*.15)],.03,steel,0,12); }
+  k.cyl(at(.36,.96,.05,.3),.055,.06,.05,graphite,0,28); k.cyl(at(.36,1.04,.03,.12),.018,.016,.14,steel,0,16); k.soft(at(.36,1.13,.02,.12),.05,.09,.055,black,.02); k.ball(at(.36,1.18,.02),.013,orange,1.4);
+  k.box(at(-.36,.94,.05,.3),.1,.03,.22,graphite); k.box(at(-.36,.958,.05,.3),.014,.006,.19,warm,1.3); k.cyl(at(-.36,1,.01,-.25),.012,.012,.1,steel,0,14); k.soft(at(-.36,1.055,0,-.25),.11,.035,.045,orange,.015);
+  k.cyl(at(0,.945,.03,.3),.09,.1,.03,steel,0,40); k.torus(at(0,.965,.03,1.87),.088,.006,lit,2); for(const r of [[0,0],[1.57,0],[1.57,1.57]]) k.torus(at(0,1.075,.0,r[0],r[1]),.075,.0022,lit,1.6); k.ball(at(0,1.075,0),.018,warm,2);
+  for(let i=0;i<5;i++) k.box(at(-.16+i*.08,.915,.16,.3),.045,.02,.03,i===1?orange:steel,i===1?1.2:.15);
+}
+// The switch of the plates in the floors, on the wall: a lever that points up or down.
+function plates(k,on) {
+  const c=on?0x7dffd0:0xff9b55; k.soft(at(0,0,.02),.34,.52,.05,graphite,.04); k.soft(at(0,.02,.048),.28,.42,.02,black,.02); k.box(at(0,.21,.062),.2,.022,.006,c,2);
+  for(const s of [-1,1]) { k.box(at(s*.055,.01,.062),.018,.25,.02,steel); k.cyl(at(s*.13,.22,.05,Math.PI/2),.011,.011,.02,steel,0,6); k.cyl(at(s*.13,-.22,.05,Math.PI/2),.011,.011,.02,steel,0,6); }
+  const a=on?.75:-.75; k.pipe([new Vector3(0,.01,.06),new Vector3(0,.01-Math.sin(a)*.13,.06+Math.cos(a)*.13)],.014,steel,0,14); k.soft(at(0,.01-Math.sin(a)*.15,.06+Math.cos(a)*.15),.15,.04,.04,orange,.018);
+  for(let i=0;i<3;i++) { const y=-.135-i*.028+(on?0:.0); k.box(at(-.022,y,.062,0,0,-.6),.055,.009,.005,c,on?1.7:.35); k.box(at(.022,y,.062,0,0,.6),.055,.009,.005,c,on?1.7:.35); }
+}
+export function gravOn(k) { plates(k,true); }
+export function gravOff(k) { plates(k,false); }

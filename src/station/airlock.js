@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { LOCK } from './plan.js';
 import { Line, LINE } from './spacewalk.js';
 import { slab } from './body.js';
+import { Rope } from './rope.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ease = THREE.MathUtils.smootherstep;
-const AIR = 2.2, DOOR = 1.1, SIDES = 6;
+const AIR = 2.2, DOOR = 1.1;
 
 const PHASES = ['in', 'drain', 'open', 'fill'];
 export class Airlock {
@@ -35,9 +36,7 @@ export class Airlock {
     const N = 70, a = new Float32Array(N * 3); this.puffs = Array.from({ length: N }, (_, i) => ({ t: i / N, s: i % 2 ? 1 : -1, z: -10 + Math.random() * 3.6, k: Math.random() }));
     this.fogM = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 1.1, transparent: true, depthWrite: false, opacity: 0, color: 0xdcecf5 }); const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(a, 3)); this.fog = new THREE.Points(G, this.fogM); this.fog.frustumCulled = false; this.fog.visible = false; g.add(this.fog);
     // The line itself: a thin tube laid along the points of the chain.
-    const rows = this.rows = new Line(V(), V(1)).p.length, idx = []; for (let i = 0; i < rows - 1; i++) for (let j = 0; j < SIDES; j++) { const k = i * SIDES + j, l = i * SIDES + (j + 1) % SIDES; idx.push(k, l, k + SIDES, l, l + SIDES, k + SIDES); }
-    const L = new THREE.BufferGeometry(); L.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rows * SIDES * 3), 3)); L.setIndex(idx);
-    this.rope = new THREE.Mesh(L, new THREE.MeshStandardMaterial({ color: 0xff8a2a, roughness: .6, emissive: 0x7a2c00, emissiveIntensity: .7 })); this.rope.frustumCulled = false; this.rope.visible = false; this.st.group.add(this.rope); this.pose();
+    this.ropeOf = new Rope(new Line(V(), V(1)).p.length); this.rope = this.ropeOf.mesh; this.st.group.add(this.rope); this.pose();
   }
   // The same lock for the whole crew. Whoever worked it last owns it and tells
   // the others: [phase, inner, outer, air]. They follow, and end it if the owner is gone.
@@ -71,11 +70,7 @@ export class Airlock {
     const f = this.busy && this.air > 0 && this.air < 1 ? 1 : 0; this.fogM.opacity += (f * .3 - this.fogM.opacity) * Math.min(1, dt * 3); this.fog.visible = this.fogM.opacity > .01;
     if (this.fog.visible) { const p = this.fog.geometry.attributes.position; this.puffs.forEach((q, i) => { q.t = (q.t + dt * (.5 + q.k * .5)) % 1; p.setXYZ(i, q.s * (LOCK.w - .1 - q.t * (.7 + q.k * .7)), .15 + q.t * (.5 + 2.4 * q.k), q.z + Math.sin(q.t * 5 + i) * .3); }); p.needsUpdate = true; }
   }
-  drawLine() {
-    const L = this.line, m = this.rope; m.visible = !!L; if (!L) return; const { p } = L, P = m.geometry.attributes.position, N = m.geometry.attributes.normal, t = V(), u = V(1, .3, .2), w = V(); this.drum.rotation.x = L.L / .2;
-    for (let i = 0; i < p.length; i++) { t.copy(p[Math.min(p.length - 1, i + 1)]).sub(p[Math.max(0, i - 1)]); if (t.lengthSq() < 1e-8) t.set(0, 0, 1); t.normalize(); u.addScaledVector(t, -u.dot(t)); if (u.lengthSq() < 1e-4) u.set(t.y, -t.x, .1).addScaledVector(t, -.1 * t.z); u.normalize(); w.crossVectors(t, u);
-      for (let j = 0; j < SIDES; j++) { const a = j / SIDES * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = i * SIDES + j, x = u.x * c + w.x * s, y = u.y * c + w.y * s, z = u.z * c + w.z * s; N.setXYZ(k, x, y, z); P.setXYZ(k, p[i].x + x * .024, p[i].y + y * .024, p[i].z + z * .024); } }
-    P.needsUpdate = N.needsUpdate = true;
+  drawLine() { const L = this.line; this.ropeOf.draw(L?.p); if (L) this.drum.rotation.x = L.L / .2;
   }
 }
 export { LINE };
