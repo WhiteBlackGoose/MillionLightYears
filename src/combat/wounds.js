@@ -12,7 +12,7 @@ import { icon } from '../holo.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), ZERO = V();
 // Ship axes (metres) <-> station metres.
 const toStation = (v, q) => { v.applyQuaternion(q); return v.set(v.x, -v.z, v.y); }, toWorld = (v, q) => v.set(v.x, v.z, -v.y).applyQuaternion(q);
-const biteOf = a => 1.5 + a * 1.6; // what a bolt that costs the shield so much does to the section it strikes
+const biteOf = a => .4 + a * 1.6; // what a bolt that costs the shield so much does to the section it strikes
 
 export function wounds({ ship, laser, audio, HOST, place }) {
   const st = ship.interior, D = new ShipDamage({ solids: null }), q = ship.group.quaternion, qi = new T.Quaternion(), fx = laser.fx;

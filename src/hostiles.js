@@ -75,6 +75,9 @@ Object.assign(CLS, {
   nest: { name: 'Cinder outpost', post: true, hp: 1400, turn: 0, gun: { rate: 1, speed: 900, dmg: 4, range: 700, col: [11, 3, .6] } },
   forge: { name: 'Cinder foundry', post: true, hp: 4200, v: 0, sprint: 0, pd: .3, turn: 0, gun: { rate: 3, speed: 2600, dmg: 2.4, range: 7500, col: [11, 2.6, .5], w: .5, len: 60 } },
 });
+// How fast they are, all of them at once: one has to be able to follow and hit them.
+export const PACE = { ground: .5, space: .45 };
+for (const [k, c] of Object.entries(CLS)) if (c.sprint) { const g = ['hover', 'mite', 'lancer', 'crab'].includes(k), f = g ? PACE.ground : PACE.space; for (const q of ['v', 'sprint', 'acc', 'sacc']) c[q] *= f; c.turn *= .7; }
 // What comes over the ground at once: how many of what, and how likely.
 export const WAVES = [
   { w: 4, of: n => Array(n).fill('hover') }, { w: 3, of: n => Array(3 + n).fill('mite') },

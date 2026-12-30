@@ -682,12 +682,14 @@ function toBed() {
   const free = ship.interior.beds.filter(b => !others('in').some(o => Math.hypot(o.p.x - b.at.x, o.p.y - b.at.y, o.p.z - b.at.z) < 1.2)), b = free[Math.random() * free.length | 0] || ship.interior.beds[0]; if (!b) return;
   lieDown(I, b); lids.classList.remove('on'); if (rc) rcClose('home'); void lids.offsetWidth; lids.classList.add('on'); toast('Medical bay · U gets up');
 }
+// So many times what a raider's shot says it costs is what the hull stands.
+const SHIP_TOUGH = 8;
 function playerHit(a, dir, kind, h, by) {
   if (dead || warp) return;
   // Away from the ship one hears and sees it from there; it is hurt but never lost while it stands.
-  if (kind === 'ship' && P.state === 'walk') { harm.hit(a, h); return; }
+  if (kind === 'ship' && P.state === 'walk') { harm.hit(a / SHIP_TOUGH * 2, h); return; }
   flashC.set(1, .25, .15); flash = Math.max(flash, Math.min(.12, .03 + a * .015)); shake = Math.max(shake, Math.min(.8, a * .08)); audio.boom(Math.min(.45, .08 + a * .02), 260);
-  if (kind === 'ship') { if (P.inv > 0) return; shipHit(by || 'Raider', a); harm.hit(a, h); P.hull -= a; P.hitT = performance.now(); if (P.state === 'landed') P.hull = Math.max(20, P.hull); if (P.hull <= 0) die('shot'); return; }
+  if (kind === 'ship') { if (P.inv > 0) return; shipHit(by || 'Raider', a); harm.hit(a / SHIP_TOUGH * 2, h); P.hull -= a / SHIP_TOUGH; P.hitT = performance.now(); if (P.state === 'landed') P.hull = Math.max(20, P.hull); if (P.hull <= 0) die('shot'); return; }
   suitOf().hurt = 0;
   pain((by === 'Mite' ? 'Blown up by a ' : 'Shot by a ') + (by || 'drone').toLowerCase(), kind === 'rover' ? a * .45 : a);
   if (bots.hurtSuit(kind === 'rover' ? a * .45 : a)) {
