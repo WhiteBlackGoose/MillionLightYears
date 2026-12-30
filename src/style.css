@@ -708,7 +708,7 @@ body.versus #title,body.versus #hud{display:none!important}
 @media (max-height:640px){#versus.menu header{top:70px}#versus.menu header h1{font-size:38px}#versus .vs-cols{top:180px}}
 
 /* One's own station (home/) */
-body.at-home #hud,body.at-home #solar,body.at-home #goal{display:none!important}
+body.at-home #hud>:not(#visor,#toast),body.at-home #shipmap,body.at-home #solar,body.at-home #goal{display:none!important}
 #home{position:fixed;inset:0;z-index:20;color:#fff;font:14px/1.45 var(--ui,inherit);touch-action:none;user-select:none}#home .ico{width:20px;height:20px;flex:none}
 #home{cursor:default}#home button{font:inherit;color:inherit;border:0;background:#0b1018d9;border-radius:12px;cursor:pointer;display:flex;align-items:center;gap:8px;padding:9px 13px}#home button:hover{background:#22304a}#home button:focus-visible{outline:2px solid #ffb45e;outline-offset:1px}#home b{font-weight:500}#home kbd{font:500 12px/1 var(--mono);background:#ffffff26;border-radius:5px;padding:4px 7px}
 #home .hm-top{position:absolute;left:50%;top:16px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:none}#home .hm-top span{display:flex;gap:7px;align-items:center;background:#0b1018c4;border-radius:11px;padding:7px 12px;font-variant-numeric:tabular-nums}#home .hm-top .bad{background:#7a2016e0}
@@ -763,3 +763,6 @@ body.at-home #touch,body.at-home #quest,body.at-home #banner{display:none!import
 .ico.mat{display:inline-block;background-image:url(./pictures/goods.webp);background-size:800% 400%;background-repeat:no-repeat}
 #pack .chip .ico.mat,#home .chip .ico.mat{width:26px;height:26px;margin:-3px 0}#pack li .ico.mat{width:52px;height:52px}#pack .pic .ico.mat{width:58px;height:58px;margin:-6px 0}#pack .thin .pic .ico.mat{width:38px;height:38px;margin:-2px 0}#finds .ico.mat{width:36px;height:36px;margin:-6px 0}
 #home.create .hm-hint{top:auto;bottom:78px}
+#home .hm-sw.lamps{grid-template-columns:repeat(9,1fr)}#home .hm-sw.lamps button{aspect-ratio:1;height:auto;padding:0;border-radius:50%;background:radial-gradient(circle,#fff 8%,var(--l) 34%,color-mix(in srgb,var(--l) 30%,#0b1018) 72%);box-shadow:0 0 12px -2px var(--l)}#home .hm-win.power{display:flex;gap:8px;margin:8px 0 10px}#home .hm-win.power button{flex:1;justify-content:center}
+body.at-home #hud{z-index:21;pointer-events:none;opacity:1}
+@media (min-width:821px){#home:not([data-view=orbit]) .hm-seg{left:18px;transform:none}#home:has(.hm-seg):not([data-view=orbit]) .hm-top{left:18px;transform:none}}

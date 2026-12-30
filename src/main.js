@@ -584,13 +584,13 @@ const lackOf = { hp: [lack.querySelector('.hp'), 65], o2: [lack.querySelector('.
 const vitals = new Vitals();
 function drawLack() { const s = suitOf(), on = mode === 'flight' && !dead && !warp && !paused; { const t = performance.now(); playVitals(vitals.step(Math.min(.5, (t - (vitals.at ?? t)) / 1000), { hp: bots.suit.hp, o2: s.o2, food: s.food, power: s.power }, on), audio, say); vitals.at = t; } for (const [k, v] of [['hp', bots.suit.hp], ['o2', s.o2], ['food', s.food]]) { const [e, from] = lackOf[k], w = on ? Math.max(0, Math.min(1, 1 - v / from)) : 0, t = w > .01 ? (.45 + .55 * Math.min(1, w * 1.3)).toFixed(2) : '0'; if (e.dataset.k === t) continue; e.dataset.k = t; e.style.setProperty('--k', t); e.classList.toggle('on', t !== '0'); e.classList.toggle('bad', w > .6); } }
 function suitStep(dt) {
-  const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
+  const s = suitOf(), out = !home && P.state === 'walk' && !inside && nb, eva = home ? home.view === 'eva' && home.kind === 'space' : evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
   const d = stepSuit(s, dt, { aboard: !out && !eva, rover: out && !!walk.rover, breathable: !!around?.breathable, temp: around?.temp, radiation: around?.radiation, lamp: !!walk.torch, fight: out && bots.inFight() }, bots.suit.hp);
   st.suit = { o2: s.o2, power: s.power, rover: s.rover, food: s.food, kit: s.kit, gen: s.gen, ration: s.ration };
   if (d > 0) bots.suit.hp = Math.min(100, bots.suit.hp + d);
   if (d < 0) pain(!out && !eva && s.food <= 0 ? 'Hunger' : s.o2 <= 0 ? 'No air left' : s.power <= 0 ? 'Suit without power' : around?.radiation > 60 ? 'Radiation' : around?.temp > 45 ? 'Heat' : around?.temp < -10 ? 'Cold' : 'Suit failure', -d);
-  if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { carried(); toBed(); } }
+  if (d < 0 && (bots.suit.hp += d) <= 0) { bots.suit.hp = 25; if (home) { s.o2 = Math.max(s.o2, .5); s.power = Math.max(s.power, .5); s.food = Math.max(s.food ?? 1, .3); if (home.view === 'eva') home.see('walk'); toast('Brought back inside'); } else if (cave || walk.diving) { s.o2 = Math.max(s.o2, .1); s.power = Math.max(s.power, .1); } else { carried(); toBed(); } }
   if (s.power <= 0 && walk.torch) { walk.torch = false; toast('Batteries empty'); }
   for (const [k, w] of [['o2', 'Oxygen low'], ['power', 'Suit power low'], ['food', 'Hungry']]) { const low = s[k] < .2; if (low && !s['said' + k]) { say(w); audio.tone(620, .18, .06, 'square', 480); } if (low || s[k] > .5) s['said' + k] = low; }
 }
@@ -632,11 +632,11 @@ function areaStep() {
 }
 const cabinAir = surroundings({ type: 'terran', press: 1, temp: 21 }); Object.assign(cabinAir, { wind: 0, humidity: .4, radiation: 0 });
 function drawVisor() {
-  const body = P.state === 'walk' && !inside || inside && !inside.survey && inside.gun == null, walking = P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
+  const H = home && !home.helm && home.view !== 'orbit' && !home.open ? home : null, body = home ? H : P.state === 'walk' && !inside || inside && !inside.survey && inside.gun == null, walking = !home && P.state === 'walk' && !inside && nb, s = suitOf(); let wind = 0;
   if (walking && around) { const u = upAt(nb, walk.pos), f = V(0, 0, -1).applyQuaternion(cam.quaternion), n = V(0, 1, 0).addScaledVector(u, -u.y), e = n.clone().cross(u); wind = around.windTo - Math.atan2(f.dot(e), f.dot(n)); }
-  visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: walk.pack?.charge ?? 1, locked: !!walk.pack?.locked, rover: walking && !!walk.rover, seat: !!inside?.buck, env: phone ? null : around || (inside && !inside.eva ? cabinAir : null), g: walking ? nb.g / 9.80665 : inside?.eva ? 0 : (inside?.g || 0) / 9.80665, wind,
-    down: inside && !inside.eva && inside.pull && inside.look ? { v: (inside.g > 0 ? inside.pull.clone().normalize() : V(0, -1, 0)).applyQuaternion(inside.look.clone().invert()), by: inside.by } : null,
-    map: inside && !inside.buck && !phone ? shipMap() : null,
+  visor.draw({ on: !!body && !dead && mode === 'flight', suit: s, hp: bots.suit.hp, jet: (H ? H.me.pack : walk.pack)?.charge ?? 1, locked: !!(H ? H.me.pack : walk.pack)?.locked, rover: walking && !!walk.rover, seat: !!inside?.buck, env: phone ? null : H ? H.view === 'eva' ? around : cabinAir : around || (inside && !inside.eva ? cabinAir : null), g: H ? (H.felt?.length() || 0) / 9.80665 : walking ? nb.g / 9.80665 : inside?.eva ? 0 : (inside?.g || 0) / 9.80665, wind,
+    down: H ? { v: (H.felt?.length() > .15 ? H.felt.clone().normalize() : V(0, -1, 0)).applyQuaternion(H.pic.cam.quaternion.clone().invert()), by: { world: H.kind === 'ground', engine: H.kind === 'space' && !H.site.grav } } : inside && !inside.eva && inside.pull && inside.look ? { v: (inside.g > 0 ? inside.pull.clone().normalize() : V(0, -1, 0)).applyQuaternion(inside.look.clone().invert()), by: inside.by } : null,
+    map: inside && !home && !inside.buck && !phone ? shipMap() : null,
     ways: walking && !cave ? props.guide(walk.pos, cam.getWorldDirection(V()), upAt(nb, walk.pos), P.pos, nb.caves?.nearest(walk.pos.clone().sub(nb.pos).applyQuaternion(nb.terrain.qi))).map(way).join('') + threatMark(nb) : '' });
 }
 const heldKit = () => { const H = ship.interior.hands; return H?.held?.obj.userData.what === 'first-aid kit' ? H.held.obj.userData : null; };
@@ -2340,7 +2340,7 @@ function helmHome(on) { if (on) keepBody(); else giveBody(); body.classList.togg
 // The Creator is about the station alone: there is no ship to get back into, whatever happens.
 const studio = () => play.world.mode === 'sandbox';
 const homeAway = () => !!home?.real && !home.helm; // in the station's rooms or outside it, not at its controls
-function homeFrame(dt, now) { if (paused && !multi.on) dt = 1e-4; clock.value += dt; if (multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } if (!home) return; if (dead || warp || hole) { home.leave(); if (!home) return; } const u = post.u; u.uHeat.value = u.uBend.value = u.uSpeed.value = u.uWarp.value = 0; u.uFlash.value.w = 0; play.homeStep(dt); home.frame(dt); }
+function homeFrame(dt, now) { if (paused && !multi.on) dt = 1e-4; clock.value += dt; if (multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } if (!home) return; if (dead || warp || hole) { home.leave(); if (!home) return; } const u = post.u; u.uHeat.value = u.uBend.value = u.uSpeed.value = u.uWarp.value = 0; u.uFlash.value.w = 0; play.homeStep(dt); home.frame(dt); if (!paused) { suitStep(dt); drawVisor(); } }
 function frameBody(now) {
   if (clash) { const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); measureFrame(now - last); last = now; clashFrame(dt, now); return; }
   if (home?.real && (dead || hole || P.state !== 'fly' || warp && !home.helm)) home.leave();

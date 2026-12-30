@@ -70,6 +70,8 @@ export function* edges(p, q) {
 // small cube each frame, and a new cube every few metres.
 export class Mirror {
   constructor(u) { this.u = u; this.now = 0; this.face = 6; this.at = null; this.t = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cams = this.t.map(t => new THREE.CubeCamera(.08, 90, t)); for (const c of this.cams) for (const f of c.children) f.layers.set(LAYER); u.uEnv.value = this.t[0].texture; }
+  // Whether it looks round now, or will as soon as it is asked.
+  due(eye, room) { return this.face <= 5 || !this.at || this.room !== room || this.at.distanceTo(eye) > 2.5; }
   // group: the station; eye in its metres; room: another one wants a new cube.
   step(renderer, group, eye, room) {
     if (this.face > 5) { if (this.at && this.room === room && this.at.distanceTo(eye) < 2.6) return; this.at = eye.clone(); this.room = room; this.face = 0; }
