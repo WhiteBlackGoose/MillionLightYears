@@ -17,7 +17,7 @@ export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
     if (e.space) { e.p.set(...e0.dir).multiplyScalar(b.R + (b.atm?.top || 0) + e0.high); e.home = e.p.clone(); e.q.setFromUnitVectors(Zp, V(-e.p.z, 0, e.p.x).normalize()); e.R = 185; }
     e.name = NAMES[e.space ? 'space' : 'ground'];
     // What the autopilot and the marks take for a place to go to.
-    e.place = { kind: 'post', name: `${e.name} ${'I'.repeat(e.i) || 'I'}`, label: 'Cinder Choir', post: e, home: b, pos: V(), R: e.R, get vel() { return b.vel; } }; return e;
+    e.place = { kind: 'post', name: `${e.name} ${'I'.repeat(e.i) || 'I'}`, label: 'Cinder Choir', post: e, home: b, at: V(), get pos() { return world(e, this.at); }, R: e.R, get vel() { return b.vel; } }; return e;
   }
   const world = (e, out) => e.space ? out.copy(e.p).add(e.body.pos) : out.copy(e.p).applyQuaternion(e.body.spinQ).add(e.body.pos);
   // c: { on, body, seed, camPos, dt, now, posts }
@@ -26,7 +26,7 @@ export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
     if (b !== body || seed !== c.seed) { clear(); body = b; seed = c.seed; list = outpostsOf(seed, b).map(e => settle(b, e)); }
     let built = false;
     for (const e of list) {
-      e.dead = c.posts.dead(e.id); const w = world(e, a), d = w.distanceTo(c.camPos), show = d < SEEN[e.space ? 'space' : 'ground']; e.d = d; e.place.pos.copy(w);
+      e.dead = c.posts.dead(e.id); const w = world(e, a), d = w.distanceTo(c.camPos), show = d < SEEN[e.space ? 'space' : 'ground']; e.d = d;
       if (show && !e.model && !built) { built = true; e.model = buildOutpost(e.space ? 'space' : 'ground', e.seed); e.R = e.place.R = e.model.radius; e.model.root.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; }); scene.add(e.model.root); }
       else if (!show && e.model && d > SEEN[e.space ? 'space' : 'ground'] * 1.15) drop(e);
       e.alarm = Math.max(0, e.alarm - c.dt); e.alert += ((e.alarm > 0 ? 1 : 0) - e.alert) * Math.min(1, c.dt * 1.5);
