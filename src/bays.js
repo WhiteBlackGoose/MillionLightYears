@@ -5,8 +5,8 @@ export const kindOf = i => i % 2 ? 'large' : 'small';
 const ROOMS = { small: [0, 2], large: [1, 3] }, whole = (x, top) => Math.max(0, Math.min(top, Math.floor(+x) || 0));
 export class Bays {
   constructor() { this.follow = false; this.load(null); this.out = []; }
-  load(o) { this.n = [0, 1, 2, 3].map(i => o?.n ? whole(o.n[i], CAP[kindOf(i)]) : CAP[kindOf(i)]); this.t = [0, 1].map(i => Math.max(0, Math.min(.999, +o?.t?.[i] || 0))); this.version = (this.version || 0) + 1; }
-  save() { return { n: [...this.n], t: this.t.map(v => +v.toFixed(3)) }; }
+  load(o) { this.n = [0, 1, 2, 3].map(i => o?.n ? whole(o.n[i], CAP[kindOf(i)]) : CAP[kindOf(i)]); this.t = [0, 1].map(i => Math.max(0, Math.min(.999, +(o?.p ?? o?.t)?.[i] || 0))); this.version = (this.version || 0) + 1; }
+  save() { return { n: [...this.n], p: this.t.map(v => +v.toFixed(3)) }; }
   ready(kind) { return ROOMS[kind].reduce((s, i) => s + this.n[i], 0); }
   // 0..1 of the one being built, or 1 when every place is taken.
   progress(kind) { return ROOMS[kind].some(i => this.n[i] < CAP[kind]) ? this.t[kind === 'small' ? 0 : 1] : 1; }
@@ -21,5 +21,5 @@ export class Bays {
   // New ones since last asked, for the ringing and the light.
   news() { return this.out.splice(0); }
   // From the host.
-  importState(o) { if (!Array.isArray(o?.n) || !Array.isArray(o?.t)) return; if (Number.isInteger(o.new) && o.new >= 0 && o.new < 4) this.out.push({ kind: kindOf(o.new), bay: o.new }); this.load(o); }
+  importState(o) { if (!Array.isArray(o?.n) || !Array.isArray(o?.p ?? o?.t)) return; if (Number.isInteger(o.new) && o.new >= 0 && o.new < 4) this.out.push({ kind: kindOf(o.new), bay: o.new }); this.load(o); }
 }

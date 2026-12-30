@@ -543,7 +543,7 @@ export function shipLaser(scene, audio, env) {
       if (ph && (!hit || ph.distance < hit.p.distanceTo(from))) hit = ph;
       // Craft: a proximity fuse.
       const bh = ctx.hitBots?.(from, m.dir, step + 2);
-      if (bh && (!hit || bh.t < hit.p.distanceTo(from))) { scene.remove(m.mesh); missiles.splice(i, 1); ctx.onBotHit?.(bh, !!m.ghost); continue; }
+      if (bh && (!hit || bh.t < hit.p.distanceTo(from))) { scene.remove(m.mesh); missiles.splice(i, 1); ctx.onBotHit?.(bh, !!m.ghost, m.kind); continue; }
       // Exhaust spread evenly over the distance covered this frame.
       const k = Math.min(6, Math.max(2, Math.ceil(step / 120)));
       for (let j = 0; j < k; j++) {
@@ -557,7 +557,7 @@ export function shipLaser(scene, audio, env) {
         if (hit) {
           if (m.kind === 'splitter' && isRock(hit.b) && hit.b.terrain) splitter(hit.b, m.dir, ctx, hit.p);
           else deposit(hit.b, hit.p, MISSILE, 'missile', { ...ctx, dir: m.dir });
-          if (hit.b?.terrain) ctx.onGroundHit?.(hit.b, hit.p, !!m.ghost);
+          if (hit.b?.terrain) ctx.onGroundHit?.(hit.b, hit.p, !!m.ghost, m.kind);
           const d = hit.p.distanceTo(camPos);
           audio.boom(Math.min(1, 300 / (1 + d / 50)), 160); audio.boom(Math.min(.8, 200 / (1 + d / 50)), 600);
         }

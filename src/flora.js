@@ -645,7 +645,7 @@ export class Props {
         const h = T.hf(d[0], d[1], d[2], g === 1 && !s.name && !s.lod ? 6 : s.lod ? 3 : 2, o); if (body.P.sea && h < (s.wet ? 2.5 : .2)) continue;
         // Nothing grows or rests over a cavity (blast crater, cave mouth).
         if (T.edits.holes.length && T.edits.holeDist(d[0] * (R + h), d[1] * (R + h), d[2] * (R + h)) < .4) continue; if (s.wet && (o.moist < s.wet[0] || o.moist > s.wet[1] || h > body.hs * .5)) continue;
-        if (this.clr && up.distanceTo(this.clr.d) * R < this.clr.r) continue; const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow); pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); const dist = pos.distanceTo(cam); if (s.near && dist > s.near + sc * 2.5) continue; if (s.far && dist <= s.far + sc * 2.5) continue;
+        if (this.clr && up.distanceTo(this.clr.d) * R < this.clr.r || this.clrs?.some(c => up.distanceTo(c.d) * R < c.r)) continue; const sc = s.s[0] + (s.s[1] - s.s[0]) * Math.pow(H(3), s.pow); pos.copy(up).multiplyScalar(R + h - sc * (s.sink || 0)); const dist = pos.distanceTo(cam); if (s.near && dist > s.near + sc * 2.5) continue; if (s.far && dist <= s.far + sc * 2.5) continue;
         if (s.slope && s.slope < 1) { const e = 2.5 / R, h2 = T.hf(d[0] + e, d[1], d[2] + e, 3); if (Math.abs(h2 - h) > 3.5 * s.slope * 2) continue; }
         Q.setFromUnitVectors(Y, up); Q2.setFromAxisAngle(V((H(5) - .5) * (s.tilt || .08), 1, (H(6) - .5) * (s.tilt || .08)).normalize(), H(4) * 6.2832); Q.multiply(Q2); const st = .85 + H(7) * .35; M.compose(pos, Q, V(sc, sc * st, sc));
         if (s.segments) {
@@ -764,7 +764,7 @@ export class Props {
   }
   // push a sphere (body-relative position, radius) out of every solid thing; returns the strongest contact normal
   collide(pW, rad, minR = 0) { const T = this.body?.terrain; if (!T) return null; const p = pW.clone().applyQuaternion(T.qi), h = this.collideB(p, rad, minR); pW.copy(p.applyQuaternion(T.q)); return h && h.applyQuaternion(T.q); }
-  collideB(p, rad, minR = 0) { if (!this.group.visible || !this.base) return null; const q = V(); let hit = this.ruins?.collide(p,rad) || null;
+  collideB(p, rad, minR = 0) { if (!this.group.visible || !this.base) return null; const q = V(); let hit = this.ruins?.collide(p,rad) || this.posts?.(p, rad) || null;
     for (const s of this.sets) {
       // The ship retains broad collision volumes. Walkers and the camera
       // need the actual silhouette, including the crowns of arches.

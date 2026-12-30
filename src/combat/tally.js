@@ -1,6 +1,6 @@
 // Whom one has brought down, by kind, and the longest row without a pause.
 // Kept by the browser: it goes along into every world, also as a guest.
-export const KINDS = [['mite', 'Mite'], ['hover', 'Hover drone'], ['lancer', 'Lancer'], ['crab', 'Walker'], ['turret', 'Turret'], ['dart', 'Raider'], ['wasp', 'Patrol'], ['manta', 'Gunship'], ['brute', 'Hunter'], ['hauler', 'Freighter']];
+export const KINDS = [['mite', 'Mite'], ['hover', 'Hover drone'], ['lancer', 'Lancer'], ['crab', 'Walker'], ['turret', 'Turret'], ['dart', 'Raider'], ['wasp', 'Patrol'], ['manta', 'Gunship'], ['brute', 'Hunter'], ['hauler', 'Freighter'], ['nest', 'Cinder outpost'], ['forge', 'Cinder foundry']];
 const KEY = 'afterlight-downed', KNOWN = new Set(KINDS.map(k => k[0])), whole = x => Number.isInteger(x) && x > 0 && x < 1e9 ? x : 0;
 export class Tally {
   constructor(store) { this.store = store; this.n = {}; this.best = 0; this.now = 0; try { const o = JSON.parse(store?.getItem(KEY)); for (const [k] of KINDS) if (whole(o?.n?.[k])) this.n[k] = o.n[k]; this.best = whole(o?.best); } catch { } }
@@ -21,5 +21,7 @@ export const FACE = {
   wasp: S('<path d="M12 3l2 7 8 5-8 0-2 6-2-6-8 0 8-5z"/>'),
   manta: S('<path d="M12 5c3 3 7 4 11 5-3 2-6 4-8 7l-3-2-3 2c-2-3-5-5-8-7 4-1 8-2 11-5z"/>'),
   brute: S('<path d="M9 3h6l2 6 4 3-1 6h-5l-1 3h-4l-1-3H4l-1-6 4-3zM12 8v6"/>'),
+  nest: S('<path d="M3 20h18l-3-5-2-9-4-4-4 4-2 9zM8 15h8M12 6v5"/>'),
+  forge: S('<circle cx="12" cy="12" r="3"/><path d="M12 2v7M12 15v7M3.500 7l6 3.500M14.500 13.500l6 3.500M20.500 7l-6 3.500M9.500 13.500l-6 3.500"/>'),
   hauler: S('<path d="M3 9h12v8H3zM15 11h3l3 3v3h-6M7 9v8M11 9v8"/>'),
 };

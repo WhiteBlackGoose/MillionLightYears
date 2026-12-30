@@ -21,9 +21,9 @@ export const WEAPONS = {
 };
 // What bursts also hurts whoever is near it (radius in m), and cracks armour:
 // a walker is made to be fought with it.
-export const BURST = { blast: 9, rover: 12, rocket: 13, ramsmall: 8, ramlarge: 16, armour: { crab: 4.6, turret: 1.8 } };
+export const BURST = { blast: 9, rover: 12, rocket: 13, ramsmall: 8, ramlarge: 16, armour: { crab: 4.6, turret: 1.8, nest: 1.8, forge: 1 } };
 // Of light weapons only a part gets through a walker's plates.
-export const PLATES = { crab: { pistol: .35, laser: .5, pulse: .8, nose: .8 } };
+export const PLATES = { crab: { pistol: .35, laser: .5, pulse: .8, nose: .8 }, nest: { pistol: .3, laser: .35, pulse: .9 }, forge: { pistol: .1, laser: .1, pulse: .3, nose: .35 } };
 export const through = (kind, weapon) => PLATES[kind]?.[weapon] ?? 1;
 export const burstDamage = (dmg, d, R) => d >= R ? 0 : dmg * .85 * (1 - d / R) ** .7;
 export const perSecond = k => WEAPONS[k].dmg / WEAPONS[k].every;
