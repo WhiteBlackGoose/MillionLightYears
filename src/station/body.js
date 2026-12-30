@@ -15,7 +15,7 @@ export function clearance(x, y, z, open = 1, solids = null, skipPod = false) {
   for (const h of HATCHES) { const dy = Math.abs(y - h.p.y) - .15; if (dy > 3) continue; const r = Math.hypot(x - h.c.x, z - h.c.z) - h.R; if (r > 3) continue;
     const slab = Math.max(dy, r, h.r * open - Math.hypot(x - h.p.x, z - h.p.z)); d = Math.max(d, -slab); }
   if (!skipPod) d = Math.max(d, POD - Math.hypot(x - CAPS.x, y - CAPS.y, z - CAPS.z));
-  if (solids) for (const s of solids.near(x, y, z)) d = Math.max(d, -s.dist(x, y, z));
+  if (solids) { for (const s of solids.near(x, y, z)) d = Math.max(d, -s.dist(x, y, z)); if (solids.touch) d = Math.max(d, -solids.touch.dist(x, y, z)); }
   return d;
 }
 const H = .02, g = V();
@@ -24,7 +24,7 @@ export function wallNormal(p, open, solids, out = V()) { const f = (x, y, z) => 
 
 // A shut door of the airlock: at z, over the floor f, h high.
 export const slab = (f, h, z) => (x, y, zz) => Math.max(Math.abs(x) - 1.8, Math.abs(y - f - h / 2) - h / 2 - .2, Math.abs(zz - z) - .14);
-// The solid things in a cell grid, so that a room full of them costs nothing.
+// The solid things in a cell grid, so that a room full of them costs nothing. touch: besides, all that one sees there (touch.js).
 export class Solids {
   constructor() { this.cells = new Map(); this.list = []; }
   key(i, j, k) { return (i + 64) * 65536 + (j + 64) * 256 + k + 64; }

@@ -1,8 +1,9 @@
+import * as F from '../fittings.js';
 import { survey, spread, drawScope } from '../../combat/scope.js';
 import * as THREE from 'three';
 import { PI, H, signs, ink, caseBlue, steel, white, cream, brass, fire, red, cyan, blue, mint,
   amber, V, I, M, radial, sequence, B, C, O, T, ring, block, drum, beam, merged, rotor, item, screen, consoleDesk, rack, gun, black, alloy, stud, inset, disc, pad, lamps, toggle } from './instruments.js';
-import { of, METAL, SATIN, PLASTIC, SOFT, RUBBER, CERAMIC, PAINT, POWDER } from '../surface.js';
+import { of, METAL, SATIN, PLASTIC, RUBBER, CERAMIC, PAINT, POWDER } from '../surface.js';
 
 import { turned, vial, loom, strip } from './research.js';
 
@@ -41,14 +42,9 @@ export function power(k) {
     lamps(k,g,0,1.992,.301,3,i,amber);
     for(const s of signs)toggle(k,M(g,.138*s,.932,.301),s>0);
     const lever=k.live(merged(k,b=>{
-      for(const s of signs)B(b,I,s*.341,0,.175,.094,.133,.432,steel);
-      pad(b,I,0,0,.396,.942,.184,.153,of(SOFT,0xcd4824),.049);
-      for(const s of signs) {
-        for(let j=0;j<5;j++) B(b,I,s*(.168+.034*j),0,.473,.016,.103,.015,of(SOFT,0xa13119));
-        disc(b,I,s*.399,0,.476,.039,.028,gun);
-        stud(b,I,s*.399,0,.495,.019,alloy);
-      }
-      pad(b,I,0,0,.481,.242,.052,.036,of(PLASTIC,white),.012,true);
+      for(const s of signs) F.casting(b,M(I,s*.341,0,.175),.094,.133,.432,steel,true);
+      F.grip(b,M(I,0,0,.396,0,0,H),.092,.942,0xcd4824,.077);
+      F.casting(b,M(I,0,0,.481),.242,.052,.036,white);
     }),p);
     lever.rotation.reorder('YXZ'); // about the cabinet's own axis, whichever way it faces
     lever.rotation.x=state[i]?-.96:.96;
@@ -96,8 +92,7 @@ export function power(k) {
         B(k,p,x,1.06,.412,.212,.455,.072,of(PLASTIC,ink));
         lamps(k,p,x,1.198,.448,3,i%4-1,i?mint:amber);
         for(let j=0;j<6;j++)inset(k,p,x,.921+j*.035,.453,.139,.014,steel);
-        B(k,p,x,.626,.396,.264,.099,.054,gun);
-        B(k,p,x,.635,.424,.202,.048,.033,of(SOFT,black));
+        F.recess(k,M(p,x,.626,.405),.264,.099,.071,black);
         for(const y of [.316,1.343])stud(k,p,x,y,.394,.021,gun);
       }
     }
@@ -171,7 +166,7 @@ export function science(k) {
     for(let i=0;i<6;i++) B(k,p,(i-2.5)*.371,2.302,.067,.312,4.16,.193,i%2?white:caseBlue);
     screen(k,M(p,0,4.251,.217,0,.16),2.021,1.004,s>0?0:1);
     for(const x of [-.87,.87])B(k,p,x,3.588,.224,.054,.492,.053,blue);
-    k.rail(M(p,-.87,3.408,.341,PI),M(p,.87,3.408,.341,PI),brass);
+    k.rail(M(p,-.87,3.408,.341,PI),M(p,.87,3.408,.341,PI),brass,.152);
     const q=k.pol(180+s*27,7.069,0,PI);
     for(const x of [-.203,.203]){
       C(k,q,x,2.761,0,.137,5.522,x>0?of(POWDER,white):of(PAINT,blue),0,20);
@@ -250,9 +245,8 @@ export function science(k) {
       block(k,p,0,.761,0,2.837,1.522,.617,white);
       for(const x of [-.905,0,.905]){
         B(k,p,x,.792,.326,.823,1.227,.109,steel);
-        B(k,p,x,1.082,.397,.287,.06,.067,ink);
+        F.recess(k,M(p,x,1.082,.412),.287,.06,.09,gun,ink);
         lamps(k,p,x,.379,.381,3,x>0?-1:0);
-        B(k,p,x,1.099,.437,.241,.027,.039,of(SOFT,gun));
       }
       k.rail(M(p,-1.236,1.439,.413,PI),M(p,1.236,1.439,.413,PI),blue);
       // Slanted spectrometer displays above the glass.
@@ -338,15 +332,14 @@ export function defence(k) {
         lamps(k,panel,.16,.069,0,3,j%3,j===0?amber:mint);
         for(const d of signs) {
           const key=M(panel,.16+d*.072,-.033);
-          B(k,key,0,0,.012,.123,.092,.032,gun);
-          B(k,key,0,0,.033,.1,.074,.029,of(PLASTIC,d<0?white:0xb74c32));
+          F.key(k,M(key,0,0,.022),.123,.092,.052,d<0?white:0xb74c32,0,gun);
           stud(k,panel,d*.355,.095,.005,.014,alloy);
         }
       }
     }
     screen(k,M(g,0,3.523,.219),2.561,1.487,3);
     k.screen(M(g,0,3.523,.262),2.4,1.33,(c,w,h,t)=>drawScope(c,w,h,t,sight,blink),{px:384,hz:8,k:1.3});
-    k.rail(M(g,-1.417,2.458,.226,PI),M(g,1.417,2.458,.226,PI),fire);
+    k.rail(M(g,-1.417,2.458,.226,PI),M(g,1.417,2.458,.226,PI),fire,.159);
     for(const a of [45,135]){
       const h=k.pol(s*a,5.909,4.18,PI);
       B(k,h,0,0,0,3.36,.959,.526,ink);
@@ -373,7 +366,7 @@ export function defence(k) {
       C(k,f,x,2.5,0,.104,5,x<0?alloy:brass,0,20);
       for(const y of [.389,1.25,2.713,4.123]) B(k,f,x,y,-.092,.247,.111,.522,caseBlue);
     }
-    k.rail(M(f,0,.741,.179,PI),M(f,0,2.665,.179,PI),red);
+    k.rail(M(f,0,.741,.179,PI),M(f,0,2.665,.179,PI),red,.164);
   }
   rack(k,k.pol(0,6.239,3.643,PI),2.433,1.984,fire,5);
   item(k,'chip',M(f,1.168,1.291,.752),red);item(k,'nut',k.pol(102,5.18,1.79),brass);

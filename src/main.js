@@ -87,7 +87,7 @@ import { groundBlast } from './craft.js';
 import { buildShip, LIFT } from './station/hull.js';
 import { rich, isRich } from './station/surface.js';
 import { Station } from './station/station.js';
-import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, LOCK, nearestStop, roomAt } from './station/plan.js';
+import { SCALE, LEGS, CAPS, NODES, ROOM, VOLS, LOCK, nearestStop, roomAt, wallsAt } from './station/plan.js';
 import { liftTime, smooth, unsmooth } from './station/motion.js';
 import { stepSpace, spaceView, inLock, spaceDist, LINE } from './station/spacewalk.js';
 import { stepBody, newBody, clearance } from './station/body.js';
@@ -318,10 +318,15 @@ function setPause(v) {
     showShipActions();
     settings(false);
   }
-  paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (home) home.lock(); else if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
+  paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); resumeT = performance.now(); if (escDown) recapture = true; else capture(); } }
+// The mouse is caught again only once Escape is up: held any longer the key would let it go at once, and the menu would open again.
+let escDown = false, recapture = false, resumeT = -1e9;
+function capture() { recapture = false; if (paused) return; if (home) home.lock(); else if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } }
+addEventListener('keydown', e => { if (e.code === 'Escape') escDown = true; }, true);
+addEventListener('keyup', e => { if (e.code !== 'Escape') return; escDown = false; if (recapture) setTimeout(capture, 60); }, true); addEventListener('blur', () => { escDown = false; });
 // Going to the full screen lets go of the mouse too: that is no wish to pause.
 let fullT = -1e9; document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) { fullT = performance.now(); setTimeout(() => { if (mouseLooks() && !document.pointerLockElement) lockPtr(); }, 1500); } });
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && !$('#admin').hidden) { document.exitPointerLock(); return; } if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && !home && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && performance.now() - fullT > 1500 && document.hasFocus() && performance.now() - shutAt > 350 && !closeTop() && helpHidden()) setPause(true); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && !$('#admin').hidden) { document.exitPointerLock(); return; } if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && !home && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && performance.now() - fullT > 1500 && document.hasFocus() && performance.now() - shutAt > 350 && performance.now() - resumeT > 700 && !closeTop() && helpHidden()) setPause(true); });
 const keys = {}, mouse = { x: 0, y: 0, down: false };
 const tmp = V(), tmp2 = V(), F = V(), A = V(), dq = new THREE.Quaternion(), eul = new THREE.Euler(), m4 = new THREE.Matrix4(), camPos = V();
 
@@ -1034,7 +1039,7 @@ addEventListener('keydown', e => {
   if (e.code === 'F2') { e.preventDefault(); if (!e.repeat) shotWanted = true; return; }
   if(wardrobe.active){wardrobe.key(e);return;}
   if (tut.key(e)) return;
-  if (e.code === 'Escape' && (performance.now() - shutAt < 350 || !e.repeat && closeTop())) { e.preventDefault(); return; }
+  if (e.code === 'Escape' && (e.repeat || performance.now() - shutAt < 350 || !e.repeat && closeTop())) { e.preventDefault(); return; }
   const br = e.key === '[' || e.code === 'BracketLeft' ? -1 : e.key === ']' || e.code === 'BracketRight' ? 1 : 0; if (br && mode === 'flight' && !paused && !dead && helpHidden() && !(inside && lock.phase !== 'in')) { e.preventDefault(); if (P.state === 'fly') act('shift', br); return; }
   if (mode === 'flight' && (e.code === 'Insert' || (e.code === 'Escape' && !$('#admin').hidden)) && !paused) { e.preventDefault(); if (!e.repeat) adminMenu(e.code === 'Insert' ? undefined : false); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState?.('AltGraph')) return; if ((e.code === 'Space' || e.code.startsWith('Arrow')) && mode !== 'title') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
@@ -2320,7 +2325,7 @@ let home = null, homeOpening = false, homeLast = 'space', homeView = true, homeA
   if (home || homeOpening || warp || dead || !play.world.w.homes[kind]) return; homeOpening = true; play.ui.show(false); freePtr(); for (const k in keys) keys[k] = false;
   try { const { Home } = await import('./home/index.js'); if (warp || dead) return; body.classList.add('at-home'); homeLast = kind; let next = null;
     const real = kind === 'space' && P.state === 'fly' && !hole && scene.environment ? { scene } : null;
-    home = new Home({ renderer, post, audio, world: play.world, kind, touch: phone, me: multi.me, real, g: kind === 'ground' && grounded() ? nb?.g : 9.81, weight: had => { const cq = P.q.clone().invert(), own = v => plan(v.clone().applyQuaternion(cq)), p = own(PULL); return real ? weight(p, own(FELT).sub(p), had) : null; }, helm: real ? helmHome : null, elsewhere: () => mode !== 'flight' || paused || !helpHidden() || tut.on, busy: () => play.ui.isOpen || paused, outfit: () => st.outfit, others: () => play.guests().map(o => ({ ...o, outfit: multi.crew?.peers?.get(o.id)?.outfit })), here: (p, yaw) => play.at(kind, p, yaw), craft: () => play.ui.show(true, 'make'), go: k => { if (!play.world.w.homes[k]) return; next = k; create = false; home.leave(); }, create, pause: () => { shutAt = performance.now(); setPause(true); }, other: () => { const k = kind === 'space' ? 'ground' : 'space'; if (!play.world.w.homes[k]) play.world.found(k, nb?.name, nb?.type); if (!play.world.w.homes[k]) return; next = k; create = true; home.leave(); }, battle: play.world.guest ? null : () => openClash('test'),
+    home = new Home({ renderer, post, audio, world: play.world, kind, touch: phone, me: multi.me, real, g: kind === 'ground' && grounded() ? nb?.g : 9.81, weight: had => { const cq = P.q.clone().invert(), own = v => plan(v.clone().applyQuaternion(cq)), p = own(PULL); return real ? weight(p, own(FELT).sub(p), had) : null; }, helm: real ? helmHome : null, elsewhere: () => mode !== 'flight' || paused || !helpHidden() || tut.on, busy: () => play.ui.isOpen || paused, resumed: () => performance.now() - resumeT < 700, outfit: () => st.outfit, others: () => play.guests().map(o => ({ ...o, outfit: multi.crew?.peers?.get(o.id)?.outfit })), here: (p, yaw) => play.at(kind, p, yaw), craft: () => play.ui.show(true, 'make'), go: k => { if (!play.world.w.homes[k]) return; next = k; create = false; home.leave(); }, create, pause: () => { shutAt = performance.now(); setPause(true); }, other: () => { const k = kind === 'space' ? 'ground' : 'space'; if (!play.world.w.homes[k]) play.world.found(k, nb?.name, nb?.type); if (!play.world.w.homes[k]) return; next = k; create = true; home.leave(); }, battle: play.world.guest ? null : () => openClash('test'),
       leave: () => { homeView = !!home?.create; home = null; giveBody(); audio.station(0, 0); body.classList.remove('at-home', 'at-helm'); audio.propulsion(0, 0); camBase.copy(P.q); try { saveNow(); } catch (e) { console.error(e); } if (next) openHome(next, create); else if (!phone && !studio()) lockPtr(); } });
     if (import.meta.env.DEV && window.__g) window.__g.home = home;
   } catch (e) { console.error(e); body.classList.remove('at-home'); home = null; toast('Could not be opened. Try again'); } finally { homeOpening = false; } }
@@ -2367,7 +2372,7 @@ function frameBody(now) {
     // Aboard, depth is kept so that hidden walls cost nothing (core.js: depthOf).
     { const own = homeAway() && home.pic.key != null && mode === 'flight', near = own || !!(inside && !inside.eva && !inside.survey && ship.interior.built && mode === 'flight'), far = near ? FAR_ABOARD : FAR; ship.interior.aboard(near); shared.uNearD.value = +near; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); } }
     ship.watch(cam);
-    if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here);
+    if (inside && !inside.eva && isRich() && ship.interior.group.visible) ship.interior.mirror?.step(renderer, ship.interior.group, ship.interior.u.uEye.value, ship.interior.here, wallsAt);
     if (perf) perf.time('render', () => post.render(scene, cam)); else { trace.mark('crew'); post.render(scene, cam); trace.mark('render'); }
     perf?.frame(raw, gpuTimer.ms);
     if(recording) profile.end(raw,post.scale,nb?.terrain?.drawn||0,

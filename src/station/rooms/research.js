@@ -1,3 +1,4 @@
+import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { PI, H, TAU, signs, ink, caseBlue, steel, white, cream, brass, fire, red, cyan, blue,
   mint, amber, V, I, M, P, radial, sequence, B, C, O, T, ring, block, drum, beam, cable, merged, rotor, item, screen, keys, rack, gun, black, alloy, vent, stud, inset, disc, pad, lamps, dial } from './instruments.js';
@@ -19,9 +20,7 @@ export function loom(k,f,points,r,c) {
 
 // Local +Z points out of the installation surface.
 export function strip(k,f,w,col,power=.76) {
-  B(k,f,0,0,.005,w-.014,.054,.024,graphite);
-  inset(k,f,0,0,.0215,w-.073,.016,col,power);
-  for(const s of signs) B(k,f,s*(w/2-.019),0,.012,.038,.058,.031,gun);
+  F.strip(k,M(f,0,0,.01),w,.058,.035,col,power);
 }
 
 // A swept blade has a thick root, a cambered chord with diminishing
@@ -145,14 +144,13 @@ function overhead(k,col,kind) {
       B(k,g,0,0,0,1.19,.179,1.164,caseBlue);
       extractor(k,M(g,0,-.127,0,0,PI).scale(V(.62,.54,.62)));
       k.solid(g,.589,.112,.581);
-    } else k.rail(M(f,-1.207,-.316,0,0,-H),M(f,1.207,-.316,0,0,-H),col);
+    } else k.rail(M(f,-1.207,-.316,0,0,-H),M(f,1.207,-.316,0,0,-H),col,.136);
     if(i===0||i===8)continue;
     const g=k.at(s,-2.323,4.442,0,.61);
     B(k,g,0,0,0,2.51,.64,.59,caseBlue);
     for(const x of [-.795,0,.795]){
       B(k,g,x,0,.313,.742,.529,.099,kind===2?steel:white);
-      B(k,g,x,.053,.376,.231,.083,.05,ink);
-      B(k,g,x,.069,.403,.192,.03,.021,steel);
+      F.recess(k,M(g,x,.053,.383),.231,.083,.061,steel);
       inset(k,g,x,-.171,.368,.465,.024,of(PLASTIC,col));
       for(const d of signs)stud(k,g,x+d*.309,.196,.368,.017,gun);
     }
@@ -165,7 +163,7 @@ function overhead(k,col,kind) {
       for(const y of [-2.1,-1.62,0,1.62,2.1]) B(k,f,x,y,-.101,.317,.135,.521,caseBlue);
       for(const y of [-1.939,1.939])C(k,f,x,y,0,.144,.133,brass,0,20);
     }
-    k.rail(M(f,0,-1.263,.187,PI),M(f,0,1.324,.187,PI),col);
+    k.rail(M(f,0,-1.263,.187,PI),M(f,0,1.324,.187,PI),col,.133);
   }
 }
 
@@ -178,12 +176,11 @@ export function counter(k,f,w,col,doors=3) {
   sequence(doors,i=>{
     const x=(i+.5-doors/2)*a;
     B(k,f,x,.498,.417,a-.036,.752,.071,of(POWDER,0x889da9));
-    B(k,f,x,.646,.46,a*.43,.096,.044,graphite);
-    B(k,f,x,.672,.487,a*.365,.034,.027,steel);
+    F.recess(k,M(f,x,.646,.47),a*.43,.096,.061,steel);
     inset(k,f,x,.299,.457,a*.25,.023,of(PLASTIC,col));
     for(const d of signs) stud(k,f,x+d*(a/2-.063),.182,.458,.012,gun);
   });
-  k.rail(M(f,-w*.419,.837,.565,PI),M(f,w*.419,.837,.565,PI),col);
+  k.rail(M(f,-w*.419,.837,.565,PI),M(f,w*.419,.837,.565,PI),col,.12);
 }
 
 function gauntlet(k,g,s) {
@@ -226,7 +223,7 @@ export function gloveBox(k,f,flame) {
   B(k,f,0,1.917,-.429,3.104,1.816,.135,ink);
   for(const x of [-1.471,1.471]){
     B(k,f,x,1.902,0,.163,1.871,1.036,white);
-    B(k,f,x,1.798,.555,.102,1.297,.113,steel);
+    F.bow(k,M(f,x,1.798,.555,0,0,H),1.297,.102,.113,steel);
     lamps(k,M(f,x,2.362,.612,0,0,H),0,0,0,3,x<0?0:-1,white);
   }
   pad(k,f,0,2.837,0,3.176,.282,1.098,enamel,.052);
@@ -373,7 +370,7 @@ export function lab(k) {
     const r=k.at(s*11.233,2.338,.619,PI);
     block(k,r,0,0,0,3.733,1.237,.731,caseBlue);
     for(let j=0;j<4;j++) k.soft(r,.844,.883,.223,of(CLOTH,cream),.076,0,(j-1.5)*.907,0,.381);
-    k.rail(M(r,-1.699,.532,.594,PI),M(r,1.699,.532,.594,PI),blue);
+    k.rail(M(r,-1.699,.532,.594,PI),M(r,1.699,.532,.594,PI),blue,.235);
     k.light(M(v,0,2.54,.854),cyan,.894,4);
     screen(k,k.at(s*5.61,-2.472,3.245,0,.19),2.491,1.135,s===1?0:1);
     for(const x of [-1.056,1.056])B(k,v,x,3.277,-.497,.118,1.32,.361,steel);
@@ -432,7 +429,7 @@ function orrery(k) {
   sequence(48,i=>{
     const f=M(back,0,0,.104,0,0,i*TAU/48);
     B(k,f,0,1.25,0,.019,i%4?.093:.233,.027,i%4?steel:amber,.57);
-    if(i%4===0) O(k,f,0,1.012,0,.051,.051,.051,cream,.97,6);
+    if(i%4===0)F.indicator(k,M(f,0,1.012,-.013),.05,.096,cream,.97);
   });
   for(const h of [.338,.476,.854])ring(k,g,h,.368,.019,ink,0,24);
   sequence(24,i=>B(k,radial(g,i,24,.647,1.141),0,0,0,.031,.027,.063,i%3?ink:cream,.43));
@@ -452,8 +449,8 @@ function orrery(k) {
   const crank=M(g,0,.667,.398,0,H);
   rotor(k,crank,b=>{
     C(b,I,0,0,0,.083,.237,ink,0,10);
-    B(b,I,0,.103,.119,.047,.05,.284,brass);
-    C(b,I,0,.19,.243,.059,.191,of(SOFT,fire),0,16);
+    F.casting(b,M(I,0,.103,.119,0,H),.047,.284,.05,brass,true);
+    F.grip(b,M(I,0,.19,.243),.059,.191,fire);
   },()=>angle*3);
   k.post(M(g,0,1.738),.744,.609);
   k.light(M(g,0,2.229,.412),0xffbd63,1.341,3);
@@ -501,7 +498,7 @@ export function observatory(k) {
     for(let j=0;j<5;j++)k.soft(q,.481,.229,.971,of(CLOTH,0x607ba4),.083,0,(j-2)*.49,.851);
     k.soft(q,.446,.223,.812,of(CLOTH,cream),.079,0,s*.918,1.032);
     for(const z of [-.343,.343])B(k,q,-s*.87,1.021,z,.092,.331,.066,brass);
-    B(k,q,-s*.87,1.173,0,.119,.066,.737,of(SOFT,fire));
+    F.grip(k,M(q,-s*.87,1.173,0,0,H),.059,.737,fire,.034);
     k.rail(M(q,-1.019,.653,.611,PI),M(q,1.019,.653,.611,PI),brass);
     const p=k.at(s*7.68,-2.151,0);
     counter(k,p,2.96,brass,4);
@@ -532,7 +529,7 @@ export function observatory(k) {
     block(k,f,0,0,0,1.363,1.082,.578,caseBlue);
     B(k,f,0,.041,.327,1.192,.808,.13,steel);
     for(let i=0;i<5;i++)B(k,f,0,.248-i*.102,.415,.94,.045,.066,ink);
-    k.rail(M(f,-.527,.444,.478,PI),M(f,.527,.444,.478,PI),brass);
+    k.rail(M(f,-.527,.444,.478,PI),M(f,.527,.444,.478,PI),brass,.199);
   }
   // Instrument carriage below the map.
   counter(k,k.at(-2.491,-2.189,0),3.81,brass,6);
@@ -565,37 +562,17 @@ export function servers(k,f,accent) {
     for(let j=-10;j<=10;j++) inset(k,g,.014+j*.032,0,.283,.009,.197,gun);
     for(let j=-3;j<=3;j++) inset(k,g,.014,j*.026,.288,.698,.005,steel);
     B(k,g,-.531,0,.283,.234,.181,.045,graphite);
-    for(const x of [-.611,-.451])B(k,g,x,0,.316,.031,.067,.082,steel);
-    B(k,g,-.531,0,.352,.205,.043,.039,of(SOFT,0x1d2531));
+    F.bow(k,M(g,-.531,0,.336),.205,.061,.077,0x1d2531);
     inset(k,g,-.531,.052,.31,.112,.012,of(PAINT,accent));
     B(k,g,.535,0,.282,.242,.199,.039,graphite);
-    B(k,g,.535,-.034,.308,.181,.067,.026,steel);
-    inset(k,g,.535,-.034,.326,.124,.021,gun);
+    F.slider(k,M(g,.535,-.034,.311),.181,.067,.032,steel);
     lamps(k,g,.535,.045,.302,3,i%5===4?-1:i%3,i===7?amber:mint);
     for(const x of [-.834,.834]) for(const y of [-.091,0,.091])inset(k,g,x,y,.305,.022,.033,black);
   }
   k.rail(M(f,-w*.5+.068,-h*.35,.38,PI),M(f,-w*.5+.068,h*.35,.38,PI),accent);
 }
 
-// One optical memory cell, instanced around the drum. Vertex colours
-// mask the animated signal so it shows through two rows of apertures.
-// The housing and lenses together occupy the original 111 x 81 x 33 mm.
-function memoryCell() {
-  const box=new THREE.BoxGeometry(.111,.081,.0285).translate(0,0,-.00225).toNonIndexed();
-  const p=Array.from(box.attributes.position.array),rgb=p.map(()=>.048);
-  for(const s of signs)for(let i=0;i<4;i++){
-    const x=(i-1.5)*.024, y=s*.014;
-    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
-      p.push(x+.008*a,y+.009*b,.0165);
-      const light=b>0?1:.66;
-      rgb.push(light,light,light);
-    }
-  }
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
-  return geo;
-}
+function memoryCell() { return F.memoryLens(); }
 
 export function data(k) {
   const violet=0x9b75ff;
@@ -605,7 +582,8 @@ export function data(k) {
   for(const s of signs){
     const p=M(f,0,s===1?0:5,0,0,s===1?0:PI);
     C(k,p,0,.481,0,.759,.974,frame,0,48);
-    for(let i=0;i<4;i++)C(k,p,0,.14+i*.219,0,.774,i===3?.017:.057,i===3?cyan:steel,i===3?.63:0,48);
+    for(let i=0;i<3;i++)C(k,p,0,.14+i*.219,0,.774,.057,steel,0,48);
+    F.belt(k,M(p,0,.797),.774,.017,cyan,.63);
     C(k,p,0,1.094,0,.721,.266,steel,0,48);
     ring(k,p,1.229,.709,.012,violet,.83,48);
     for(let i=0;i<20;i++){
@@ -687,9 +665,7 @@ export function data(k) {
           B(k,g,x,y,.458,.104,1.046,.125,i%3?steel:gun);
           for(let l=0;l<8;l++)inset(k,g,x,y+.407-l*.044,.526,.072,.022,seal);
           const latch=M(g,x,y-.248,.526);
-          B(k,latch,0,0,.009,.077,.39,.044,graphite);
-          B(k,latch,0,-.024,.036,.048,.227,.028,steel);
-          inset(k,latch,0,.068,.055,.038,.028,(n+i+j)%3?cyan:violet);
+          F.latch(k,M(latch,0,0,.021),.077,.39,.069,(n+i+j)%3?cyan:violet);
           lamps(k,M(g,x,y+.011,.521,0,0,H),0,0,0,2,(n+i+j)%3-1,mint);
         }
       }

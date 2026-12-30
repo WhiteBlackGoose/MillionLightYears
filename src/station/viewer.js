@@ -8,7 +8,7 @@ import { clock } from '../glsl.js';
 import { tagLD } from '../ship.js';
 import { FAR, FAR_ABOARD, shared } from '../core.js';
 import { Station } from './station.js';
-import { SCALE } from './plan.js';
+import { SCALE, wallsAt } from './plan.js';
 import { buildShip } from './hull.js';
 import { isRich, rich } from './surface.js';
 const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d, vec = (k, d) => new THREE.Vector3(...(q.get(k) || d).split(',').map(Number));
@@ -37,7 +37,7 @@ function frame() { const now = performance.now(), dt = Math.min(.05, (now - last
   ship.animate(dt, { acc: new THREE.Vector3(0, 0, num('burn', 0) ? -.7 : 0), state: q.get('state') || 'fly', final: !!num('legs', 0), g: 0, sun: sun.position.clone().normalize(), w: 0, rel: 0 }); if (inside) { station.u.uEye.value.copy(eye); station.u.uSunC.value.set(1, .95, .85); if (q.has('foes')) ctx.contacts = () => Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, d = num('foes', 3000) * (1 + i * .7); return { x: d * Math.cos(a), y: d * (i % 3 - 1) * .5, z: d * Math.sin(a), hostile: i % 3 !== 1, far: i > 6 }; }); station.update(dt, ctx); }
   if (q.has('act') && !acted && now - start > 1000) { acted = true; station.spots.filter(s => s.id === q.get('act')).forEach(s => s.act?.(ctx)); }
   if (!inside) ship.watch(cam);
-  if (inside && isRich()) station.mirror?.step(R, station.group, eye, station.here);
+  if (inside && isRich()) station.mirror?.step(R, station.group, eye, station.here, wallsAt);
   R.setRenderTarget(rt); R.render(scene, cam); const I = { ...R.info.render }; R.setRenderTarget(null); R.render(outS, outC); if (++n === 8) window.__v.ready = true; window.__v.facts = { hullMs: Math.round(hullMs), buildMs: Math.round(station.ms || 0), stationTris: Math.round(station.tris || 0), calls: I.calls, tris: I.triangles, loose: station.loose.list.length, spots: station.spots.map(s => s.id) }; requestAnimationFrame(frame); }
 // To another place without loading again: a room, eye and target in its frame (as in the address).
 const look = (id, s, u, v, ts, tu, tv) => { const k = station.kits[id], f = (a, b, c) => new THREE.Vector3().setFromMatrixPosition(k.at(a, b, c)); eye.copy(f(s, u, v)); base.setFromRotationMatrix(m.lookAt(eye, f(ts, tu, tv), up)); yaw = pitch = 0; };

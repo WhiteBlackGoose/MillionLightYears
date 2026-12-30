@@ -4,6 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { Solids } from '../station/body.js';
 import { DIRS, W, H, FLOOR, at, isRoom, round, cellOf } from './site.js';
 import { ITEMS } from './catalog.js';
+import { FIT_SOLIDS } from './fit-solids.js';
 import { SHAFT, DOOR, TURN, inShaft } from './walk.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), { max, min, abs, hypot } = Math, Y = V(0, 1, 0);
 export const TOP = FLOOR + 4.17, IN = 3.36, LOCKER = { floor: FLOOR, in: -2.3, out: -3.55, w: 1.15, h: 2.85, dw: 1.05, dh: 2.75, far: -7.2, deep: 1.1, mid: V(0, FLOOR + 1.32, -3), hook: V(.95, FLOOR + 1.2, -3.75), front: V(0, FLOOR + 1.35, -8), apron: -4.1 };
@@ -16,6 +17,7 @@ export class Hull {
     const q = new Quaternion(); for (const it of s.items) { const i = ITEMS[it[0]], [w, h, d] = i.s, n = V(0, 0, 1).applyAxisAngle(Y, it[4] * TURN); q.setFromAxisAngle(Y, it[4] * TURN); if (it[0] === 'rug' || i.on === 'ceiling' || i.on === 'wall' && d < .22) continue;
       if (i.on === 'wall') { this.solids.box(V(it[1] + n.x * d / 2, it[2], it[3] + n.z * d / 2), q.clone(), w / 2, h / 2, d / 2); continue; }
       const top = i.sit || i.lie || h; if (it[0] === 'stairs') this.ramp(it, w, h, d, q.clone()); else { this.solids.box(V(it[1], it[2] + top / 2, it[3]), q.clone(), w / 2, top / 2, d / 2); if (i.sit && h > i.sit + .1) this.solids.box(V(it[1] - n.x * (d / 2 - .07), it[2] + (h + top) / 2, it[3] - n.z * (d / 2 - .07)), q.clone(), w / 2, (h - top) / 2, .07); } }
+    for (const r of s.rooms) for (const [x, y, z, a, b, c] of FIT_SOLIDS[r[0]] || []) this.solids.box(V(r[1] * W + x, r[2] * H + y, r[3] * W + z), new Quaternion(), a, b, c);
     this.solids.box(V(HELM[0], HELM[1] + .5, HELM[2]), q.clone().setFromAxisAngle(Y, -Math.PI / 4), .62, .5, .3); }
   // Steps are a slope to the feet.
   ramp(it, w, h, d, q) { const qi = q.clone().invert(), t = V(), c = V(it[1], it[2] + h / 2, it[3]), l = hypot(h, d); this.solids.add({ c, reach: hypot(w, h, d) / 2, dist: (x, y, z) => { t.set(x - c.x, y - c.y, z - c.z).applyQuaternion(qi); return max(box(t.x, t.y, t.z, w / 2, h / 2, d / 2), (t.y * d + t.z * h) / l); } }); }

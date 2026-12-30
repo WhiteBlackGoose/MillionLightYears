@@ -1803,4 +1803,11 @@ export default {
   "Sleep sling": "Schlafnetz",
   "Right": "Rechts",
   "Left": "Links",
+  "Lighthouse": "Leuchtturm",
+  "Harbour": "Hafen",
+  "Crown": "Krone",
+  "Small: a tower for two": "Klein: ein Turm für zwei",
+  "Middle: workshops, laboratory and garden": "Mittel: Werkstätten, Labor und Garten",
+  "Large: a ring round a tower": "Groß: ein Ring um einen Turm",
+  "Former station": "Vorige Station",
 };

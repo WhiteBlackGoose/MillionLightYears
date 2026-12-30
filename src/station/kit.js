@@ -1,6 +1,7 @@
 // What the rooms are built with: a frame for each kind of room, solids that a
 // body bumps into, lights baked into the vertices, things to use and things
 // that float about.
+import { rail as handrail } from './fittings.js';
 import { makeSeat, makeBunk } from './sit.js';
 import * as THREE from 'three';
 import { VOLS, ringOf } from './plan.js';
@@ -63,9 +64,12 @@ export class Kit {
   torus(m, R, r, col, glow = 0, n = 40, arc = Math.PI * 2) { this.put(new THREE.TorusGeometry(R, r, tubeSides(r), Math.ceil(ringSides(R, n * 6.2832 / arc) * arc / 6.2832), arc), m, col, glow); } // in the local XY plane
   // A pipe or cable through points given as frames or vectors in ship metres.
   pipe(points, r, col, glow = 0, n = 6) { const P = points.map(p => p.isMatrix4 ? V().setFromMatrixPosition(p) : p); this.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, false, 'catmullrom', .2), Math.max(2, P.length * (P.length > 2 ? 6 : 2)), r, r > .03 ? Math.max(n, 10) : Math.max(n, 7)), new M4(), col, glow); }
-  // Hand rail between two frames, with standoffs along `out` (a frame's -Z).
-  rail(a, b, col = PAL.blue) { const A = V().setFromMatrixPosition(a), B = V().setFromMatrixPosition(b), n = Math.max(2, Math.round(A.distanceTo(B) / .9) + 1); this.pipe([A, A.clone().lerp(B, .5), B], .019, col, 0, 6);
-    for (let i = 0; i < n; i++) { const m = new M4().extractRotation(a).setPosition(A.clone().lerp(B, i / (n - 1))); this.box(m, .05, .05, .11, PAL.steel, 0, 0, 0, .055); } }
+  // The frames' +Z points into the support.
+  rail(a, b, col = PAL.blue, reach, bevel) {
+    const A = V().setFromMatrixPosition(a), B = V().setFromMatrixPosition(b);
+    const x = V().subVectors(B, A).normalize(), y = V(0, 0, -1).transformDirection(a).cross(x).normalize();
+    handrail(this, new M4().makeBasis(x, y, V().crossVectors(x, y)).setPosition(A.clone().lerp(B, .5)), A.distanceTo(B), col, reach, bevel);
+  }
   // Half sizes. What a body, a floating thing or the camera cannot pass.
   solid(m, w, h, l) { const c = V(), q = new THREE.Quaternion(), s = V(); m.decompose(c, q, s); this.st.solids.box(c, q, w, h, l); }
   post(m, r, h) { this.st.solids.post(V().setFromMatrixPosition(m), r, h); }

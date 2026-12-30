@@ -9,6 +9,8 @@ import { safeRoute, climbTo, deckOf } from '../combat/sections.js';
 import { icon } from '../holo.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), q0 = new Quaternion(), probe = V(), arm = V();
 
+// Without the shapes of things: a seat's own back is not in the way of who sits in it.
+const bare = s => s && Object.create(s, { touch: { value: null } });
 export function cabinView(I, st, dt, pov) {
   const up = Y.clone().applyQuaternion(I.body), vu = Y.clone().applyQuaternion(I.q), feet = I.p.clone().addScaledVector(up, -FEET), orbit = cameraOrbit(I, dt);
   const view = I.q.clone(); if (orbit) view.multiply(q0.setFromAxisAngle(Y, orbit.yaw));
@@ -18,7 +20,7 @@ export function cabinView(I, st, dt, pov) {
   if (pov && !I.buck) { const f = V(0, 0, -1).applyQuaternion(I.q), down = Math.max(0, -Math.sin(I.pitch + (orbit?.pitch ?? 0))); const eye = feet.clone().addScaledVector(up, 1.65 - .1 * down).addScaledVector(f, .13 + .22 * down); return { feet, eye, view, visible: true }; }
   const target = I.p.clone().addScaledVector(vu, I.buck ? .14 : I.free ? .55 : .85), length = I.buck ? 2.45 : I.free ? 3.5 : 3.1;
   arm.set(I.buck ? .22 : .3, 0, 1).normalize().applyQuaternion(view); let reach = 0;
-  for (let i = 1; i <= 30; i++) { const d = length * i / 30; probe.copy(target).addScaledVector(arm, d); if (clearance(probe.x, probe.y, probe.z, 1, st.solids, I.buck) > -.24) break; reach = d; }
+  for (let i = 1; i <= 30; i++) { const d = length * i / 30; probe.copy(target).addScaledVector(arm, d); if (clearance(probe.x, probe.y, probe.z, 1, I.sit && d < .9 ? bare(st.solids) : st.solids, I.buck) > -.24) break; reach = d; }
   I.boom = Math.min(reach, MathUtils.damp(I.boom ?? reach, reach, 6, dt));
   return { feet, eye: target.addScaledVector(arm, I.boom), view, visible: I.boom > .6 };
 }

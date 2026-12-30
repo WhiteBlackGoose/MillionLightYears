@@ -1,3 +1,4 @@
+import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { PI,H,TAU,D,signs,ink,caseBlue,steel,white,cream,brass,fire,red,cyan,blue,mint,amber,V,I,M,P,radial,sequence,B,C,O,T,ring,block,drum,beam,cable,merged,rotor,item,screen,keys,chair,consoleDesk,deck,rack,gun,black,alloy,vent,stud,inset } from './instruments.js';
 
@@ -29,7 +30,7 @@ function hologram(k,base) {
   sequence(20,i=>{
     const f=radial(base,i,20,2.131);
     B(k,f,0,1.12,0,.55,.062,.243,i%5===0?brass:caseBlue);
-    B(k,f,0,1.161,0,.061,.034,.176,i%5===0?amber:cyan,.88);
+    F.bar(k,M(f,0,1.161,0,0,-H,H),.176,.061,.034,i%5===0?amber:cyan,.88);
     for(const s of signs) {
       const up=M(f,s*.222,1.157,0,0,-H);
       stud(k,up,0,0,0,.019);
@@ -49,7 +50,7 @@ function hologram(k,base) {
       return;
     }
     B(k,f,0,.42,-.633,.3,.49,.108,steel);
-    B(k,f,0,.427,-.56,.078,.38,.068,cyan,.77);
+    F.bar(k,M(f,0,.427,-.56,0,0,H),.38,.078,.068,cyan,.77);
   });
   const centre=M(base,0,2.59);
   // A tilted, three dimensional miniature system. Thin loops in one draw,
@@ -103,7 +104,7 @@ function wallChart(k,f,ship) {
   block(k,f,0,0,-.17,5.68,3.54,.36,ink);
   for(const s of signs){
     B(k,f,s*2.84,0,.05,.116,3.58,.22,steel);
-    B(k,f,s*2.84,.93,.188,.064,1.35,.067,amber,.92);
+    F.bar(k,M(f,s*2.84,.93,.188,0,0,H),1.35,.064,.067,amber,.92);
     B(k,f,0,s*1.76,.062,5.53,.1,.132,caseBlue);
   }
   for(const s of signs) {
@@ -170,11 +171,11 @@ export function command(k,st) {
       for(let i=0;i<count;i++){
         const deg=s*(a+pitch*i);
         const f=deck(k,deg,r,y,pitch,r>8?3.29:2.79,y);
-        B(k,f,0,0,r>8?-1.65:-1.4,1.97,.065,.044,trim,.85);
+        F.bar(k,M(f,0,0,r>8?-1.65:-1.4,PI),1.97,.065,.044,trim,.85);
         if(r>8){
           B(k,f,0,.014,-1.62,2.27,.55,.096,ink);
           for(let j=0;j<4;j++)B(k,f,0,.2-.11*j,-1.69,1.69,.041,.046,steel);
-          B(k,f,0,.402,-1.651,2.11,.041,.047,trim,.93);
+          F.bar(k,M(f,0,.402,-1.651,PI),2.11,.041,.047,trim,.93);
           for(const d of signs){
             const plate=M(f,d*.948,.013,-1.682,PI);
             B(k,plate,0,0,0,.126,.448,.056,gun);
@@ -194,9 +195,8 @@ export function command(k,st) {
     }
     for(let j=0;j<5;j++){
       const f=k.pol(s*(45+j*2.11),9.62,.092+j*.09);
-      floorBlock(k,f,0,0,0,.346,.184+j*.18,2.58,caseBlue);
-      B(k,f,0,.1+j*.09,0,.263,.034,2.45,steel);
-      B(k,f,-s*.187,.02+j*.09,0,.038,.045,2.26,amber,.9);
+      k.solid(f,.173,.092+j*.09,1.29);
+      F.stair(k,M(f,0,.092+j*.09,0,-s*H),2.58,.354,.184+j*.18,.184,caseBlue,amber,.95,s/9.62);
     }
     wallChart(k,k.pol(s*29,11.44,4.44,PI),s>0);
     for(const a of [15,30,45]) rack(k,k.pol(s*a,11.61,1.21,PI),2.02,2.42,trim,6);
@@ -209,7 +209,7 @@ export function command(k,st) {
         B(k,f,x,1.04,-.15,.122,1.5,.205,steel);
         B(k,f,x,-.74,0,.11,.44,.2,brass);
       }
-      k.rail(M(f,-1.12,-.91,.158,PI),M(f,1.12,-.91,.158,PI),trim);
+      k.rail(M(f,-1.12,-.91,.158,PI),M(f,1.12,-.91,.158,PI),trim,.128);
       k.solid(f,1.36,.71,.12);
     }
   }
@@ -230,7 +230,7 @@ export function command(k,st) {
     if(i<10) {
       const g=k.pol(67.5+i*25,11.801,4.5,PI);
       B(k,g,0,0,0,.298,9,.418,steel);
-      B(k,g,0,.7,.231,.135,3.46,.074,cyan,.92);
+      F.bar(k,M(g,0,.7,.231,0,0,H),3.46,.135,.074,cyan,.92);
       beam(k,g,[0,3.22,.18],[0,4.45,3.76],.318,.354,caseBlue);
     }
   });
@@ -252,7 +252,7 @@ export function command(k,st) {
       for(const y of [.226,.721])stud(k,g,s*.208,y,.074,.015);
     }
     B(k,g,0,1.032,.024,.467,.076,.056,ink);
-    B(k,g,0,1.032,.057,.379,.029,.017,i%5?steel:amber,i%5?0:.78);
+    F.bar(k,M(g,0,1.032,.057),.379,.029,.017,i%5?steel:amber,i%5?0:.78);
   });
   chair(k,M(f,0,1.2,.09),red);
   for(const s of signs) {
@@ -263,17 +263,17 @@ export function command(k,st) {
       B(k,p,0,.45,0,.05,.9,.064,steel);
       C(k,p,0,.028,0,.096,.073,gun,0,10);
       C(k,p,0,.089,0,.052,.095,alloy,0,10);
-      B(k,p,0,.849,0,.095,.089,.094,gun);
+      F.casting(k,M(p,0,.849,0),.095,.089,.094,gun);
     }
   }
   T(k,M(f,0,2.1,0,0,H,-PI/12),2.072,.043,brass,0,24,7*PI/6);
   const alarm=M(M(f,.981,1.2,-.398,-.77),.34,1.12,.21);
-  C(k,alarm,0,.055,0,.116,.111,fire,.95);
+  F.carrier(k,M(alarm,0,-.036,0,0,-H),.347,.354,.068);
+  F.push(k,M(alarm,0,.053,0,0,-H),.145,.116,fire,.95);
   T(k,M(alarm,0,.068,0,0,H),.165,.021,white,0,12);
-  C(k,alarm,0,.017,0,.145,.045,ink,0,20);
   for(const s of signs) {
-    B(k,alarm,s*.158,.042,0,.03,.072,.054,gun);
-    B(k,alarm,0,.043,s*.158,.054,.072,.03,gun);
+    F.casting(k,M(alarm,s*.158,.042,0),.03,.072,.054,gun);
+    F.casting(k,M(alarm,0,.043,s*.158),.054,.072,.03,gun);
   }
   k.spot('alert',M(f,1.58,1.98,-.39),1.74,'Toggle red alert',ctx=>{
     const on=st.u.uAlarm.value===0;
@@ -284,8 +284,8 @@ export function command(k,st) {
   k.light(M(f,0,4,-.54),cream,1.43,5);
   for(let j=0;j<6;j++){
     const p=M(f,2.36+.316*(5-j),0,0);
-    floorBlock(k,p,0,.1*(j+1),0,.312,.2*(j+1),1.47,steel);
-    B(k,p,.16,.2*(j+1)-.047,0,.044,.036,1.26,amber,.89);
+    k.solid(M(p,0,.1*(j+1),0),.156,.1*(j+1),.735);
+    F.stair(k,M(p,0,.2*(j+1),0,H),1.47,.316,.2*(j+1),.2,caseBlue,amber,.95);
   }
   item(k,'mug',M(f,-.68,2.55,-.24),red); item(k,'chip',k.pol(106,7.53,1.41),brass);
   item(k,'probe',k.pol(162,5.82,1.93)); item(k,'reel',k.pol(-55,8.35,2.64),blue);

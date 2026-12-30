@@ -1803,4 +1803,11 @@ export default {
   "Sleep sling": "Спальный гамак",
   "Right": "Справа",
   "Left": "Слева",
+  "Lighthouse": "Маяк",
+  "Harbour": "Гавань",
+  "Crown": "Корона",
+  "Small: a tower for two": "Малая: башня для двоих",
+  "Middle: workshops, laboratory and garden": "Средняя: мастерские, лаборатория и сад",
+  "Large: a ring round a tower": "Большая: кольцо вокруг башни",
+  "Former station": "Прежняя станция",
 };

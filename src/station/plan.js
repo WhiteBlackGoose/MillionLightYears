@@ -150,3 +150,11 @@ export function throughWindows(eye, far = 42, deep = 24) { const S = new Set(), 
   for (const w of WINDOWS) { d.copy(eye).sub(w.p); const l = d.length(); if (l > far || d.dot(w.n) < .05) continue; const id = behind(w); S.add(id); if (l < deep) for (const q of DOORS[id] || []) S.add(q); } return S; }
 // Rooms that may be in sight from one: two doors on, and along the spine.
 export const inSight = id => { const S = new Set([id]); let edge = [id]; for (let i = 0; i < 2; i++) { const next = []; for (const a of edge) for (const b of DOORS[a] || []) if (!S.has(b)) { S.add(b); next.push(b); } edge = next; } return S; };
+
+// The walls round a place as one simple shape, for reflections (surface.js): middle, axes, half sizes; z below 0: a drum.
+export function wallsAt(p, { C, H, A }) {
+  const v = VOLS.reduce((a, v) => { const d = volDist(v, p.x, p.y, p.z); return !a || d < a.d ? { v, d } : a; }, null).v; A.identity();
+  if (v.kind === 'drum') { C.set(v.x, (v.y0 + v.y1) / 2, v.z); H.set(v.r, (v.y1 - v.y0) / 2, -v.r); }
+  else if (v.kind === 'ball') { const lo = Math.max(v.floor, v.p.y - v.r), hi = v.p.y + v.r; C.set(v.p.x, (lo + hi) / 2, v.p.z); H.set(v.r * .9, (hi - lo) / 2, -v.r * .9); }
+  else if (v.kind === 'ring') { const l = Math.hypot(p.x, p.z) || 1, x = p.x / l, z = p.z / l; C.set(x * v.R, v.y, z * v.R); A.set(x, 0, -z, 0, 1, 0, z, 0, x); H.set(v.w, v.h, 9); }
+  else { const t = V().subVectors(p, v.a).dot(v.t); C.copy(v.a).addScaledVector(v.t, t); A.set(v.side.x, v.up.x, v.t.x, v.side.y, v.up.y, v.t.y, v.side.z, v.up.z, v.t.z); H.set(v.w, v.h, 12); } }

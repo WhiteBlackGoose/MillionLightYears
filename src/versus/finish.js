@@ -1,7 +1,7 @@
 // What makes the shapes of forge.js look like the ship's rooms: round things smooth, hard edges rounded and worn, and a
 // material for every colour. The look itself is the ship's own (station/surface.js).
-import { BufferAttribute, Matrix4, Vector3 } from 'three';
-import { edges, materialOf, grain, shader, Mirror } from '../station/surface.js';
+import { BufferAttribute } from 'three';
+import { edges, materialOf, grain, shader, Mirror, mirrored } from '../station/surface.js';
 export { shader as SURFACE };
 const ROUND = Math.cos(50 * Math.PI / 180), Q = 2048;
 // Flat faces that meet at a small angle were meant to be round: they share their normals. p, n: corners, three to a face.
@@ -16,7 +16,7 @@ export function finish(g) {
   const p = g.attributes.position.array, n = smooth(p, g.attributes.normal.array), c = g.attributes.color.array, k = new Float32Array(p.length / 3); const it = edges(p, n); let r; do r = it.next(); while (!r.done);
   for (let i = 0; i < k.length; i++) k[i] = materialOf(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); g.setAttribute('edge', new BufferAttribute(r.value, 3)); g.setAttribute('stuff', new BufferAttribute(k, 1)); return g; }
 // The uniforms the look needs, shared by all its materials.
-let look = null; export function looks() { if (look) return look; const g = grain(); return look = { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: new Vector3() } }; }
+let look = null; export function looks() { if (look) return look; const g = grain(); return look = { uGrain: { value: g.a }, uSlope: { value: g.b }, ...mirrored() }; }
 let mirror = null; export const reflect = () => mirror ||= new Mirror(looks());
 // Vertex and fragment parts. In the fragment shader fill vP (m), vL (light), vD (its direction, as long as it is one-sided).
 export const VERT = 'attribute vec3 edge;attribute float stuff;varying vec3 vE;varying float vStuff;\n', VERT_IN = 'vE=dot(edge,edge)<1e-9?vec3(100.):edge;vStuff=stuff;', FRAG = '\n#define SMUDGE .04\nvarying float vStuff;vec3 vP,vL,vD;\n' + shader;

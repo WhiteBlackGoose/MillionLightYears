@@ -10,7 +10,7 @@ export function boxOf(r) {
   let o, X, Y, Z, s, step = .34; // corner, axes, sizes
   if (r.ring) { const g = ringOf(r), a = (r.from + r.to) / 2, h = (r.to - r.from) / 2 + .35 / g.R, S = Math.sin(a), C = Math.cos(a), out = g.R + g.w + .1, low = (g.R - g.w) * Math.cos(h) - .1, w = Math.sin(h) * (g.R + g.w); X = V(C, 0, -S); Y = V(0, 1, 0); Z = V(S, 0, C); s = [2 * w, g.h * 2 + .2, out - low]; o = Z.clone().multiplyScalar(low).addScaledVector(X, -w); o.y = g.y - g.h - .1; }
   else { const v = VOLS.find(q => q.id === r.id); if (v.kind === 'tunnel') { X = v.t.clone(); Y = v.up.clone(); Z = v.side.clone(); s = [v.L + .6, v.h * 2 + .2, v.w * 2 + .2]; o = v.a.clone().addScaledVector(X, -.3).addScaledVector(Y, -v.h - .1).addScaledVector(Z, -v.w - .1); }
-    else { X = V(1, 0, 0); Y = V(0, 1, 0); Z = V(0, 0, 1); const d = v.r * 2 + .2, c = v.p || V(v.x, 0, v.z), y0 = v.kind === 'ball' ? Math.max(v.floor, v.p.y - v.r) : v.y0, y1 = v.kind === 'ball' ? v.p.y + v.r : v.y1; s = [d, y1 - y0 + .2, d]; o = V(c.x - d / 2, y0 - .1, c.z - d / 2); if (v.r > 7.8) step = .42; } }
+    else { X = V(1, 0, 0); Y = V(0, 1, 0); Z = V(0, 0, 1); const d = v.r * 2 + .2, c = v.p || V(v.x, 0, v.z), y0 = v.kind === 'ball' ? Math.max(v.floor, v.p.y - v.r) : v.y0, y1 = v.kind === 'ball' ? v.p.y + v.r : v.y1; s = [d, y1 - y0 + .2, d]; o = V(c.x - d / 2, y0 - .1, c.z - d / 2); if (v.r > 10 && v.id !== 'command') step = .42; } }
   const n = s.map(q => Math.max(4, Math.ceil(q / step))), m = new Matrix4().makeBasis(X.multiplyScalar(s[0]), Y.multiplyScalar(s[1]), Z.multiplyScalar(s[2])).setPosition(o); return { id: r.id, n, m, back: m.clone().invert(), size: s }; }
 export const BOXES = ROOMS.map(boxOf);
 // Metres from a point to a room's block.

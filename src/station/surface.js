@@ -68,22 +68,29 @@ export function* edges(p, q) {
   return out;
 }
 
-// The surroundings as seen from where one is, for reflections: one face of a
-// small cube each frame, and a new cube every few metres.
+// What the shader needs to mirror the room: the picture of the surroundings and
+// the one before it (O), where each was taken (P) and the room it shows: its
+// middle (C), axes (A) and half sizes (H; z below 0: a drum of radius x).
+export const mirrored = () => ({ uEnv: { value: null }, uEnvO: { value: null }, uEnvK: { value: 0 }, uEnvF: { value: 1 }, ...Object.fromEntries(['', 'O'].flatMap(o => [['uEnvP' + o, { value: new THREE.Vector3() }], ['uEnvC' + o, { value: new THREE.Vector3() }], ['uEnvH' + o, { value: new THREE.Vector3(4, 4, 4) }], ['uEnvA' + o, { value: new THREE.Matrix3() }]])) });
+// The surroundings for reflections: one face of a small cube each frame. The shader looks up
+// where the mirrored ray meets the walls, so that a picture is right wherever in the room it
+// was taken; a new one fades in.
 export class Mirror {
-  constructor(u) { this.u = u; this.now = 0; this.face = 6; this.at = null; this.t = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cams = this.t.map(t => new THREE.CubeCamera(.08, 90, t)); for (const c of this.cams) for (const f of c.children) f.layers.set(LAYER); u.uEnv.value = this.t[0].texture; }
+  constructor(u) { this.u = u; this.now = 0; this.face = 6; this.at = null; this.t = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cams = this.t.map(t => new THREE.CubeCamera(.08, 90, t)); for (const c of this.cams) for (const f of c.children) f.layers.set(LAYER); u.uEnv.value = u.uEnvO.value = this.t[0].texture; this.next = { C: new THREE.Vector3(), H: new THREE.Vector3(), A: new THREE.Matrix3() }; }
+  stale(eye, room, stamp) { return !this.at || this.room !== room || this.stamp !== stamp || this.at.distanceTo(eye) > 2.6; }
   // Whether it looks round now, or will as soon as it is asked.
-  due(eye, room) { return this.face <= 5 || !this.at || this.room !== room || this.at.distanceTo(eye) > 2.5; }
-  // group: the station; eye in its metres; room: another one wants a new cube.
-  step(renderer, group, eye, room) {
-    if (this.face > 5) { if (this.at && this.room === room && this.at.distanceTo(eye) < 2.6) return; this.at = eye.clone(); this.room = room; this.face = 0; }
-    const k = 1 - this.now, C = this.cams[k], T = this.t[k], first = !this.u.uEnvK.value;
+  due(eye, room, stamp) { return this.face <= 5 || this.u.uEnvF.value >= 1 && this.stale(eye, room, stamp); }
+  // group: the station; eye in its metres; room or stamp: another one wants a new picture; shape(eye, { C, H, A }): the room's walls.
+  step(renderer, group, eye, room, shape, stamp) {
+    const u = this.u, t = performance.now(), dt = Math.min(.05, (t - (this.clock || t)) / 1000); this.clock = t;
+    if (this.face > 5) { if (u.uEnvF.value < 1) { u.uEnvF.value = Math.min(1, u.uEnvF.value + dt * 3); return; } if (!this.stale(eye, room, stamp)) return; this.at = eye.clone(); this.room = room; this.stamp = stamp; this.face = 0; shape(this.at, this.next); u.uEnvO.value = u.uEnv.value; }
+    const k = 1 - this.now, C = this.cams[k], T = this.t[k], first = !u.uEnvK.value;
     if (C.coordinateSystem !== renderer.coordinateSystem) { C.coordinateSystem = renderer.coordinateSystem; C.updateCoordinateSystem(); }
     group.updateWorldMatrix(true, false); C.position.copy(this.at).applyMatrix4(group.matrixWorld); C.quaternion.setFromRotationMatrix(new THREE.Matrix4().extractRotation(group.matrixWorld)); C.updateMatrixWorld(true);
-    const old = renderer.getRenderTarget(), K = this.u.uEnvK.value; this.u.uEnvK.value = 0; const auto = renderer.autoClear; renderer.autoClear = true;
+    const old = renderer.getRenderTarget(), K = u.uEnvK.value; u.uEnvK.value = 0; const auto = renderer.autoClear; renderer.autoClear = true;
     for (let n = first ? 6 : 1; n-- > 0; this.face++) { T.texture.generateMipmaps = this.face === 5; renderer.setRenderTarget(T, this.face); renderer.render(group, C.children[this.face]); }
-    renderer.setRenderTarget(old); renderer.autoClear = auto; this.u.uEnvK.value = K;
-    if (this.face > 5) { this.now = k; this.u.uEnv.value = T.texture; this.u.uEnvP.value.copy(this.at); this.u.uEnvK.value = 1; }
+    renderer.setRenderTarget(old); renderer.autoClear = auto; u.uEnvK.value = K;
+    if (this.face > 5) { for (const q of 'PCHA') u['uEnv' + q + 'O'].value.copy(u['uEnv' + q].value); this.now = k; u.uEnv.value = T.texture; u.uEnvP.value.copy(this.at); for (const q of 'CHA') u['uEnv' + q].value.copy(this.next[q]); u.uEnvF.value = first ? 1 : 0; u.uEnvK.value = 1; }
   }
 }
 
@@ -138,13 +145,21 @@ export const shader = /* glsl */`
 #ifndef SMUDGE
 #define SMUDGE .16
 #endif
-uniform sampler2D uGrain,uSlope;uniform samplerCube uEnv;uniform float uEnvK;uniform vec3 uEnvP;varying vec3 vE;
+uniform sampler2D uGrain,uSlope;uniform samplerCube uEnv,uEnvO;uniform float uEnvK,uEnvF;uniform vec3 uEnvP,uEnvC,uEnvH,uEnvPO,uEnvCO,uEnvHO;uniform mat3 uEnvA,uEnvAO;varying vec3 vE;
 #ifdef MOVING
 uniform mat4 uAt;
-#define SEEN(r) (mat3(uAt)*(r)*3.2+(uAt*vec4(vP,1.)).xyz-uEnvP)
+#define AT(p) (uAt*vec4(p,1.)).xyz
+#define TO(r) (mat3(uAt)*(r))
 #else
-#define SEEN(r) ((r)*3.2+vP-uEnvP)
+#define AT(p) (p)
+#define TO(r) (r)
 #endif
+// Where in the picture the thing lies that a ray r from p meets: on the walls of the room it was taken in.
+vec3 meet(vec3 p,vec3 r,vec3 P,vec3 C,vec3 H,mat3 A){
+ vec3 q=(p-C)*A,s=r*A;s+=vec3(lessThan(abs(s),vec3(1e-4)))*1e-4;vec3 h=vec3(H.xy,abs(H.z)),k;
+ if(H.z<0.){float l=length(q.xz);q.xz*=min(1.,h.x*.98/max(l,1e-4));q.y=clamp(q.y,-h.y*.98,h.y*.98);k=(sign(s)*h-q)/s;float a=dot(s.xz,s.xz),b=dot(q.xz,s.xz);k.x=k.z=(-b+sqrt(max(0.,b*b+a*(h.x*h.x-dot(q.xz,q.xz)))))/max(a,1e-6);}
+ else{q=clamp(q,-h*.98,h*.98);k=(sign(s)*h-q)/s;}
+ return C+A*(q+s*min(k.x,min(k.y,k.z)))-P;}
 // A lamp is a lit lens in a rim: brightest inside, paler where it is hottest,
 // with the ribs of a diffuser up close and the room's light on the glass.
 vec3 lens(vec3 al,float e,vec3 N,vec3 E){
@@ -191,7 +206,8 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  vec3 H=normalize(L+E);float a2=rough*rough;a2=a2*a2+1e-4;float nh=max(dot(N,H),0.),D=nh*nh*(a2-1.)+1.;
  c+=vL*k*F*min(a2/(D*D)*.22,9.)*max(dot(N,L),0.)*gl*1.6;
  // the room mirrored; dull things only take its light
- vec3 env=vL*.42;if(uEnvK>.5&&(metal>.5||rough<.4||fr>.8))env=textureLod(uEnv,SEEN(reflect(-E,N)),rough*5.6).rgb;
+ vec3 env=vL*.42;float mi=uEnvK<.5?0.:max(smoothstep(.4,.6,metal),max(1.-smoothstep(.36,.48,rough),smoothstep(.7,.88,fr)));
+ if(mi>0.){vec3 r=TO(reflect(-E,N)),p=AT(vP),m=textureLod(uEnv,meet(p,r,uEnvP,uEnvC,uEnvH,uEnvA),rough*5.6).rgb;if(uEnvF<1.)m=mix(textureLod(uEnvO,meet(p,r,uEnvPO,uEnvCO,uEnvHO,uEnvAO),rough*5.6).rgb,m,uEnvF);env=mix(env,m,mi);}
  c+=(env+vL*.3*metal)*F*clamp(dot(vL,vec3(.4))*2.2,.2,1.)*(1.+metal*.5)*(kind<3.5&&kind>.5?.8:1.);
  if(cloth||kind>18.5&&kind<19.5)c+=al*vL*f2*fr*.35;
  return c;}

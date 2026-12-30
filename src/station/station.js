@@ -14,12 +14,14 @@ import { Hands } from './hands.js';
 import { Airlock } from './airlock.js';
 import { skin, windowFrame, windowPane, section } from './walls.js';
 import { Kit, Bin, PAL } from './kit.js';
-import { hullAboard, shader as surface, grain, Mirror, join, shades, of, METAL, SATIN, RUBBER, LAYER } from './surface.js';
+import { hullAboard, shader as surface, grain, Mirror, mirrored, join, shades, of, METAL, SATIN, RUBBER, LAYER } from './surface.js';
 import { setupMoving } from './moving.js';
 import { bakeRoom } from './bake.js';
 import { Shine, SHINE } from './shine.js';
 import { awayFrom } from './lightbox.js';
 import { lined, piece } from './linings.js';
+import { STRETCH } from './stretch.js';
+import { Touch } from './touch.js';
 import { REPLACES } from './lining.js';
 import { BakeCrew } from './bake-crew.js';
 import { furnish } from './rooms/index.js';
@@ -32,10 +34,13 @@ uniform vec3 uA,uB,uL;varying vec3 vL,vD;
 #ifdef RICH
 attribute vec3 edge;varying vec3 vE;
 #endif
+#ifdef USE_INSTANCING
+${STRETCH}
+#endif
 varying vec3 vP,vN,vC;varying vec4 vK;
 void main(){vP=position;vN=normal;
 #ifdef USE_INSTANCING
-vP=(instanceMatrix*vec4(position,1.)).xyz;{mat3 m=mat3(instanceMatrix);vN=normalize(m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))));}
+vP=(instanceMatrix*vec4(stretched(position,instanceMatrix),1.)).xyz;{mat3 m=mat3(instanceMatrix);vN=normalize(m*(normal/vec3(length(m[0]),length(m[1]),length(m[2]))));}
 #endif
 vC=col*col;vK=kind;
 #ifdef MOVING
@@ -93,8 +98,8 @@ export class Station {
     this.rich = rich;
     this.group = new THREE.Group(); this.group.name = 'Station'; this.group.rotation.x = -Math.PI / 2; this.group.scale.setScalar(1 / SCALE); this.group.visible = false;
     this.u = { uTime: clock, uEye: { value: V() }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: V() }, uAlarm: { value: 0 }, uDim: { value: 1 }, uFire: { value: new THREE.Vector4() } }; this.shine = new Shine(); Object.assign(this.u, this.shine.u);
-    if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, uEnv: { value: null }, uEnvK: { value: 0 }, uEnvP: { value: V() } }); this.mirror = new Mirror(this.u); }
-    this.solids = new Solids(); this.spots = []; this.seats = []; this.beds = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
+    if (rich) { const g = grain(); Object.assign(this.u, { uGrain: { value: g.a }, uSlope: { value: g.b }, ...mirrored() }); this.mirror = new Mirror(this.u); }
+    this.solids = new Solids(); this.touch = this.solids.touch = new Touch(); this.spots = []; this.seats = []; this.beds = []; this.loose = new Loose(this); this.hands = new Hands(this); this.lock = new Airlock(this); this.kits = {}; this.iris = 1; this.built = false; this.tt = 0;
   }
   // In small steps, so that the game can do it between frames: prepare(ms)
   // works for about that long, build() finishes whatever is left at once.
@@ -158,12 +163,12 @@ export class Station {
   }
   // What was built becomes meshes, and the walls get their lining.
   *bake() {
-    const all = Object.values(this.kits); let tris = 0; if (typeof window !== 'undefined') this.shine.load();
+    const all = Object.values(this.kits); let tris = 0; if (typeof window !== 'undefined') { this.shine.load(); this.touch.load(); }
     this.lamps = all.flatMap(k => k.lights.map(({ p, c, k, r }) => ({ p, c, k, r })));
     const rooms = all.filter(k => k.bin.p.length), left = new Map(), coat = lined(), names = [...new Set(coat.flatMap(r => [...r.pieces.keys()]))], got = new Map(), rich = this.rich;
     for (const k of rooms) { const b = k.bin, r = left.set(k.id, { p: b.p.take(), n: b.n.take(), c: b.c.take(), k: b.k.take(), rich }).get(k.id); tris += r.p.length / 9; k.bin = null; yield; }
     const geometry = r => { const G = new THREE.BufferGeometry(), set = (name, a, s, unit) => G.setAttribute(name, new THREE.BufferAttribute(a, s, unit));
-      set('position', r.position, 3); set('normal', r.normal, 4, true); set('col', r.col, 4, true); if (r.edge) G.setAttribute('edge', new THREE.Float16BufferAttribute(r.edge, 4)); set('kind', r.kind, 4); G.boundingSphere = new THREE.Sphere(V(...r.ball), r.ball[3]); return G; };
+      set('position', r.position, 3); set('normal', r.normal, 4, true); set('col', r.col, 4, true); if (r.edge) G.setAttribute('edge', new THREE.Float16BufferAttribute(r.edge, 4)); set('kind', r.kind, 4); if (r.fix) G.setAttribute('fix', new THREE.Float16BufferAttribute(r.fix, 4)); G.boundingSphere = new THREE.Sphere(V(...r.ball), r.ball[3]); return G; };
     const mount = (k, r) => { const G = geometry(r), m = this.lights(k, new THREE.Mesh(G, this.material)); m.name = k.id; if (rich) m.layers.enable(LAYER); k.group.add(m); k.ball = G.boundingSphere.clone(); k.mesh = m; tagLD(k.group); this.group.add(k.group); left.delete(k.id); };
     // Each piece twice: as it is, for the room one is in, and with few triangles for those one sees from there. A phone has only the latter.
     const jobs = names.flatMap(n => (rich ? [0, .014] : [.02]).map(far => ({ id: `${far ? 1 : 0}${n}`, piece: n, far, rich, size: 3e5 }))), take = (id, out) => { if (this.kits[id]) mount(this.kits[id], out); else got.set(id, geometry(out)); };

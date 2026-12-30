@@ -1,5 +1,6 @@
+import * as F from '../fittings.js';
 import * as THREE from 'three';
-import { of, LEATHER, PLASTIC, SOFT, GLASSY } from '../surface.js';
+import { of, LEATHER, PLASTIC } from '../surface.js';
 import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh } from '../moving.js';
 
@@ -161,8 +162,7 @@ export function item(k,type,f,c=amber) {
           for (const s of signs) T(b,M(I,0,0,s*.029),.083,.022,white,0,12);
           T(b,I,.08,.031,c,0,12); break;
         case 'driver':
-          radius=.125; C(b,I,0,-.055,0,.035,.126,c,0,8); C(b,I,0,.063,0,.012,.12,steel,0,6);
-          C(b,I,0,-.015,0,.04,.031,ink,0,8); break;
+          radius=.125; F.grip(b,M(I,0,-.055),.036,.126,c); C(b,I,0,.063,0,.012,.12,steel,0,6); break;
         case 'lens':
           C(b,I,0,0,0,.087,.12,ink,0,12); C(b,I,0,.062,0,.068,.018,c,0,12);
           C(b,I,0,-.023,0,.09,.019,brass,0,12); break;
@@ -171,7 +171,7 @@ export function item(k,type,f,c=amber) {
           for(let i=0;i<5;i++) B(b,I,-.069,i*.019-.038,0,.021,.011,.036,brass); break;
         case 'mug':
           C(b,I,0,0,0,.071,.165,c); C(b,I,0,.079,0,.06,.022,ink);
-          T(b,M(I,.066,0),.045,.013,c,0,10); break;
+          F.bow(b,M(I,.094,0,0,H,0,H),.114,.029,.06,c); break;
         case 'sample':
           radius=.099; C(b,I,0,0,0,.058,.154,white,0,10); C(b,I,0,.074,0,.062,.041,c,0,10);
           C(b,I,0,-.028,0,.06,.042,caseBlue,0,10); break;
@@ -222,7 +222,7 @@ export function screen(k,f,w,h,mode=0,col=cyan) {
     for(const d of signs) stud(k,f,s*(w/2+.028),d*(h/2+.025),0,.009);
     inset(k,f,s*(w/2+.03),0,0,.013,h*.44);
   }
-  for(let j=0;j<3;j++) inset(k,f,w/2-.046-j*.032,-h/2-.025,0,.021,.009,j?steel:col,j?0:.8);
+  for(let j=0;j<3;j++) F.indicator(k,M(f,w/2-.046-j*.032,-h/2-.025,-.002),.007,.009,j?steel:col,j?0:.8);
   for(const [x,y] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) {
     a.p.push(...V((x-.5)*w,(y-.5)*h,.018).applyMatrix4(f).toArray());
     a.uv.push((mode%2+.013+x*.974)/2,(1-(mode>>1)+.013+y*.974)/2);
@@ -264,60 +264,12 @@ export function readout(g,t,j,col) {
     rect(176,34+15*i,5,7,'#e1faff');
   }
 }
-// The mounting plane is the front of the panel. A single moulded bezel
-// carries several light pipes, each protruding 4.5 mm past its lip.
 export function lamps(k,f,x,y,z,n,lit=0,col=mint) {
-  cover(k,f,x,y,z+.003,n*.038+.014,.039,.014,of(PLASTIC,black));
-  for(let i=0;i<n;i++) {
-    const on=i===lit;
-    primitive(k,'lens',()=>{
-      const g=new THREE.CircleGeometry(1,8);
-      g.attributes.position.setZ(0,1);
-      g.computeVertexNormals();
-      return g;
-    },f,x+(i-(n-1)*.5)*.038,y,z+.0095,.01,.01,.005,
-      on?col:of(GLASSY,0x354352),on?.88:0);
-  }
+  F.pilots(k,M(f,x,y,z),n,lit,col);
 }
-
-// Chamfered keys share a recessed black key bed.
-export function keys(k,f,w,c=cyan) {
-  B(k,f,0,0,-.006,w,.23,.038,of(PLASTIC,gun));
-  B(k,f,0,0,.014,w-.016,.208,.022,of(PLASTIC,black));
-  const n=Math.floor(w/.087);
-  for(let i=0;i<n;i++) for(let j=0;j<2;j++) {
-    const lit=(i+j*3)%9===0, x=(i+.5-n/2)*.087,y=(j-.5)*.09;
-    inset(k,f,x,y,.03,.076,.071,of(PLASTIC,0x303d49));
-    primitive(k,'key',()=>{
-      const g=new THREE.BoxGeometry();
-      const p=g.attributes.position;
-      for(let a=0;a<p.count;a++) if(p.getZ(a)>0) p.setXY(a,p.getX(a)*.84,p.getY(a)*.84);
-      g.setIndex(Array.from(g.index.array).filter(a=>g.attributes.normal.getZ(a)>=0));
-      g.computeVertexNormals();
-      return g;
-    },f,x,y,.037,.067,.061,.019,of(PLASTIC,lit?caseBlue:i%4===3?0xb7c3ca:0x546578),0);
-    inset(k,f,x,y+.011,.051,lit?.018:.026,.007,lit?(j?amber:c):i%4===3?gun:white,lit?.69:0);
-  }
-}
-
-// Raised skirt, rubber knurl and a single pointer, seen from above.
-export function dial(k,f,angle,c) {
-  C(k,f,0,-.00475,0,.051,.0355,of(PLASTIC,black),0,16);
-  C(k,f,0,.026,0,.042,.062,of(SOFT,gun),0,16);
-  for(let i=0;i<10;i++) cover(k,radial(f,i,10,.041,.032),0,0,0,.009,.039,.011,of(SOFT,caseBlue));
-  C(k,f,0,.056,0,.038,.023,of(PLASTIC,c),0,16);
-  B(k,M(f,0,0,0,angle),0,.067,-.019,.008,.011,.029,white);
-}
-
-// Guard rails stand just above the throw of the bat.
-export function toggle(k,f,on) {
-  B(k,f,0,0,.006,.119,.162,.024,of(PLASTIC,caseBlue));
-  for(const s of signs) B(k,f,s*.049,0,.046,.013,.141,.075,gun);
-  disc(k,f,0,0,.022,.03,.021,alloy,8);
-  const pivot=M(f,0,0,.029,0,on?-.65:.65);
-  disc(k,pivot,0,0,.025,.009,.056,alloy,8);
-  disc(k,pivot,0,0,.052,.016,.029,of(SOFT,on?0xc37636:white),10);
-}
+export function keys(k,f,w,c=cyan) { F.keyBlock(k,f,w,c); }
+export function dial(k,f,angle,c) { F.knob(k,M(f,0,.025,0,0,-H),.051,.095,c,angle); }
+export function toggle(k,f,on) { F.guarded(k,f,on); }
 
 // Shock-mounted flight couch. The rear service hatch and twin shoulder
 // guides are visible from the aisle even with an occupied seat.
@@ -341,7 +293,7 @@ export function chair(k,f,trim=brass) {
   B(k,back,0,.016,.099,.465,.609,.026,black);
   B(k,back,0,.018,.112,.425,.573,.024,gun);
   vent(k,back,0,.144,.127,.322,.16,4);
-  B(k,back,0,-.139,.127,.19,.038,.019,trim);
+  F.recess(k,M(back,0,-.139,.127),.19,.038,.019,trim);
   for(let i=0;i<4;i++) cushion(k,M(back,0,-.302+i*.2,-.104,PI),.55,.189,.09,of(LEATHER,0x516176));
   for(const s of signs) {
     for(const d of signs)stud(k,back,s*.18,d*.24+.018,.13,.014);
@@ -349,20 +301,18 @@ export function chair(k,f,trim=brass) {
     B(k,back,s*.293,.226,.118,.023,.191,.018,trim);
     cushion(k,M(back,s*.292,0,-.104,PI),.113,.746,.127,of(LEATHER,0x1d2838));
     B(k,back,s*.216,0,-.167,.061,.9,.03,trim);
-    B(k,back,s*.216,.246,-.181,.083,.086,.024,gun);
-    B(k,back,s*.216,.246,-.193,.063,.029,.016,alloy);
+    F.latch(k,M(back,s*.216,.246,-.184,PI),.083,.086,.038,alloy,gun);
     cushion(k,M(f,s*.165,.587,-.052,0,-H),.319,.534,.086,of(LEATHER,0x516176));
     B(k,f,s*.374,.696,0,.08,.35,.15,steel);
     disc(k,M(f,s*.404,.56,0,s*H),0,0,0,.081,.064,gun,10);
     disc(k,M(f,s*.434,.56,0,s*H),0,0,0,.039,.022,trim,8);
     B(k,f,s*.375,.822,-.065,.124,.04,.47,gun);
     cushion(k,M(f,s*.375,.879,-.065,0,-H),.144,.51,.084,of(LEATHER,0x1d2838));
-    B(k,f,s*.38,.924,-.218,.09,.04,.1,trim);
-    inset(k,M(f,s*.38,.948,-.218,0,-H),0,0,.002,.048,.013);
+    F.key(k,M(f,s*.38,.924,-.218,0,-H),.09,.1,.04,trim);
   }
   B(k,f,0,.644,-.19,.25,.06,.12,steel);
   B(k,f,0,.666,-.19,.107,.041,.09,gun);
-  C(k,f,0,.688,-.19,.034,.023,fire,0,10);
+  F.push(k,M(f,0,.688,-.19,0,-H),.036,.026,fire);
   k.seat(M(f,0,.63,-.06));
   k.solid(M(f,0,.49),.43,.49,.33); k.solid(back,.37,.66,.16);
 }
@@ -378,8 +328,7 @@ export function consoleDesk(k,f,w,c=cyan,mode=0) {
   k.solid(panel,(w-.1)/2,.36,.078);
   B(k,panel,0,0,-.139,w*.65,.47,.057,caseBlue);
   B(k,panel,0,-.087,-.183,w*.48,.18,.044,steel);
-  B(k,panel,0,.123,-.1805,.27,.031,.033,of(PLASTIC,black));
-  inset(k,M(panel,0,.123,-.202,PI),0,0,0,.227,.009,c,.6);
+  F.strip(k,M(panel,0,.123,-.183,PI),.27,.031,.042,c,.6,.0215);
   B(k,f,0,.46,-.331,w*.54,.64,.06,steel);
   B(k,f,0,.57,-.367,w*.37,.27,.048,caseBlue);
   const rear=M(f,0,0,0,PI), lid=M(panel,0,0,0,PI);
@@ -403,12 +352,10 @@ export function consoleDesk(k,f,w,c=cyan,mode=0) {
     dial(k,M(f,x,1.1225,.27),s*.63,s<0?caseBlue:0xb75232);
     for(let i=0;i<3;i++) {
       const key=M(f,x,1.112,.068+i*.049,0,-H);
-      cover(k,key,0,0,.002,.078,.041,.013,of(PLASTIC,black));
-      cover(k,key,0,0,.011,.064,.029,.012,of(PLASTIC,i===1?steel:gun));
+      F.key(k,M(key,0,0,.006),.078,.041,.022,i===1?steel:gun);
     }
   }
-  B(k,f,0,.967,.4375,w*.67,.03,.025,of(PLASTIC,black));
-  inset(k,f,0,.967,.455,w*.67-.053,.009,c,.57);
+  F.strip(k,M(f,0,.967,.44),w*.67,.03,.032,c,.57,.0265);
 }
 
 
@@ -439,9 +386,8 @@ export function rack(k,f,w,h,accent=amber,n=5) {
     // One bank of extractors, a vent or socket strip and protected lamps.
     const x=-w*.26;
     cover(k,f,x,y,.28,.126,pitch*.68,.035,pale?ink:gun);
-    cover(k,f,x,y,.315,.044,pitch*.52,.054,edge);
+    F.bow(k,M(f,x,y,.33,0,0,H),pitch*.52,.06,.077,edge);
     for(const s of signs) {
-      B(k,f,x,y+s*pitch*.206,.321,.068,.036,.093,alloy);
       stud(k,f,s*(w*.5-.16),y,.282,.015,edge);
     }
     if(i%3===2) {

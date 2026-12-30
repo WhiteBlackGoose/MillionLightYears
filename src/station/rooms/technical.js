@@ -1,7 +1,8 @@
+import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { PI, H, TAU, signs, ink, caseBlue, steel, white, cream, brass, fire, blue, mint, amber,
   I, M, radial, sequence, B, C, O, ring, block, drum, beam, merged, rotor, item, screen, chair, consoleDesk, deck, rack, gun, black, alloy, stud, inset, lamps } from './instruments.js';
-import { of, METAL, SATIN, PLASTIC, SOFT, CERAMIC, POWDER } from '../surface.js';
+import { of, METAL, SATIN, PLASTIC, CERAMIC, POWDER } from '../surface.js';
 
 import { lab, observatory, data, hydro, loom, strip } from './research.js';
 
@@ -103,7 +104,7 @@ function core(k) {
         B(k,f,x,.5,-.97,.062,1,.062,brass);
         beam(k,f,[x,-.19,-.93],[x,-1.54,1.06],.113,.13,steel);
       }
-      for(const h of [.48,1])B(k,f,0,h,-.97,2.15,i%2?.071:.059,.067,h===1?of(SOFT,amber):steel);
+      for(const h of [.48,1])F.rung(k,M(f,0,h,-.97),2.15,i%2?.071:.059,.067,h===1?amber:steel);
       if(i%3===1) {
         screen(k,M(f,0,1.32,.81,PI),1.54,.9,i%4,lilac);
         B(k,f,0,1.32,.98,1.8,1.15,.26,ink);
@@ -154,11 +155,11 @@ function core(k) {
       lamps(k,panel,0,.062,0,4,j%5-1,j===3?amber:mint);
       for(let i=0;i<4;i++){
         const x=(i-1.5)*.087;
-        B(k,panel,x,-.044,.006,.078,.082,.022,gun);
-        B(k,panel,x,-.044,.023,.061,.067,.027,of(PLASTIC,i===j?fire:steel));
+        F.key(k,M(panel,x,-.044,.016),.078,.082,.041,i===j?fire:steel,0,gun);
       }
       for(const x of signs)stud(k,panel,x*.251,.151,-.058,.019,gun);
     }
+    F.carrier(k,M(p,-.24,1.49,-.103,0,0,H),1.898,.072,.237);
     k.rail(M(p,-.24,.59,.109,PI),M(p,-.24,2.39,.109,PI),brass);
   }
   const f=k.at(0,-4.88,0);
@@ -172,14 +173,8 @@ function core(k) {
     for(let i=0;i<7;i++)inset(k,plate,s*.069,(i-3)*.033,.008,.019,.006,i===0?amber:steel);
   }
   const lever=k.live(merged(k,b=>{
-    C(b,I,0,.18,0,.045,.36,alloy,0,16);
-    for(const y of [.072,.281])C(b,I,0,y,0,.049,.037,gun);
-    const grip=M(I,0,.366,0,0,0,H);
-    C(b,grip,0,0,0,.0575,.34,of(SOFT,0xce4728),0,20);
-    for(const s of signs){
-      C(b,grip,0,s*.153,0,.059,.019,gun);
-      for(let i=0;i<4;i++)C(b,grip,0,s*(.064+i*.021),0,.059,.009,of(SOFT,0xa93421));
-    }
+    F.rung(b,M(I,0,.18,0,0,0,H),.36,.09,.09,alloy);
+    F.grip(b,M(I,0,.366,0,0,0,H),.059,.34,0xce4728);
   }),pivot);
   lever.rotation.reorder('YXZ');
   k.tick(()=>lever.rotation.x=flush?1.1:-.39);

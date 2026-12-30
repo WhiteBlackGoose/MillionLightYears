@@ -1,3 +1,4 @@
+import * as F from '../fittings.js';
 import { PI, H, TAU, signs, ink, caseBlue, steel, white, brass, fire, cyan, blue, mint, amber,
   V, I, M, P, sequence, B, C, O, T, block, drum, beam, merged, item, screen, keys, gun, black, alloy, stud, inset, disc, pad, lamps } from './instruments.js';
 import { of, SATIN, PLASTIC, SOFT, RUBBER, CLOTH, POWDER } from '../surface.js';
@@ -53,10 +54,8 @@ function sling(k,f,w,h,col) {
     const bag=M(f,s*w*.235,0,.074);
     pad(k,bag,0,0,0,w*.431,h*.79,.171,of(CLOTH,s<0?0xc1c9c7:0x9daaaa),.083,true);
     inset(k,bag,0,h*.207,.091,w*.379,.023,gun);
-    B(k,bag,0,.089,.095,w*.246,.114,.061,of(CLOTH,0x526576));
-    inset(k,bag,0,.089,.131,w*.191,.051,black);
-    B(k,bag,0,-.178,.101,.131,.082,.043,of(PLASTIC,col));
-    for(const d of signs)inset(k,bag,d*.032,-.178,.128,.021,.044,gun);
+    F.recess(k,M(bag,0,.089,.095),w*.246,.114,.061,0x526576,ink);
+    F.latch(k,M(bag,0,-.178,.101),.131,.082,.043,col,gun);
     for(let i=0;i<4;i++){
       const b=(i-1.5)*w*.222;
       const z=.215+s*.015;
@@ -83,13 +82,12 @@ export function lobby(k) {
         const plate=M(p,d*.771,1.118,.49,0,-H);
         B(k,plate,0,0,.004,.119,.265,.022,casing);
         lamps(k,plate,0,.067,.015,2,d<0?-1:0,white);
-        B(k,plate,0,-.037,.018,.091,.106,.022,black);
-        B(k,plate,0,-.037,.036,.071,.084,.031,of(PLASTIC,d<0?steel:col));
+        F.key(k,M(plate,0,-.037,.031),.091,.106,.041,d<0?steel:col);
       }
       k.rail(M(p,-.77,.911,.727,PI),M(p,.77,.911,.727,PI),col);
     } else {
       sling(k,M(p,0,1.301,.292),1.749,1.521,col);
-      k.rail(M(p,-.888,.557,.471,PI),M(p,-.888,2.229,.471,PI),brass);
+      k.rail(M(p,-.888,.557,.471,PI),M(p,-.888,2.229,.471,PI),brass,.151);
     }
     k.light(M(p,0,3.336,.791),col,.849,3.701);
     const g=k.at(s*3.433,2.218,0,PI);
@@ -103,8 +101,8 @@ export function lobby(k) {
         for(const d of signs)B(k,g,x+d*.245,1.178,-.059,.063,1.009,.057,of(CLOTH,col));
         B(k,g,x,.305,-.129,.489,.61,.215,steel);
         B(k,g,x,.703,.117,.412,.047,.145,of(CLOTH,ink));
-        for(const d of signs)B(k,g,x+d*.245,.911,-.037,.107,.099,.063,gun);
-        B(k,g,x,.73,.117,.123,.039,.127,of(PLASTIC,gun));
+        for(const d of signs)F.latch(k,M(g,x+d*.245,.911,-.037),.107,.099,.063,col,gun);
+        F.latch(k,M(g,x,.73,.117,0,-H),.123,.127,.039,steel,gun);
       }
     } else {
       // Cylinders for repressurising the vertical passage.
@@ -119,12 +117,12 @@ export function lobby(k) {
         loom(k,r,[[0,2.076,0],[0,2.427,0],[0,2.601,-.597]],.048,ink);
       }
     }
-    k.rail(M(g,-1.183,2.941,-.463,PI),M(g,1.183,2.941,-.463,PI),col);
+    k.rail(M(g,-1.183,2.941,-.463,PI),M(g,1.183,2.941,-.463,PI),col,.092);
     for(const y of [3.567,3.911])B(k,g,0,y,-.365,2.666,.24,.427,steel);
     for(let j=0;j<4;j++) strip(k,M(g,(j-1.5)*.618,3.561,-.151),.392,col);
     for(const z of [-.406,.406]) {
       const rail=k.at(s*2.589,z,4.813,0,-H);
-      k.rail(M(rail,-1.714),M(rail,1.714),col);
+      k.rail(M(rail,-1.714),M(rail,1.714),col,.175);
     }
   }
   // Reversible traffic chevrons. The collar remains above the car.
@@ -167,7 +165,7 @@ export function passage(k) {
   const guide=merged(k,b=>{
     sequence(Math.floor(len/1.76)-1,i=>{
       const x=1.76*i-1.76*Math.floor(len/1.76)/2;
-      for(const side of signs)B(b,I,x,0,side*(k.w-.193),.347,.029,.035,white);
+      for(const side of signs) F.pip(b,M(I,x,0,side*(k.w-.193)),.347,.029,.035);
     });
   },k.glow(col,.94));
   const g=k.at(mid,0,.634), along=V(1,0,0).transformDirection(g);
@@ -179,9 +177,9 @@ export function passage(k) {
   for(const side of signs){
     const p=k.at(mid,side*(k.w-.061),0,side>0?PI:0);
     B(k,p,0,.634,.026,len,.149,.136,ink);
-    inset(k,p,0,.634,.099,len-.137,.014,col,.49);
+    F.strip(k,M(p,0,.634,.096),len-.067,.047,.012,col,.49);
     for(const d of signs)inset(k,p,0,.634+d*.041,.099,len-.137,.014,steel);
-    k.rail(M(p,-len/2,.509,.061,PI),M(p,len/2,.509,.061,PI),col);
+    k.rail(M(p,-len/2,.509,.061,PI),M(p,len/2,.509,.061,PI),col,.079,true);
     const z=side*(k.w-.301), high=k.h-.391;
     // The pair of pipes rides the upper bevel, clear of roof panes.
     for(let j=0;j<(link?1:2);j++){
@@ -207,8 +205,7 @@ export function passage(k) {
         const d=M(f,(j-2)*.204,0,.165);
         C(k,d,0,0,0,.081,.971,steel,0,16);
         C(k,d,0,.336,0,.09,.121,of(PLASTIC,col),0,16);
-        B(k,d,0,-.371,.077,.113,.057,.036,ink);
-        stud(k,d,0,-.371,.101,.018,alloy);
+        F.latch(k,M(d,0,-.371,.077),.113,.057,.036,alloy,ink);
         C(k,d,0,-.443,0,.092,.057,gun,0,16);
       }
     } else {
@@ -220,8 +217,7 @@ export function passage(k) {
         const plate=M(stack,0,.344-j*.172,.023);
         B(k,plate,0,0,.008,.712,.143,.031,j===index?painted:casing);
         for(let l=0;l<9;l++)inset(k,plate,-.125+l*.032,0,.029,.015,.083,black);
-        B(k,plate,-.244,0,.029,.114,.089,.035,black);
-        B(k,plate,-.244,0,.053,.087,.063,.029,of(PLASTIC,j===index?col:steel));
+        F.key(k,M(plate,-.244,0,.04),.114,.089,.055,j===index?col:steel);
         lamps(k,plate,.237,0,.024,2,j===index?0:-1,white);
       }
       for(const d of signs)for(const e of signs)stud(k,f,d*(w/2-.111),e*.503,.196,.019,alloy);
@@ -229,8 +225,7 @@ export function passage(k) {
         for(const d of signs){
           const g=M(f,w*.182,d*.313,.206);
           B(k,g,0,0,0,.453,.273,.069,painted);
-          B(k,g,0,0,.036,.302,.109,.043,ink);
-          B(k,g,0,.023,.062,.243,.047,.039,of(SOFT,gun));
+          F.recess(k,M(g,0,0,.052),.302,.109,.059,gun,ink);
         }
         strip(k,M(f,w*.182,0,.19),.486,col);
       } else {
@@ -248,7 +243,7 @@ export function passage(k) {
       }
     }
     const p=k.at(x,-dir*(k.w-.116),k.h/2,dir<0?PI:0);
-    k.rail(M(p,-.41,-.651,0,PI),M(p,-.41,.648,0,PI),col);
+    k.rail(M(p,-.41,-.651,0,PI),M(p,-.41,.648,0,PI),col,.116);
     for(const s of signs){
       const h=k.at(x,s*(k.w-.243),k.h-.542);
       B(k,h,0,0,s*.029,.168,.298,.387,caseBlue);
@@ -269,7 +264,10 @@ export function passage(k) {
     sequence(count,i=>{
       const f=k.at(mid+(i+.5-count/2)*.879,0,.116);
       // Keep the centre clear by using the lower bevels only.
-      for(const s of signs) B(k,f,0,.212,s*1.389,.078,.073,.243,i%5?steel:of(SOFT,col));
+      for(const s of signs){
+        F.carrier(k,M(f,0,.212,s*1.361,s>0?PI:0,-PI/4),.098,.123,.023);
+        F.rung(k,M(f,0,.212,s*1.224,H),.243,.073,.078,i%5?steel:col);
+      }
     });
   } else if(!solar) {
     const p=k.at(mid,0,k.h-.088);

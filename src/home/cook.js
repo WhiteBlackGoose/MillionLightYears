@@ -22,9 +22,11 @@ const known = new Map(), parts = id => { let q = known.get(id); if (!q) { const 
 // The few small lamps of glass passages are strong ones: there is little there to throw their light back.
 const STRONG = /^\["frame","(tube|arm|shaft|hub|dome)/;
 const LAMP = new Color(0xff8001), MARKS5 = [...MARKS, LAMP];
-// One cell: job.parts [{ id, m, paint, tone, tint }], job.sky
+// What a part is to the light, for all workers: { surf, lamps }.
+export const looked = id => { const q = parts(id); known.delete(id); return { probe: id, surf: q.surf, lamps: q.lamps }; };
+// One cell: job.parts [{ id, m, paint, tone, tint }], job.sky, job.known: what looked() gave, by id
 export function lit(job) {
-  const r = bake(job.parts.map(({ id, m, paint, tone, tint }) => ({ ...parts(id), m, paint: j => paint?.[j - 2] || null, tone, tint })), job.sky), N = r.light.length, a = new Uint16Array(N), b = new Uint16Array(N); for (let i = 0; i < N; i++) { a[i] = half(Math.min(60, r.light[i])); b[i] = half(r.from[i]); } return { id: job.key, light: a, from: b, lamps: r.lamps, mid: Array.from({ length: 3 }, (_, i) => r.light[(20 + 40 * (13 + 26 * 20)) * 4 + i]) }; }
+  const r = bake(job.parts.map(({ id, m, paint, tone, tint }) => ({ ...(job.known?.get(id) || parts(id)), m, paint: j => paint?.[j - 2] || null, tone, tint })), job.sky), N = r.light.length, a = new Uint16Array(N), b = new Uint16Array(N); for (let i = 0; i < N; i++) { a[i] = half(Math.min(60, r.light[i])); b[i] = half(r.from[i]); } return { id: job.key, light: a, from: b, lamps: r.lamps, mid: Array.from({ length: 3 }, (_, i) => r.light[(20 + 40 * (13 + 26 * 20)) * 4 + i]) }; }
 // ["afar", how far off the shape may be, ...the part]: the same with fewer triangles.
 export function cook(id) {
   const [w, far, ...rest] = JSON.parse(id), few = w === 'afar', { bin, screens } = R.still(make(few ? JSON.stringify(rest) : id)), { p, n, c, k } = few ? afar(taken(bin), far) : taken(bin), N = p.length / 3; const it = edges(p, n); let e; do e = it.next(); while (!e.done); e = e.value;

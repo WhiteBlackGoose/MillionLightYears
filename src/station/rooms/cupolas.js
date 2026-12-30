@@ -1,3 +1,4 @@
+import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { PI,H,TAU,D,signs,ink,caseBlue,steel,white,cream,brass,fire,red,cyan,blue,mint,amber,V,I,M,P,radial,sequence,B,C,O,T,ring,block,drum,beam,cable,merged,rotor,item,screen,keys,chair,consoleDesk,deck,rack,black,gun,alloy,linen,pad,disc,stud,inset,vent } from './instruments.js';
 import { CAPS, IRIS } from '../plan.js';
@@ -28,15 +29,14 @@ function couch(b) {
   pad(b,I,0,.135,.32,.412,.18,.122,hide,.05);
   pad(b,I,0,.146,.489,.326,.124,.038,alloy,.029);
   B(b,I,0,.143,.51,.245,.054,.014,ink);
-  for(let i=0;i<5;i++)B(b,I,(i-2)*.044,.143,.518,.033,.019,.013,i<3?cyan:steel);
+  for(let i=0;i<5;i++)F.bar(b,M(I,(i-2)*.044,.143,.518),.033,.019,.013,i<3?cyan:steel,0);
   // Heat exchanger with a split guard and latches.
   pad(b,I,0,-.183,.545,.474,.342,.061,ink,.039);
   vent(b,I,0,-.182,.581,.412,.267,7);
   for(const s of signs) {
     B(b,I,s*.139,-.18,.609,.024,.299,.022,alloy);
     for(const d of signs)bolt(b,I,s*.139,-.18+d*.126,.621,.009,gun);
-    B(b,I,s*.266,-.178,.548,.036,.222,.026,enamel);
-    B(b,I,s*.266,-.135,.564,.022,.103,.015,web);
+    F.latch(b,M(I,s*.266,-.178,.553),.036,.222,.037,web,enamel);
     for(const d of signs)bolt(b,I,s*.249,-.222+d*.243,.545,.016);
   }
   pad(b,I,0,-.426,.545,.406,.099,.042,caseBlue,.019);
@@ -67,11 +67,9 @@ function couch(b) {
       B(b,strap,d*.051,0,-.021,.009,.862,.014,hide);
       B(b,strap,d*.049,.366,.022,.008,.153,.013,hide);
     }
-    B(b,strap,0,.391,0,.148,.073,.069,gun);
-    B(b,strap,0,.39,-.034,.112,.032,.019,web);
+    F.latch(b,M(strap,0,.391,-.004,PI),.148,.073,.078,web,gun);
     B(b,strap,0,.367,-.054,.116,.058,.082,gun);
-    B(b,strap,0,-.231,-.059,.138,.126,.112,gun);
-    B(b,strap,0,-.224,-.115,.102,.056,.028,web);
+    F.latch(b,M(strap,0,-.231,-.066,PI),.138,.126,.126,web,gun);
     // Fore-aft slide, carriage, pinned arm rest and thumb switch.
     const slide=M(I,s*.269,-.69,0);
     B(b,slide,0,0,0,.097,.073,.772,ink);
@@ -89,7 +87,7 @@ function couch(b) {
     disc(b,pivot,0,0,0,.075,.059,gun);
     disc(b,pivot,0,0,.035,.057,.024,brass);
     bolt(b,pivot,0,0,.052,.025,gun);
-    for(const z of [-.203,-.266])B(b,arm,0,.077,z,.066,.029,.045,z<-.25?fire:alloy);
+    for(const z of [-.203,-.266])F.key(b,M(arm,0,.077,z,0,-H),.066,.045,.029,z<-.25?fire:alloy);
   }
 }
 
@@ -174,8 +172,7 @@ function flightPanel(b) {
     }
     for(let i=0;i<5;i++) {
       const y=(i-2)*.058;
-      B(b,panel,s*.482,y,.01,.032,.043,.021,black);
-      B(b,panel,s*.482,y,.02,.023,.028,.012,i===1?(s<0?cyan:amber):steel);
+      F.key(b,M(panel,s*.482,y,.013),.032,.043,.027,i===1?(s<0?cyan:amber):steel);
     }
     pad(b,rear,s*.342,0,.018,.141,.32,.069,caseBlue,.032);
     socket(b,rear,s*.34,-.073,.056,brass);
@@ -187,23 +184,19 @@ function flightPanel(b) {
     gauge(b,M(bank,s*.135,0,.086),s>0?-.92:.52,s<0?cyan:amber);
     for(let i=0;i<4;i++) {
       const x=s*(i*.064-.179);
-      B(b,bank,x,.043,.08,.048,.017,.014,i===1?fire:i%2?steel:cyan);
-      disc(b,bank,x,-.016,.087,.022,.023,ink,8);
-      const toggle=M(bank,x,-.016,.099,0,H+((i+(s>0))%3?.52:-.52));
-      C(b,toggle,0,.025,0,.009,.053,gun,0,8);
-      C(b,toggle,0,.053,0,.013,.029,i===1?fire:steel,0,8);
+      F.bar(b,M(bank,x,.043,.08),.048,.017,.014,i===1?fire:i%2?steel:cyan,0);
+      F.toggle(b,M(bank,x,-.016,.099),((i+(s>0))%3?.52:-.52),i===1?fire:steel,.028);
     }
-    for(const x of [-.222,.058])B(b,bank,s*x,-.013,.106,.011,.097,.067,steel);
+    for(const x of [-.222,.058])F.casting(b,M(bank,s*x,-.013,.106),.011,.097,.067,steel);
     // Arm-mounted throttle quadrant. Paired levers share a pivot.
     beam(b,I,[s*.298,-.44,-.168],[s*.487,-.254,-.74],.056,.059,steel);
     const pod=M(I,s*.497,-.349,-.438,-s*.166,-.25);
     pad(b,pod,0,0,0,.202,.152,.323,gun,.038);
     for(const d of signs) {
-      B(b,pod,d*.04,.076,0,.041,.016,.232,black);
+      F.casting(b,M(pod,d*.04,.076,0,0,-H),.041,.232,.016,black);
       const lever=M(pod,d*.04,.035,0,0,-.27+d*.14);
-      B(b,lever,0,.078,0,.017,.118,.028,alloy);
-      pad(b,lever,0,.142,0,.071,.064,.102,ink,.022);
-      B(b,lever,0,.172,0,.047,.018,.071,s<0?web:cyan);
+      F.casting(b,M(lever,0,.078,0,0,-H),.017,.028,.118,alloy,true);
+      F.key(b,M(lever,0,.147,0,0,-H),.071,.102,.069,s<0?web:cyan,0,ink);
     }
     for(let j=0;j<7;j++)B(b,pod,0,.081,(j-3)*.033,.019,.012,.006,linen);
     // Toe brake, heel stop and the actuator below the foot rail.
@@ -222,9 +215,9 @@ function flightPanel(b) {
     C(b,axle,0,0,0,.039,.249,brass,0,10);
   }
   for(let i=0;i<13;i++) {
-    B(b,panel,(i-6)*.035,.229,.009,.026,.014,.013,i<3?amber:i<9?cyan:gun);
-    B(b,panel,(i-6)*.047,-.227,.012,.037,.021,.022,graphite);
-    inset(b,panel,(i-6)*.047,-.227,.028,.022,.007,i%4?alloy:cyan);
+    F.bar(b,M(panel,(i-6)*.035,.229,.009),.026,.014,.013,i<3?amber:i<9?cyan:gun,0);
+    F.key(b,M(panel,(i-6)*.047,-.227,.012),.037,.021,.022,graphite);
+    inset(b,panel,(i-6)*.047,-.227,.024,.022,.007,i%4?alloy:cyan);
   }
 }
 
@@ -264,7 +257,7 @@ function plinth(k,f) {
     } else {
       B(k,g,0,.596,-.079,.106,.47,.057,steel);
       B(k,g,0,.591,-.047,.042,.298,.021,ink);
-      B(k,g,0,.663,-.034,.022,.111,.011,amber,.76);
+      F.bar(k,M(g,0,.663,-.034,0,0,H),.111,.022,.011,amber,.76);
     }
   });
 }
@@ -330,7 +323,8 @@ export function cockpit(k) {
   C(k,centre,0,1.605,0,.192,.088,gun,0,24);
   sequence(10,i=>C(k,radial(centre,i,10,.254),0,1.653,0,.027,.037,alloy,0,6));
   C(k,centre,0,1.576,0,.137,.3,steel);
-  for(const [h,r,c] of [[1.702,.32,ink],[1.815,.4,brass],[1.906,.344,steel],[1.993,.3,cyan]]) C(k,centre,0,h,0,r,.097,c,c===cyan?1:0);
+  for(const [h,r,c] of [[1.702,.32,ink],[1.815,.4,brass],[1.906,.344,steel]]) C(k,centre,0,h,0,r,.097,c);
+  F.downlight(k,M(centre,0,1.993,0,0,-H),.3,.097,cyan,1);
   for(const s of signs) {
     const f=M(centre,s*5.021,-4,0);
     plinth(k,f);
@@ -348,7 +342,8 @@ export function cockpit(k) {
       if(i<run.length-1){
         const p=M(centre,...b,0,H);
         gearbox(k,M(centre,...b));
-        for(const [h,r,c] of [[.62,.385,steel],[.685,.303,ink],[.74,.22,brass],[.784,.086,cyan]]) C(k,p,0,0,0,r,h,c,c===cyan?.8:0,16);
+        for(const [h,r,c] of [[.62,.385,steel],[.685,.303,ink],[.74,.22,brass]]) C(k,p,0,0,0,r,h,c,0,16);
+        F.signalTube(k,M(centre,...b),.086,.784,cyan,.8);
       }
     }
     cable(k,centre,run.map(([x,y])=>[x,y-.143,.265]),.049,fire);
@@ -379,7 +374,7 @@ export function cockpit(k) {
       rack(k,g,2.05,1.262,deg===56?amber:cyan,3);
       if(deg!==151) {
         const r=M(g,0,0,.49);
-        k.rail(M(r,-.97,.539,0,PI),M(r,.97,.539,0,PI),brass);
+        k.rail(M(r,-.97,.539,0,PI),M(r,.97,.539,0,PI),brass,.212);
       }
     }
     // Small manoeuvring handsets pointing at the flight path.
@@ -393,8 +388,7 @@ export function cockpit(k) {
     for(const d of signs) {
       B(k,g,d*.462,.444,.299,.085,.652,.044,steel);
       B(k,g,d*.46,.586,.324,.033,.262,.015,brass);
-      C(k,g,d*.526,.973,.314,.058,.056,ink,0,12);
-      C(k,g,d*.526,1.005,.314,.044,.024,d<0?fire:steel,0,12);
+      F.push(k,M(g,d*.526,.981,.314,0,-H),.058,.072,d<0?fire:steel);
       B(k,g,d*.38,.87,.342,.071,.089,.092,gun);
     }
     keys(k,M(g,0,.97,.295,0,-H),.89,cyan);
@@ -427,7 +421,7 @@ export function bay(k) {
   drum(k,f,.074,1.22,.148,ink);
   drum(k,f,.17,1.067,.083,steel);
   ring(k,f,.159,1.136,.032,col,.83);
-  sequence(20,j=>B(k,radial(f,j,20,.96,.223),0,0,0,.058,.032,.152,j%5?caseBlue:col,j%5?0:.85));
+  sequence(20,j=>F.bar(k,M(radial(f,j,20,.96,.223),0,0,0,0,-H,H),.152,.058,.032,j%5?caseBlue:col,j%5?0:.85));
   chair(k,M(f,0,.211,.12),col);
   for(const s of signs){
     const g=M(f,s*.776,.211,-.64,-s*.645);
@@ -435,23 +429,22 @@ export function bay(k) {
     k.soft(g,.71,.18,.72,steel,.067,0,0,.843);
     screen(k,M(g,0,1.058,-.1,0,-.56),.59,.377,(i+(s>0?1:0))%4,col);
     const joy=M(g,0,.9,.245,0,.21);
-    C(k,joy,0,.066,0,.111,.16,ink,0,10);
-    C(k,joy,0,.202,0,.061,.276,caseBlue,0,8);
-    O(k,joy,0,.356,0,.075,.069,.081,fire,.7);
-    for(let j=0;j<3;j++)C(k,joy,0,.063+j*.036,0,.119-.004*j,.021,gun,0,12);
-    B(k,joy,0,.322,.058,.081,.084,.044,gun);
-    B(k,joy,0,.235,-.063,.043,.081,.045,fire);
+    F.boot(k,joy);
+    F.grip(k,M(joy,0,.216),.061,.234,caseBlue);
+    F.push(k,M(joy,0,.356,0,0,-H),.082,.138,fire,.7);
+    F.key(k,M(joy,0,.322,.058),.081,.084,.044,gun);
+    F.key(k,M(joy,0,.235,-.063,PI),.043,.081,.045,fire);
     vent(k,g,0,.434,.261,.429,.255);
     B(k,g,0,.127,.258,.467,.086,.049,gun);
     const q=k.pol(a+35*s,3.124,1.3,PI);
     B(k,q,0,0,-.18,.57,2.0,.29,caseBlue);
     B(k,q,0,.168,-.018,.379,1.3,.088,steel);
-    for(let j=0;j<6;j++)B(k,q,0,.64-j*.185,.053,.264,.092,.084,(j+i)%5?ink:col,(j+i)%5?0:.91);
+    for(let j=0;j<6;j++)F.bar(k,M(q,0,.64-j*.185,.053),.264,.098,.09,(j+i)%5?ink:col,(j+i)%5?0:.91);
   }
   // The visor one looks into hangs on its arm in front of the chair.
   const arm=M(f,0,1.62,-.92);
   k.pipe([M(f,.62,.2,-1.1),M(f,.62,1.5,-1.12),M(f,.34,1.86,-1.06),M(f,0,1.8,-.98)],.045,steel);
-  k.soft(arm,.42,.2,.2,ink,.07); k.soft(M(arm,0,0,.09),.34,.13,.06,caseBlue,.03); B(k,M(arm,0,.02,-.11),0,0,0,.3,.05,.02,col,.95);
+  k.soft(arm,.42,.2,.2,ink,.07); k.soft(M(arm,0,0,.09),.34,.13,.06,caseBlue,.03); F.bar(k,M(arm,0,.02,-.11,PI),.3,.05,.02,col,.95);
   // Cradles: a drone hangs in each that is ready, its ring lit.
   const places=[];
   [['small',-96],['small',-50],['small',0],['large',66]].forEach(([kind,d],j)=>{
@@ -520,8 +513,8 @@ export function arrayDeck(k) {
     }
     vent(k,p,0,-.903,-.018,.377,.411);
     for(let j=0;j<6;j++)B(k,p,0,.514+j*.132,-.013,.184,.081,.052,gun);
-    for(const x of [-.17,.17])B(k,p,x,.847,.008,.077,.896,.074,col,.84);
-    k.rail(M(p,0,-1.26,.095,PI),M(p,0,-.58,.095,PI),fire);
+    for(const x of [-.17,.17])F.bar(k,M(p,x,.847,.008,0,0,H),.896,.077,.074,col,.84);
+    k.rail(M(p,0,-1.26,.095,PI),M(p,0,-.58,.095,PI),fire,.126);
     const q=k.pol(90*s+117*d,4.234,1.57,PI);
     rack(k,q,1.85,2.71,col,7);
     for(const x of [-.48,.48]) cable(k,q,[[x,1.2,0],[x,1.76,.014],[x*.8,2.69,.58],[x*.3,3.09,.61]],.071,x<0?brass:ink);
@@ -534,8 +527,7 @@ export function arrayDeck(k) {
       pad(k,M(h,x,.691,0,0,-H),0,0,0,.632,.881,.149,cream,.058);
       B(k,h,x,.304,.425,.616,.439,.038,ink);
       B(k,h,x,.309,.444,.586,.401,.025,gun);
-      B(k,h,x,.37,.459,.203,.074,.024,black);
-      B(k,h,x,.391,.478,.172,.028,.021,steel);
+      F.recess(k,M(h,x,.37,.468),.203,.074,.042,steel);
     }
     k.rail(M(h,-.924,.509,.532,PI),M(h,.924,.509,.532,PI),col);
   }
@@ -558,7 +550,7 @@ export function arrayDeck(k) {
   for(let i=0;i<12;i++){
     const g=radial(pedestal,i,12,.314);
     B(k,g,0,.743,0,.078,.776,.042,gun);
-    B(k,g,0,.936,.023,.039,.249,.016,i%3?steel:col,i%3?0:.72);
+    F.bar(k,M(g,0,.936,.023,0,0,H),.249,.039,.016,i%3?steel:col,i%3?0:.72);
     C(k,g,0,.186,.17,.029,.031,gun,0,6);
     B(k,g,0,1.336,.08,.019,.016,.093,gun);
   }
