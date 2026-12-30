@@ -121,3 +121,7 @@ test('a craft that flees is caught up with by whoever flies after it, at any spe
     const m=bots.bots.find(m=>m.dom==='s');assert.ok(m);m.fleeing=true;let d0=0,d1=0;for(let t=0;t<16&&m.alive;t+=.03){const w=m.p.clone().sub(c.shipPos).normalize();c.shipPos.addScaledVector(w,speed*Math.min(1,t/3)*c.dt);c.camPos=c.aimFrom=c.shipPos.clone();bots.update(c);const d=m.p.distanceTo(c.shipPos);if(t<8)d0=d;d1=d;if(d<800)break;}
     assert.ok(d1<d0-1200||d1<800,`${speed} m/s: ${d0|0} to ${d1|0} m`);}
 });
+
+test('the drones come close and fight there, they do not hang about far away',()=>{
+  for(const [kind,near] of [['hover',45],['lancer',110],['crab',60]]){const g=foot();alone(g,kind);g.c.hit=()=>{};g.run(30);const l=[];g.run(20,()=>{for(const m of g.bots.bots)if(m.kind===kind){l.push(m.p.distanceTo(g.c.walkPos));assert.ok(!m.fleeing);}});l.sort((a,b)=>a-b);assert.ok(l.length,kind);assert.ok(l[l.length>>1]<near,`${kind} ${l[l.length>>1]|0} m`);back();}
+});

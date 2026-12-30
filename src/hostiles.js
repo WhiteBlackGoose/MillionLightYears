@@ -40,8 +40,8 @@ export const saveHost = () => { try { localStorage.setItem(KEY, JSON.stringify(H
 // (hard: they come everywhere, also to the peaceful ones); nests: ground turrets.
 export const LEVELS = {
   easy: { name: 'Easy', guns: 1, pd: .5, dmg: .6, err: .016, miss: 2, rate: .6, hp: .7, react: .8, every: 1.2, max: 3, turn: .7, floor: 0, nests: .6 },
-  normal: { name: 'Medium', guns: 2, pd: 1, dmg: 1, err: .015, miss: 1.2, rate: 1, hp: 1, react: .45, every: .5, max: 5, turn: 1, floor: 0, nests: 1 },
-  hard: { name: 'Hard', guns: 3, pd: 1.4, dmg: 1, err: .011, miss: 1.2, rate: 1.2, hp: 1.3, react: .22, every: .4, max: 6, turn: 1.3, floor: 2, nests: 1.5 },
+  normal: { name: 'Medium', guns: 2, pd: 1, dmg: 1, err: .015, miss: 1.7, rate: 1, hp: 1, react: .45, every: .5, max: 5, turn: 1, floor: 0, nests: 1 },
+  hard: { name: 'Hard', guns: 3, pd: 1.4, dmg: 1, err: .011, miss: 1.45, rate: 1.2, hp: 1.3, react: .22, every: .4, max: 6, turn: 1.3, floor: 2, nests: 1.5 },
 };
 // One button for all of it: off, easy, medium, hard, off.
 export function nextLevel() { const k = Object.keys(LEVELS), i = HOST.on ? k.indexOf(HOST.level) : -1; HOST.on = i + 1 < k.length; HOST.level = k[HOST.on ? i + 1 : 0]; }
@@ -357,7 +357,7 @@ export function hostiles(scene, audio, laser) {
   function preyOf(m, c) { const T = c.targets; if (!T.length) return null; return T.find(t => t.id === m.prey) || pick(m, c); }
   function pick(m, c) { const T = c.targets.filter(t => m.dom === 'g' ? t.b === m.b : t.s); if (!T.length) return null; const foot = T.filter(t => t.kind !== 'ship'), S = T.find(q => q.kind === 'ship'), at = t => t[m.dom].p.distanceTo(m.p), near = foot.length ? Math.min(...foot.map(at)) : 1e9;
     // Whoever is right there comes first; small ones and walkers go for people anyway.
-    const t = foot.length && (m.dom === 'g' && (m.kind !== 'hover' || S && at(S) > near + 250) || m.did >= ENOUGH(m, c) || Math.random() < (m.dom === 'g' ? .7 : .5)) ? foot[Math.random() * foot.length | 0] : S || foot[0]; m.prey = t.id; m.sec = Math.random(); return t; }
+    const t = foot.length && (m.dom === 'g' && (m.kind !== 'hover' || S && at(S) > near + 250) || m.did >= ENOUGH(m, c) || Math.random() < (m.dom === 'g' ? .85 : .5)) ? foot[Math.random() * foot.length | 0] : S || foot[0]; m.prey = t.id; m.sec = Math.random(); return t; }
   // The point of it to hit: somewhere on the ship, not always its middle. In m's frame.
   const secV = V();
   function aimAt(m, t, out) { if (!t) return out.copy(m.dom === 's' ? lp : gp); out.copy(t[m.dom].p); if (t.kind === 'ship' && last.shipPoint) { last.shipPoint(m.sec ??= Math.random(), secV); if (m.dom === 'g') secV.applyQuaternion(m.b.terrain.qi); out.add(secV); } return out; }
@@ -384,7 +384,7 @@ export function hostiles(scene, audio, laser) {
   }
   // A person is small: a share of the shots has to come close from any distance, or nobody is ever hit.
   const onFoot = m => { const t = last.targets?.find(t => t.id === m.prey); return !!t && t.kind !== 'ship'; };
-  const spread = (m, err, d, wide = 1) => onFoot(m) ? Math.min(err, L().miss * wide / Math.max(1, d)) : err;
+  const spread = (m, err, d, wide = 1) => onFoot(m) ? Math.min(.16, L().miss * wide / Math.max(1, d)) : err;
   // aim: a point to fire at from the muzzle itself (ground guns sit off the centre).
   function shootFrom(m, dir, dmgK, aim) {
     const p = muzzle(m, V()); m.mi++;
@@ -397,7 +397,7 @@ export function hostiles(scene, audio, laser) {
     for (let i = 0; i < 6; i++) fx.puff(f, m.p.clone(), m.v.clone().add(V().randomDirection().multiplyScalar(120)), rnd(1.5, 2.5), 6, [30, 18, 6], { fall: false, grow: .5, drag: .3 });
   }
   function steer(m, want, sprint, dt) {
-    const haste = m.mode === 'approach' && !m.fleeing && m.haste || 1, a = (sprint ? m.cls.sacc * haste : m.cls.acc) * dt, dv = want.sub(m.v), l = dv.length();
+    const haste = (m.mode === 'approach' || m.mode === 'swarm') && !m.fleeing && m.haste || 1, a = (sprint ? m.cls.sacc * haste : m.cls.acc) * dt, dv = want.sub(m.v), l = dv.length();
     m.thrust = Math.min(1, l / Math.max(1e-3, a) * .5); if (l > a) dv.multiplyScalar(a / l);
     m.acc = (m.acc || V()).copy(dv).divideScalar(Math.max(dt, 1e-4));
     m.v.add(dv);
@@ -456,9 +456,9 @@ export function hostiles(scene, audio, laser) {
     if (src && src.d > 60) { const w = t0.copy(src.e.p).sub(gp); a = Math.atan2(w.dot(e2), w.dot(e1)) + rnd(-.35, .35); }
     const home = src && src.d < 1600 ? src.e : null; if (home) home.alarm = Math.max(home.alarm, 25);
     for (let i = 0; i < n; i++) {
-      const kind = kinds[i], s = kind === 'crab' ? rnd(170, 240) : kind === 'mite' ? rnd(220, 300) : kind === 'lancer' ? rnd(300, 380) : rnd(360, 520), aa = a + i * (kind === 'mite' ? .05 : .035), p = gp.clone().addScaledVector(e1, Math.cos(aa) * s).addScaledVector(e2, Math.sin(aa) * s), l = p.length(), d = p.divideScalar(l);
+      const kind = kinds[i], s = kind === 'crab' ? rnd(80, 120) : kind === 'mite' ? rnd(120, 180) : kind === 'lancer' ? rnd(150, 210) : rnd(150, 230), aa = a + i * (kind === 'mite' ? .05 : .035), p = gp.clone().addScaledVector(e1, Math.cos(aa) * s).addScaledVector(e2, Math.sin(aa) * s), l = p.length(), d = p.divideScalar(l);
       const h = b.terrain.edits.height(d.x, d.y, d.z, 2), pos = home ? field.gate(home, i, V()).addScaledVector(u, 3 + i * 1.5) : d.clone().multiplyScalar(b.R + Math.max(h, b.P.sea ? 0 : -1e9) + (src || !field.list.length ? 25 : 130));
-      const m = newBot(kind === 'crab' && b.P.sea && !b.frozen && h <= 0 ? 'hover' : kind, 'g', pos, V()); m.b = b; m.pack = waves; m.stance = 'relentless'; m.idx = i; m.hh = kind === 'lancer' ? rnd(12, 22) : rnd(4, 8); m.phi = aa; m.life = kind === 'crab' ? rnd(150, 220) : rnd(70, 120); m.rc = rnd(35, 80); bots.push(m);
+      const m = newBot(kind === 'crab' && b.P.sea && !b.frozen && h <= 0 ? 'hover' : kind, 'g', pos, V()); m.b = b; m.pack = waves; m.stance = 'relentless'; m.idx = i; m.hh = kind === 'lancer' ? rnd(12, 22) : rnd(4, 8); m.phi = aa; m.life = rnd(240, 320); m.rc = rnd(12, 26); bots.push(m);
     }
     const many = {}; for (const k of kinds) many[k] = (many[k] || 0) + 1; last.toast?.(Object.entries(many).map(([k, q]) => q > 1 ? `${q} × ${CLS[k].name}` : CLS[k].name).join(' + ') + ' closing in');
   }
@@ -487,7 +487,7 @@ export function hostiles(scene, audio, laser) {
     }
     if (m.kind === 'crab') { walkCrab(m, dt, c, { b, u, has, big, tp, tv, d }); return; }
     // Hover drones.
-    if ((m.life -= dt) < 0 || m.hp < m.maxHp * .3) m.fleeing = m.kind !== 'mite';
+    if ((m.life -= dt) < 0 && m.kind !== 'mite' && !(has && d < 90)) m.fleeing = true;
     if (!has && !m.fleeing) { m.idle = (m.idle || 0) + dt; m.fleeing = m.idle > 12; }
     const Ed = b.terrain.edits, l = m.p.length(), alt = l - b.R - Math.max(Ed.height(u.x, u.y, u.z, 2), b.P.sea && !b.frozen ? 0 : -1e9);
     const want = V(); let sprint = false; const face = V();
@@ -495,16 +495,16 @@ export function hostiles(scene, audio, laser) {
     else if (!has) { want.copy(m.v).multiplyScalar(-.5); face.copy(m.v).addScaledVector(u, -m.v.dot(u)); }
     else {
       const r = V().copy(big ? g.g.p : tp).sub(m.p), rh = r.clone().addScaledVector(u, -r.dot(u)), dh = rh.length(); rh.divideScalar(dh || 1);
-      if ((m.modeT -= dt) < 0) { const k = Math.random(); m.mode = m.kind === 'mite' ? 'swarm' : m.kind === 'lancer' ? 'stand' : dh > 220 ? 'approach' : k < .45 ? 'circle' : k < .8 ? 'dash' : 'hold'; m.modeT = m.mode === 'dash' ? rnd(.6, 1.1) : rnd(2.5, 5); m.side.crossVectors(u, rh).multiplyScalar(Math.random() < .5 ? 1 : -1); m.hh = m.mode === 'dash' && Math.random() < .3 ? rnd(12, 18) : rnd(4, 8); pick(m, c); if (big) { m.hh = rnd(55, 205); if (m.rc < 95) m.rc = rnd(98, 145); } else if (m.rc > 90) m.rc = rnd(35, 80); }
+      if ((m.modeT -= dt) < 0) { const k = Math.random(); m.mode = m.kind === 'mite' ? 'swarm' : m.kind === 'lancer' ? 'stand' : dh > (big ? 220 : 55) ? 'approach' : k < .45 ? 'circle' : k < .8 ? 'dash' : 'hold'; m.modeT = m.mode === 'dash' ? rnd(.6, 1.1) : rnd(2.5, 5); m.side.crossVectors(u, rh).multiplyScalar(Math.random() < .5 ? 1 : -1); m.hh = m.mode === 'dash' && Math.random() < .3 ? rnd(12, 18) : rnd(4, 8); pick(m, c); if (big) { m.hh = rnd(55, 205); if (m.rc < 95) m.rc = rnd(98, 145); } else if (m.rc > 90) m.rc = rnd(12, 26); }
       if (m.mode === 'swarm') { sprint = true; m.phi += dt * (2.4 + m.idx % 3 * .5); const near = Math.min(1, dh / 40);
-        m.hh = 1.2 + near * 4 + Math.max(0, V().copy(tp).sub(m.p).dot(u) + alt - 1.2) * (1 - near); want.copy(rh).multiplyScalar(cls.sprint).addScaledVector(t3.crossVectors(u, rh), Math.sin(m.phi) * 9 * near);
+        m.hh = 1.2 + near * 4 + Math.max(0, V().copy(tp).sub(m.p).dot(u) + alt - 1.2) * (1 - near); m.haste = dh > 45 ? 2 : 1; want.copy(rh).multiplyScalar(cls.sprint * m.haste).addScaledVector(t3.crossVectors(u, rh), Math.sin(m.phi) * 9 * near);
         if (d < (big ? 26 : 2.6)) { if (big) shootFrom(m, null, L().dmg * th.dmg, tp.clone()); else c.hit?.(cls.burst * L().dmg * th.dmg, V().copy(tp).sub(m.p).normalize().applyQuaternion(b.spinQ), g.kind, null, g.id, cls.name); m.mine = -9; kill(m); return; }
         if (d < 45 && (m.beep = (m.beep || 0) - dt) < 0) { m.beep = Math.max(.09, d / 90); audio.tone(1500, .05, .035, 'square', 1700); } }
-      else if (m.mode === 'stand') { const w = (dh - (big ? 210 : 190)) * .5, side = t3.crossVectors(u, rh); want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, w))).addScaledVector(side, m.charge > 0 ? 0 : cls.v * .7 * (m.idx % 2 ? 1 : -1)); if (m.charge > 0) want.multiplyScalar(.15); }
-      else if (m.mode === 'approach') { m.haste = dh > 260 ? 2 : 1; want.copy(rh).multiplyScalar(cls.sprint * m.haste); sprint = true; if (dh < 160) m.modeT = 0; }
+      else if (m.mode === 'stand') { const w = (dh - (big ? 210 : 80)) * .5, side = t3.crossVectors(u, rh); want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, w))).addScaledVector(side, m.charge > 0 ? 0 : cls.v * .7 * (m.idx % 2 ? 1 : -1)); if (m.charge > 0) want.multiplyScalar(.15); }
+      else if (m.mode === 'approach') { m.haste = dh > (big ? 260 : 60) ? 2.6 : 1; want.copy(rh).multiplyScalar(cls.sprint * m.haste); sprint = true; if (dh < (big ? 160 : 32)) m.modeT = 0; }
       else if (m.mode === 'circle') { m.phi += cls.v / m.rc * dt * (m.idx % 2 ? -1 : 1); const e1 = t3.crossVectors(u, Math.abs(u.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), e2 = V().crossVectors(u, e1); const goal = V().copy(tp).addScaledVector(e1, Math.cos(m.phi) * m.rc).addScaledVector(e2, Math.sin(m.phi) * m.rc); want.copy(goal.sub(m.p)).addScaledVector(u, -goal.dot(u)).multiplyScalar(1.4).clampLength(0, cls.sprint); sprint = want.length() > cls.v; }
       else if (m.mode === 'dash') { want.copy(m.side).multiplyScalar(cls.sprint); sprint = true; }
-      else want.copy(rh).multiplyScalar((dh - (big ? 115 : 60)) * .5).clampLength(0, cls.v);
+      else want.copy(rh).multiplyScalar((dh - (big ? 115 : 16)) * .5).clampLength(0, cls.v);
       // Clear of the rings and arrays.
       const S = c.targets.find(t => t.kind === 'ship'); if (S?.g && S.b === b && alt < 240) { const o = t2.copy(m.p).sub(S.g.p); o.addScaledVector(u, -o.dot(u)); const q = o.length(); if (q < 88 && (big || alt > 25)) want.addScaledVector(o, (88 - q) * 2 / (q || 1)); }
       face.copy(tp).sub(m.p);
@@ -543,7 +543,7 @@ export function hostiles(scene, audio, laser) {
     const cls = m.cls, Ed = b.terrain.edits, G = v => Ed.height(v.x, v.y, v.z, 2), up = V().copy(u); if ((m.life -= dt) < 0) m.fleeing = true;
     const h = G(up), want = V(); let face = null; if (!has && (m.idle = (m.idle || 0) + dt) > 25 || m.fleeing && (!has || d > 420)) return remove(m); if (has) m.idle = 0;
     if (has) { const rh = V().copy(tp).sub(m.p); rh.addScaledVector(up, -rh.dot(up)); const dh = rh.length(); rh.divideScalar(dh || 1); face = rh.clone(); if ((m.modeT -= dt) < 0) { m.modeT = rnd(3, 6); m.turnTo = Math.random() < .5 ? 1 : -1; pick(m, c); }
-      const side = V().crossVectors(up, rh); if (m.fleeing) want.copy(rh).multiplyScalar(-cls.sprint * PACE.flee); else want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, (dh - (big ? 125 : 48)) * .4))).addScaledVector(side, m.turnTo * cls.v * .6);
+      const side = V().crossVectors(up, rh); if (m.fleeing) want.copy(rh).multiplyScalar(-cls.sprint * PACE.flee); else want.copy(rh).multiplyScalar(Math.max(-cls.v, Math.min(cls.sprint, (dh - (big ? 125 : 32)) * .4))).addScaledVector(side, m.turnTo * cls.v * .6);
       // Not into the water, nor down a cliff.
       const n = V().copy(m.p).addScaledVector(want, 1.2).normalize(), hn = G(n); if (b.P.sea && !b.frozen && hn < .3 || Math.abs(hn - h) > 1.2 * Math.max(3, want.length())) { want.set(0, 0, 0); m.turnTo = -(m.turnTo || 1); } }
     m.v.addScaledVector(up, -m.v.dot(up)); steer(m, want, want.length() > cls.v, dt); m.v.addScaledVector(up, -m.v.dot(up));
