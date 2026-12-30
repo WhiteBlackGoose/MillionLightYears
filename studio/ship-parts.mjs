@@ -1,0 +1,10 @@
+// The ship's inside as triangles, without a browser: what the rooms are built from, and the lining of their walls.
+const thing = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k in t ? t[k] : thing(), set: (t, k, v) => { t[k] = v; return true; }, apply: () => thing(), construct: () => thing() });
+export async function shipParts({ lining = true } = {}) {
+  globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => thing(), addEventListener() { } }), createElementNS: () => ({ style: {}, addEventListener() { }, set src(v) { } }) }; globalThis.Image ??= class { set src(v) { } addEventListener() { } }; globalThis.self ??= globalThis;
+  const { Station } = await import('../src/station/station.js'), st = new Station({ rich: false }), out = [];
+  st.rush = true; st.bake = function* () { for (const k of Object.values(this.kits)) if (k.bin.p.length) out.push({ id: k.id, p: k.bin.p.take(), n: k.bin.n.take(), c: k.bin.c.take(), k: k.bin.k.take() }); }; for (const f of ['hatches', 'transit', 'seat']) st[f] = () => { }; st.lock.build = () => { };
+  const W = st.steps(); while (!W.next().done); st.parts = out;
+  if (lining) { const { lined, pieceOf, TONED } = await import('../src/station/linings.js'), { Vector3, Matrix4, Color } = await import('three'), v = new Vector3(), N = new Matrix4(), done = new Map(), tone = new Color();
+    for (const { id, tone: colour, pieces } of lined()) { tone.set(colour); for (const [name, list] of pieces) { let g = done.get(name); if (!g) done.set(name, g = pieceOf(name)); for (const m of list) { const p = new Float32Array(g.p.length), n = new Float32Array(p.length), c = Float32Array.from(g.c); N.extractRotation(m); for (let i = 0; i < p.length; i += 3) { v.fromArray(g.p, i).applyMatrix4(m).toArray(p, i); v.fromArray(g.n, i).applyMatrix4(N).toArray(n, i); if (g.k[i / 3 * 4] > .3 && Math.abs(c[i] - TONED.r) + Math.abs(c[i + 1] - TONED.g) + Math.abs(c[i + 2] - TONED.b) < .003) tone.toArray(c, i); } out.push({ id, p, n, c, k: g.k, piece: name }); } } } }
+  return out; }

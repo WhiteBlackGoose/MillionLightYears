@@ -39,4 +39,6 @@ function frame() { const now = performance.now(), dt = Math.min(.05, (now - last
   if (!inside) ship.watch(cam);
   if (inside && isRich()) station.mirror?.step(R, station.group, eye, station.here);
   R.setRenderTarget(rt); R.render(scene, cam); const I = { ...R.info.render }; R.setRenderTarget(null); R.render(outS, outC); if (++n === 8) window.__v.ready = true; window.__v.facts = { hullMs: Math.round(hullMs), buildMs: Math.round(station.ms || 0), stationTris: Math.round(station.tris || 0), calls: I.calls, tris: I.triangles, loose: station.loose.list.length, spots: station.spots.map(s => s.id) }; requestAnimationFrame(frame); }
-window.__v = { ready: false, station, ship, camera: cam, eye, facts: {} }; frame();
+// To another place without loading again: a room, eye and target in its frame (as in the address).
+const look = (id, s, u, v, ts, tu, tv) => { const k = station.kits[id], f = (a, b, c) => new THREE.Vector3().setFromMatrixPosition(k.at(a, b, c)); eye.copy(f(s, u, v)); base.setFromRotationMatrix(m.lookAt(eye, f(ts, tu, tv), up)); yaw = pitch = 0; };
+window.__v = { ready: false, station, ship, camera: cam, eye, look, facts: {} }; frame();

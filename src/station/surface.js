@@ -30,6 +30,8 @@ export const METAL = 11, WOOD = 12, POWDER = 13, RUBBER = 14, PAINT = 15, CLOTH 
 const known = new Map([[0x9caab5, METAL], [0x8094a6, SATIN], [0x9aa4b0, METAL], [0x8d949e, SATIN], [0xe7a454, METAL], [0xb87343, METAL], [0xd9a24a, METAL], [0x9d5736, WOOD], [0xe4ac70, WOOD], [0x4a515d, SATIN], [0xc7c5bd, CLOTH]]), made4 = new Map();
 export function of(mat, colour) { const id = mat + ':' + colour; let c = made4.get(id); if (c !== undefined) return c;
   for (let d = 1; ; d++) for (const [R, G, B] of [[0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 0], [1, 1, 1]]) { const f = (sh, on) => { const v = colour >> sh & 255; return (v + d * on <= 255 ? v + d * on : v - d * on) << sh; }; c = f(16, R) | f(8, G) | f(0, B); if (!known.has(c)) { known.set(c, mat); made4.set(id, c); return c; } } }
+// The same knowledge for a worker.
+export const shades = () => [...known]; export function learn(list) { for (const [c, m] of list) known.set(c, m); }
 const srgb = x => Math.round(255 * (x < .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055)); let lr = -1, lg = -1, lb = -1, lm = 0;
 export function materialOf(r, g, b) { if (r === lr && g === lg && b === lb) return lm; lr = r; lg = g; lb = b; const m = known.get(srgb(r) << 16 | srgb(g) << 8 | srgb(b)); if (m) return lm = m; const hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0; return lm = hi < .06 ? RUBBER : sat > .55 ? PAINT : POWDER; }
 

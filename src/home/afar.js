@@ -1,9 +1,10 @@
 // What a part looks like from afar: the part itself with fewer triangles, so that nothing changes when one comes closer.
 // In: triangles as the builders leave them (p, n, c three a corner, k four). Out: the same, fewer. Runs in the worker.
 import { MeshoptSimplifier as S } from 'three/addons/libs/meshopt_simplifier.module.js';
-export const able = S.ready;
+let up = false; export const able = S.ready.then(() => { up = true; });
 // far: how much the shape may be off, in metres. What is smaller than that goes.
-export function afar({ p, c, k }, far = .02, bend = .75) {
+export function afar({ p, n: normals, c, k }, far = .02, bend = .75) {
+  if (!up) return { p, n: normals, c, k };
   const n = p.length / 3, at = new Map(), index = new Uint32Array(n), P = new Float32Array(n * 3), from = [];
   for (let i = 0; i < n; i++) { const a = i * 3, key = `${Math.round(p[a] * 2e3)},${Math.round(p[a + 1] * 2e3)},${Math.round(p[a + 2] * 2e3)},${Math.round(c[a] * 500)},${Math.round(c[a + 1] * 500)},${Math.round(c[a + 2] * 500)},${Math.round(k[i * 4] * 20)},${k[i * 4 + 1]}`; let j = at.get(key); if (j === undefined) { at.set(key, j = from.length); from.push(i); P[j * 3] = p[a]; P[j * 3 + 1] = p[a + 1]; P[j * 3 + 2] = p[a + 2]; } index[i] = j; }
   // What shines is kept: small as it is, one sees it from anywhere.
