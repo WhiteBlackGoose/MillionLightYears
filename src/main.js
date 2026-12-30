@@ -299,7 +299,7 @@ function toWardrobe() {
 }
 function toSeat() { transit.close(); goInside('pilot'); }
 function fitOutfit(){
-  if(!inside || inside.room?.id!=='wardrobe' || inside.ride || CREW.frozen || dead)return;
+  if(!inside || inside.room?.id!=='wardrobe' || inside.ride || dead)return;
   setPause(true);
   if(!paused)return;
   $('#pause').hidden=true;
@@ -1092,7 +1092,6 @@ addEventListener('keydown', e => {
       act('leave'); break;
     case 'KeyY': act('escape'); break;
     case 'KeyB':
-      if (CREW.frozen) { toast('Crew in cryo sleep · wait for them to thaw'); break; }
       if (!nb?.terrain || gaze || hole || warp) break;
       if (P.state === 'walk') board(true);
       else if (P.state === 'landed') stepOut();
@@ -1403,7 +1402,7 @@ function bayStep(dt) {
 function leadStep(on) { let s = 0;
   if (on && HOST.on) { const dir = V(0, 0, -1).applyQuaternion(cam.quaternion), w = bots.leadMark(camPos.clone(), dir, WEAPONS[rc.D.gun]), v = w && w.clone().applyQuaternion(cam.quaternion.clone().invert()); if (v && v.z < 0 && w.angleTo(dir) > 1e-4) { const t = Math.tan(cam.fov * Math.PI / 360); s = 1; leadEl.style.transform = `translate(${(1 - v.x / v.z / t / cam.aspect) / 2 * innerWidth}px,${(1 + v.y / v.z / t) / 2 * innerHeight}px)`; } }
   leadEl.className = s ? 'on' : ''; }
-function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.sit) { standUp(I); return; } if (!I.buck && !I.eva && I.p.distanceTo(CAPS) >= CAPREACH) { const s = seatNear(ship.interior.seats, I.p, seatTaken); if (s) { sitDown(I, s); audio.tone(150, .12, .06, 'sine', 90); return; } } if (I.buck) { if (CREW.frozen) { toast('Not while the crew is frozen'); return; } beside(I); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < CAPREACH) { if (multi.passenger && multi.pilot) { multi.hint(true); return; } I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
+function buckle() { const I = inside; if (!I || I.ride || I.gun != null) return; if (I.sit) { standUp(I); return; } if (!I.buck && !I.eva && I.p.distanceTo(CAPS) >= CAPREACH) { const s = seatNear(ship.interior.seats, I.p, seatTaken); if (s) { sitDown(I, s); audio.tone(150, .12, .06, 'sine', 90); return; } } if (I.buck) { beside(I); toast(I.weight ? 'Unbuckled. You stand in the felt gravity' : 'Unbuckled. WASD pushes you where you look, Space up, X down, Shift harder, Q R roll'); } else if (I.p.distanceTo(CAPS) < CAPREACH) { if (multi.passenger && multi.pilot) { multi.hint(true); return; } I.buck = true; I.boom = undefined; toast('Buckled in'); } else toast('Go to the capsule in the cockpit to buckle in'); }
 function showParked(pose,b,dt){
   rover.position.copy(b.pos).sub(camPos).add(pose.pos);
   rover.quaternion.copy(pose.q);
@@ -1672,13 +1671,14 @@ function bodyGlide(dt, A, arr, capW) { const r = A.clone().sub(P.pos), d = r.len
   const [c, s] = turnAngle(D, u), ang = Math.atan2(s, c), mr = AMAX * dt * W / Math.max(P.w, 1); if (P.w < 1 || ang <= mr) D.copy(u); else { const ax = V().crossVectors(D, u); if (ax.lengthSq() > 1e-24) D.applyAxisAngle(ax.normalize(), mr); }
   dbgG = { x, want: vt, w: P.w, W, Wlim, align: along, mv: matchV.length() }; return Math.max(0, d - arr); }
 // ---------- clocks. Ship time is the ship's proper time. The crew sleeps in cryo above 10 g and their clock stops then.
+// Above CRYO g the crew's clock stands still. It keeps nobody from doing anything.
 const CRYO = 10, CREW = { frozen: false, calm: 0, g: 0 };
 const legStart = () => { st.leg = { ship: st.shipT, crew: st.crewT, earthT: st.earthT }; };
 function clockStep(dt) { if (mode !== 'flight' && !multi.on || paused && !multi.on || warp) return; const tau = hole ? dt / hole.slow : dt; st.shipT += tau;
   const g = hole ? Infinity : Math.max(EN.a, GH.on ? GH.hold : 0) / 9.80665; CREW.g = g;
   // On the ground nothing is pushing: wake at once.
   if ((P.state === 'landed' || P.state === 'walk') && !hole) { if (CREW.frozen) { CREW.frozen = false; toast('Crew thawed and awake'); } CREW.calm = 0; CREW.g = 0; if (!CREW.frozen) { st.crewT += tau; if (trip) trip.crew += tau; } return; }
-  if (g > CRYO) { CREW.calm = 0; if (!CREW.frozen) { CREW.frozen = true; say('Crew entering cryo sleep'); if (inside && !inside.buck && !multi.on) { inside.buck = true; toast('Strapped back into the capsule'); } toast(hole ? 'Crew frozen: the tides are deadly' : `Crew frozen in cryo sleep: ${gees(g * 9.80665)}`); } } else if (CREW.frozen && !glide && (CREW.calm += tau) > 5) { CREW.frozen = false; toast('Crew thawed and awake'); say('Crew awake'); }
+  if (g > CRYO) { CREW.calm = 0; if (!CREW.frozen) { CREW.frozen = true; say('Crew entering cryo sleep'); toast(hole ? 'Crew frozen: the tides are deadly' : `Crew frozen in cryo sleep: ${gees(g * 9.80665)}`); } } else if (CREW.frozen && !glide && (CREW.calm += tau) > 5) { CREW.frozen = false; toast('Crew thawed and awake'); say('Crew awake'); }
   if (!CREW.frozen) { st.crewT += tau; if (trip) trip.crew += tau; } }
 const date = ms => { const d = new Date(ms); return isNaN(d) ? 'beyond the calendar' : d.toLocaleString('sv-SE'); };
 const supT = s => s.replace(/<sup>(.*?)<\/sup>/g, (_, e) => [...e].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || (c === '−' ? '⁻' : c)).join(''));
@@ -1956,7 +1956,7 @@ function camera(dt, move) { ear = null;
     astronaut.wake.points.visible &&= suit.visible;
   }
   else if (inside?.survey) surveyView(dt);
-  else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && !CREW.frozen && mode === 'flight'; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
+  else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && mode === 'flight'; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
     // The planet pulls from where it is, as hard as it is near (station/felt.js).
     const cq = camQ.clone().invert(), aboard = v => plan(v.clone().applyQuaternion(cq)), pulled = aboard(PULL), w = weight(pulled, aboard(FELT).sub(pulled), I.weight), gI = (w || NONE).clone(); I.weight = !!w;
     if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
