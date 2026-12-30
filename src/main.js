@@ -896,6 +896,8 @@ addEventListener('mousedown', e => {
   if (phone) return;
   // The admin menu takes the mouse: no steering, firing or pointer lock.
   if (!$('#admin').hidden) return;
+  // On the hologram a click goes there: to what the cross is at, or, with a free pointer, to what is under it.
+  if (inside && transit.isOpen && mode === 'flight' && !paused && !dead && helpHidden()) { e.preventDefault(); if (e.button !== 0) return; if (!document.pointerLockElement) { const id = transit.stopAt(e.clientX, e.clientY); if (!id) return; transit.choose(id, true); } if (transit.sel) transitGo(transit.take()); return; }
   // The left button fires: the rover's gun, or the weapon in the hand (the
   // right one then looks around). The right button is for things one takes.
   const outside=mode==='flight' && P.state==='walk' && !inside && !paused && !dead && !warp && helpHidden(), floats=inside?.eva && armsOut() && arm.pick>0 && !paused && helpHidden(), armed=outside && (walk.rover || arm.pick>0) || floats;
@@ -1019,7 +1021,7 @@ addEventListener('keydown', e => {
   if (mode === 'title' || mode === 'warp') return; if ((e.code === 'Escape' || e.code === 'KeyP') && helpHidden() && mode === 'flight') { setPause(!paused); return; } if (paused) { keys[e.code] = false; return; } if (e.key === '?' || (e.key === 'Escape' && !helpHidden())) { showHelp(helpHidden()); return; } if (!helpHidden()) return;
   if (mode === 'map') { if (e.code === 'KeyM' || e.code === 'Escape') setMode('flight'); return; } if (dead) return;
   // Transit: the mouse or the wheel picks a stop on the hologram, E goes.
-  if (inside && transit.isOpen) { if (e.code === 'KeyE' || e.code === 'Enter') transitGo(transit.take()); else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowLeft') transit.step(-1); else if (e.code === 'KeyX' || e.code === 'ArrowDown' || e.code === 'ArrowRight') transit.step(1); else if (/^Key[WASD]$/.test(e.code)) transit.close(); if (e.code !== 'KeyV' && e.code !== 'KeyN') return; }
+  if (inside && transit.isOpen) { if (e.code === 'KeyE' || e.code === 'Enter') transitGo(transit.take()); else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowLeft') transit.step(-1); else if (e.code === 'KeyX' || e.code === 'ArrowDown' || e.code === 'ArrowRight') transit.step(1); if (e.code !== 'KeyV' && e.code !== 'KeyN') return; }
   if (inside?.survey && !['KeyM', 'KeyN', 'KeyZ'].includes(e.code)) return; if (inside?.survey && e.code === 'KeyM') survey(false);
   if (inside?.eva && e.code === 'KeyL') { suitLamp(); return; }
   // With the airlock in use the ship keeps still: only the suit's own keys.
@@ -1265,7 +1267,7 @@ const atStop = () => { const I = inside; if (!I || I.buck || I.ride || I.gun != 
 // On a transit ring with something to use beside it: what one faces counts.
 const atDesk = I => { const d = I.spot.p.clone().sub(I.p); if (d.length() < 1) return true; return d.setY(0).normalize().dot(V(0, 0, -1).applyQuaternion(I.q).setY(0).normalize()) > .72; };
 function transitGo(to) { const hand = transit.shut, on = transit.walk; transit.close(); if (hand && on) { audio.tone(150, .2, .07, 'square', 120); return; }
-  if (startRide(inside, hand ? climbTo(to) : to, { bad: harm.bad, climb: hand })) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
+  if (startRide(inside, hand ? climbTo(to) : to, { bad: harm.bad, climb: hand, from: transit.from })) { audio.tone(180, .5, .09, 'sine', 420); inside.eye0 = inside.view0 = null; } }
 // ---------- taking, letting go of and throwing loose things (station/hands.js)
 let pressAt = null, windT = 0;
 // A short press lets go, a longer one winds up for a throw.
@@ -1959,7 +1961,7 @@ function camera(dt, move) { ear = null;
   else if (inside) { const I = inside, inn = ship.interior, ok = helpHidden() && mode === 'flight'; eul.set(0, 0, P.state === 'fly' ? P.roll : 0); dq.setFromEuler(eul); camQ.copy(P.q).multiply(dq);
     // The planet pulls from where it is, as hard as it is near (station/felt.js).
     const cq = camQ.clone().invert(), aboard = v => plan(v.clone().applyQuaternion(cq)), pulled = aboard(PULL), w = weight(pulled, aboard(FELT).sub(pulled), I.weight), gI = (w || NONE).clone(); I.weight = !!w;
-    if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; if (!atStop()) transit.close(); }
+    if (transit.isOpen) { transit.move(I.mx, I.my); I.mx = I.my = 0; I.v.multiplyScalar(Math.exp(-dt * 4)); /* no drifting off meanwhile */ if (I.buck || I.ride || I.gun != null || I.eva) transit.close(); }
     const afloat = !!I.eva || I.free && !I.buck;
     const mv = ok && !I.ride && !transit.isOpen && I.gun == null, look0 = I.gun == null && !transit.isOpen;
     const inp = { f: mv ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0, r: mv ? (keys.KeyD && !afloat || keys.ArrowRight ? 1 : 0) - (keys.KeyA && !afloat || keys.ArrowLeft ? 1 : 0) : 0, u: mv ? (keys.Space ? 1 : 0) - (keys.KeyX ? 1 : 0) : 0, roll: mv ? (keys.KeyQ || keys.KeyA && afloat ? 1 : 0) - (keys.KeyR || keys.KeyD && afloat ? 1 : 0) : 0, // weightless, A and D roll, as they do the ship
@@ -2108,7 +2110,7 @@ function cabinHint(I){
   if(I.gun!=null)return rc&&rc.t<9?['E','Bring it back · Shift faster'+(rc.kind==='large'?' · H rockets':'')]:null;
   if(harm.near)return ['E',harm.state(harm.near)==='burning'?'Hold · put out the fire':'Hold · mend'];
   if(I.eva && !inLock(I.p))return ['F',I.eva.reel?'Stop the winch':I.eva.t<12?'Reel in · W S push · A D roll · Space X up down · ← → sideways · L light':'Reel in'];
-  if(transit.isOpen)return ['E',(transit.shut?transit.walk?'On foot':'Climb by hand':'Go')+' · mouse or wheel picks'];
+  if(transit.isOpen)return ['E',(transit.shut?transit.walk?'On foot':'Climb by hand':'Go')+' · or click a place'];
   const stop=atStop();
   if(I.spot && (!stop || atDesk(I))){
     const prompts={wardrobe:'Choose a suit and helmet',map:'Open the star map',solar:'Solar arrays',gaze:'Look through the telescope',hatch:!inLock(I.p)?'Step into the airlock':lock.phase==='open'?'Close the airlock':lock.busy?lock.phase==='drain'?'Stop · letting the air out':'Letting the air in':P.state==='landed'?'Step outside':'Go outside'};

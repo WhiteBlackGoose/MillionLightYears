@@ -16,3 +16,8 @@ test('every transit ride is gentle, ends at its stop and stays inside the ship',
   assert.ok(worst < 75, 'strongest ' + worst); assert.ok(slow < 11.5, 'longest ' + slow);
 });
 test('the glass lift: inverse and time', () => { for (const x of [0, 1e-6, .2, .5, .93, 1]) assert.ok(Math.abs(smooth(unsmooth(x)) - x) < 1e-9); assert.ok(liftTime(50) > 2.5 && liftTime(50) < 3.5); });
+test('a ride begins from wherever one has drifted to since the menu was opened', () => {
+  const [a, b] = STOPS, I = newBody(); I.buck = false; I.p.copy(NODES[a].p); I.p.x += 2.6; I.p.y += .8; const was = I.p.clone();
+  assert.equal(startRide(I, b), null); assert.ok(startRide(I, b, { from: a })); stepRide(I, 1 / 60); assert.ok(I.p.distanceTo(was) < .1, 'no jump');
+  let end = false; for (let i = 0; i < 2000 && !end; i++) end = stepRide(I, 1 / 60); assert.ok(end && I.p.distanceTo(NODES[b].p) < .01);
+});

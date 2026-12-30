@@ -27,16 +27,17 @@ export function cabinView(I, st, dt, pov) {
 // bad: sections that are hurt; no car goes there, by them or through them. climb:
 // by hand along the same tubes, slowly, whatever has happened.
 const HAND = { along: 2, across: 6, top: 3.2, soft: .4 };
-export function startRide(I, to, { bad, climb = false } = {}) {
-  const { id: from, d } = nearestStop(I.p); if (from === to || d > 2.2) return null;
+// from: the stop the choice was made at; one may have drifted off it since.
+export function startRide(I, to, { bad, climb = false, from } = {}) {
+  if (from) { if (from === to) return null; } else { const n = nearestStop(I.p); if (n.id === to || n.d > 2.2) return null; from = n.id; }
   const way = climb ? route(from, to) : safeRoute(from, to, bad); if (!way) return null; const { pts, L } = way, at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + pts[i].distanceTo(pts[i - 1]));
   const go = gentleRide(s => ridePoint({ pts, at, L }, s), L, climb ? HAND : undefined);
-  return I.ride = { climb, to, from, pts, at, L, go, t: 0, T: go.T, s: 0, dir: Y.clone(), start: I.p.clone() };
+  return I.ride = { climb, to, from, pts, at, L, go, t: 0, T: go.T, s: 0, dir: Y.clone(), start: I.p.clone(), join: MathUtils.clamp(I.p.distanceTo(pts[0]) / 3, .7, go.T) };
 }
 const raw = (R, s, out) => { s = MathUtils.clamp(s, 0, R.L); let i = 1; while (i < R.at.length - 1 && R.at[i] < s) i++; const a = R.at[i - 1], b = R.at[i]; return out.lerpVectors(R.pts[i - 1], R.pts[i], b > a ? (s - a) / (b - a) : 0); };
 const tmp = V(), BEND = Array.from({ length: 17 }, (_, i) => (i - 8) * .375);
 export function ridePoint(R, s, out = V()) { out.set(0, 0, 0); for (const k of BEND) out.add(raw(R, s + k * Math.min(1, s / 2, (R.L - s) / 2), tmp)); return out.divideScalar(BEND.length); } // corners rounded off
-export function stepRide(I, dt) { const R = I.ride; R.t += dt; const u = Math.min(1, R.t / R.T), old = I.p.clone(); R.s = R.go.at(R.t); ridePoint(R, R.s, I.p); if (R.t < .7) I.p.lerp(R.start, 1 - MathUtils.smootherstep(R.t, 0, .7));
+export function stepRide(I, dt) { const R = I.ride; R.t += dt; const u = Math.min(1, R.t / R.T), old = I.p.clone(); R.s = R.go.at(R.t); ridePoint(R, R.s, I.p); if (R.t < R.join) I.p.lerp(R.start, 1 - MathUtils.smootherstep(R.t, 0, R.join));
   I.v.copy(I.p).sub(old); if (I.v.lengthSq() > 1e-6) R.dir.lerp(I.v.clone().normalize(), 1 - Math.exp(-dt * 8)).normalize(); I.v.set(0, 0, 0); I.body.slerp(I.q, 1 - Math.exp(-dt * 6)); I.room = roomAt(I.p); if (u >= 1) { I.ride = null; return true; } return false; }
 // The chase camera stays outside the car: trailing it through the tunnels,
 // beside it in the glass shaft.
@@ -77,6 +78,7 @@ export class TransitHolo {
     this.name.textContent = ROOM[id].name; if (this.shut) this.name.insertAdjacentHTML('afterbegin', icon('barred') + (this.walk ? icon('person') : icon('climb'))); }
   // A finger on the hologram: the stop nearest to it. True when it is the one
   // already chosen, which means go.
-  tapAt(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); let best = null, d = 26; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - p.x, y - p.y); if (q < d) { d = q; best = id; } } if (!best) return false; const same = best === this.sel; this.choose(best, true); return same; }
+  tapAt(cx, cy) { const id = this.stopAt(cx, cy); if (!id) return false; const same = id === this.sel; this.choose(id, true); return same; }
+  stopAt(cx, cy) { const p = new DOMPoint(cx, cy).matrixTransform(this.svg.getScreenCTM().inverse()); let best = null, d = 26; for (const id of STOPS) { if (id === this.from) continue; const [x, y] = this.at[id], q = Math.hypot(x - p.x, y - p.y); if (q < d) { d = q; best = id; } } return best; }
   take() { const id = this.sel; this.last = this.from; this.close(); return id; }
 }
