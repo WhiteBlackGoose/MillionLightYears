@@ -802,6 +802,8 @@ function setMode(m) { keys.roverTap=keys.roverFire=false; $('#atlas').hidden=tru
 const roman = n => { let s = ''; for (const [v, r] of [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) while (n >= v) { s += r; n -= v; } return s; };
 const loader = new Loader();
 // The first pictures of a place are the slow ones: they pass behind the tunnel.
+// In the Creator one arrives at the station, never in the ship: the curtain falls only once the station stands there.
+async function stationUp() { if (!loader.on || !studio()) return; warp = null; const u = post.u.uWarp; for (let t0 = performance.now(), n = 0; performance.now() - t0 < 9000 && n < 3;) { await tick(); u.value = 1; n = home?.pic.lvKey != null && !home.pic.lacking ? n + 1 : 0; } for (let t0 = performance.now(), t = 0; t < 1; u.value = 1 - t) { await tick(); t = Math.min(1, (performance.now() - t0) / 450); if (t > .3) loader.close(); } u.value = 0; }
 async function warmUp() { if (!loader.on) return; let calm = 0, t = performance.now(); const t0 = t; loader.stage(3, .1); while (performance.now() - t0 < 7000) { await tick(); const n = performance.now(), slow = n - t; t = n; calm = slow < 110 && !post.patient?.waiting.size && !post.patient?.rest ? calm + 1 : 0; loader.stage(3, calm / 8); if (calm >= 8) break; } }
 function goWarp(fn, dur = 2.6, sound = 'warp') { if (warp) return; warp = { t: 0, dur, fn, done: false, ready: false }; audio[sound]?.(); }
 
@@ -2352,7 +2354,7 @@ function frameBody(now) {
   feltStep(dt); clockStep(dt * (mode === 'flight' ? W : 1)); Wshow += ((W > 1.5 ? W : 1) - Wshow) * Math.min(1, dt * 6);
   measureFrame(raw); traceFrame(raw);
   solarStep(dt);
-  if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; const w = warp; Promise.resolve(w.fn()).catch(e => console.error(e)).then(warmUp).catch(e => console.error(e)).then(() => { loader.close(); trace.tell({ k: 'loaded', ms: loader.ms, laps: loader.laps }); w.ready = true; w.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
+  if (warp) { warp.t += dt; const half = warp.dur * .45; if (warp.t >= half && !warp.done) { warp.done = true; const w = warp; Promise.resolve(w.fn()).catch(e => console.error(e)).then(warmUp).then(stationUp).catch(e => console.error(e)).then(() => { loader.close(); trace.tell({ k: 'loaded', ms: loader.ms, laps: loader.laps }); w.ready = true; w.t = half; }); } if (!warp.ready) { warp.t = Math.min(warp.t, half); post.u.uWarp.value = Math.min(1, warp.t / half); } else post.u.uWarp.value = Math.max(0, 1 - (warp.t - half) / (warp.dur - half)); if (warp.ready && warp.t >= warp.dur) { warp = null; post.u.uWarp.value = 0; } }
   flash *= Math.exp(-dt * 2.5); post.u.uFlash.value.set(flashC.x, flashC.y, flashC.z, flash < .003 ? 0 : flash); sparks.update(dt); audio.update(mode === 'flight' && !paused ? THR * 3600 + (nb?.atm && P.state === 'fly' ? Math.min(1400, P.w * 1.2) * Math.min(1, Math.exp(-Math.max(0, P.pos.distanceTo(nb.pos) - nb.R) / nb.atm.H)) : 0) + wx.f * (inside && !inside.survey ? 25 : 700) : 0, post.u.uBend.value > .2);
   if (mode === 'flight' || (mode === 'warp' && started && warp?.ready && anchor)) {
     const recording=profile && !document.hidden && !warp;

@@ -767,3 +767,4 @@ body.at-home #touch,body.at-home #quest,body.at-home #banner{display:none!import
 body.at-home #hud{z-index:21;pointer-events:none;opacity:1}
 @media (min-width:821px){#home:not([data-view=orbit]) .hm-seg{left:18px;transform:none}#home:has(.hm-seg):not([data-view=orbit]) .hm-top{left:18px;transform:none}}
 #home .hm-sw.lamps [aria-pressed=true]{outline:2px solid #ffc878;outline-offset:2px}
+body.entering #home{opacity:0!important}
