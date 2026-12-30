@@ -1310,15 +1310,14 @@ let foeNear = false, foeT = 0; const nearFoe = () => { const t = performance.now
 const plan = v => v.set(v.x, -v.z, v.y);
 // All round; the view goes with the barrels, which stop or rise where the ship is in the way.
 const bays = new Bays(), rcView = new RcView(document.body), rcMates = new Map(), homing = []; let rc = null, rcEnd = 0, rcTold = 0, bayTold = 0, bayVer = -1, rcVoice = null;
-const bayHint = i => { const k = kindOf(i); return rcBusy() ? 'One drone is out already' : bays.n[i] > 0 ? 'Fly a drone' : `Next one in ${Math.ceil((1 - bays.progress(k)) * EVERY[k])} s`; };
-const rcBusy = () => rc || [...multi.peers.values()].some(p => p.rc && performance.now() - p.rc.t < 3000);
+const bayHint = i => { const k = kindOf(i); return bays.n[i] > 0 ? 'Fly a drone' : `Next one in ${Math.ceil((1 - bays.progress(k)) * EVERY[k])} s`; };
 const planPoint = p => fromShip(V(p.x, p.z, -p.y).divideScalar(SCALE)), planDir = d => V(d.x, d.z, -d.y).applyQuaternion(ship.group.quaternion);
 const rcFrame = d => d.space || !nb?.terrain ? { p: P.pos, q: ID0 } : { p: nb.pos, q: nb.terrain.q }, ID0 = new THREE.Quaternion();
 const rcWorld = (d, p = d.p) => { const f = rcFrame(d); return p.clone().applyQuaternion(f.q).add(f.p); };
 function bayTake(i) { if (!bays.take(i)) return false; if (multi.guest) multi.send('bay', { do: 'take', i }); return true; }
 function bayBack(i) { bays.back(i); if (multi.guest) multi.send('bay', { do: 'back', i }); }
 function launch(i) {
-  const I = inside; if (!I || I.gun != null) return; if (rcBusy()) { toast('One drone is out already'); return; } if (warp || P.state === 'fly' && P.w > 3e6) { toast('Too fast for a drone'); return; }
+  const I = inside; if (!I || I.gun != null || rc) return; if (warp || P.state === 'fly' && P.w > 3e6) { toast('Too fast for a drone'); return; }
   if (!bayTake(i)) { toast(bayHint(i)); audio.tone(170, .12, .05, 'square', 130); return; }
   const bay = ship.bays[i], space = P.state !== 'landed' || !nb?.terrain, w = planPoint(bay.start), out = planDir(bay.out), up = planDir(bay.up), q = new THREE.Quaternion().setFromRotationMatrix(m4.lookAt(V(), out, up));
   if (space) rc = new RcDrone(kindOf(i), i, true, w.sub(P.pos), q); else { const qi = nb.terrain.qi; rc = new RcDrone(kindOf(i), i, false, w.sub(nb.pos).applyQuaternion(qi), qi.clone().multiply(q)); }
