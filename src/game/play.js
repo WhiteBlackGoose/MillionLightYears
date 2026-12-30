@@ -25,7 +25,7 @@ export class Play {
   get story() { return this.world.story; }
   // Those who walk through the stations at the same time. Everybody tells everybody.
   at(kind, p, yaw) { if (this.game.net.on) this.game.net.send('game', { m: { t: 'at', kind, p: p.map(v => Math.round(v * 100) / 100), yaw: Math.round(yaw * 100) / 100 } }); }
-  guests() { const t = performance.now(), out = []; for (const [k, o] of this.seen) if (t - o.t > 1500) this.seen.delete(k); else out.push(o); return out; }
+  guests() { const t = performance.now(), out = []; for (const [k, o] of this.seen) if (t - o.t > 1500) this.seen.delete(k); else out.push(Object.assign(o, { id: k })); return out; }
   homeStep(dt) { this.now = { aboard: true, room: null }; this.was = {}; this.time(dt); this.ui.step(dt, true, null, this.game.place); }
   time(dt) { if ((this.workT = (this.workT || 0) + dt) > 4) { this.world.work(this.workT); this.workT = 0; } }
   receive(m, from, host) { if (m?.m?.t === 'at') { const q = m.m; if (['space', 'ground'].includes(q.kind) && Array.isArray(q.p) && q.p.length === 3 && q.p.every(v => Math.abs(v) < 99) && Number.isFinite(q.yaw)) { const o = this.seen.get(from) || { p: q.p }; const f = performance.now() - (o.t || 0) < 1500 && o.kind === q.kind; this.seen.set(from, { kind: q.kind, p: f ? o.p.map((v, i) => v + (q.p[i] - v) * .7) : q.p, yaw: q.yaw, t: performance.now() }); } return; } this.world.receive(m?.m, from, host); this.lodes.ver++; }

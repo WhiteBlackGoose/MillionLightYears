@@ -2,6 +2,7 @@
 // the next, with the menu over them.
 import { icon } from './holo.js';
 import { sign } from './versus/icons.js';
+import { ART } from './title-art.js';
 import { buildSystem } from './system.js';
 import { placeOf, gameOf } from './saves.js';
 import { MISSIONS } from './game/story.js';
@@ -71,22 +72,29 @@ export class Title {
         end.before(row);
       }
     };
-    // Every way to play is a button of its own, with a word on what it is.
-    const modes = $('#modes', el), note = $('#mode-note', el), go = (ic, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); shut(); this.mp = false; f(); }; modes.append(b); };
+    // Two levels: first what one wants, then, for a new game, which one; a card with a drawing for each.
+    const modes = $('#modes', el), cards = $('#cards', el), grid = $('.grid', cards), note = $('#mode-note', el), entry = (ic, name, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b>`; b.onclick = e => { e.stopPropagation(); f(); }; modes.append(b); return b; };
+    const card = (art, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'card'; b.style.setProperty('--k', grid.children.length); b.innerHTML = `${ART[art]}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); this.mp = false; f(); }; grid.append(b); };
     if (save) $('#play b', el).textContent = 'Continue'; else $('#play small', el).textContent = 'The story begins';
-    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('wrench', 'Creator', 'Design your station and play in it', () => act(() => onNew('sandbox'), note)); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); go('copy', 'Saves', 'Load, name, copy', () => { more.onclick(new Event('x')); }); this.savesTile = modes.lastChild; fill().then(() => { this.savesTile.hidden = more.hidden; }).catch(() => { });
+    this.first = entry('plus', 'New Game', () => { shut(); this.second(true); }); entry('crew', 'Together', () => { shut(); onMulti(); }); this.savesTile = entry('copy', 'Saves', () => more.onclick(new Event('x')));
+    card('story', 'Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); card('creator', 'Creator', 'Design your station and play in it', () => act(() => onNew('sandbox'), note)); card('versus', 'Versus', 'Station against station', () => onVersus()); card('free', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); card('start', 'Start From', 'Pick a place in the galaxy', () => this.places_(true));
+    const back = $('.back', cards); back.innerHTML = icon('back') + '<b>New Game</b>'; back.onclick = e => { e.stopPropagation(); this.second(false); };
+    cards.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (!d) return; e.preventDefault(); e.stopPropagation(); const l = [...grid.children], i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus(); });
+    fill().then(() => { this.savesTile.hidden = more.hidden; }).catch(() => { });
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
     el.addEventListener('click', e => { shut(); });
     // Wheel, keys and swipes turn the pages.
     let wheelT = 0; el.addEventListener('wheel', e => { if (this.picking) return; const now = performance.now(), d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (now - wheelT < 700 || Math.abs(d) < 8) return; wheelT = now; this.step(Math.sign(d)); }, { passive: true });
     let sx = null; el.addEventListener('pointerdown', e => { sx = e.pointerType === 'touch' ? e.clientX : null; }); el.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 50) this.step(e.clientX < sx ? 1 : -1); sx = null; });
-    this.key = e => { if (!this.on) return; if (e.code === 'Escape') { shut(); this.places_(false); } else if (!this.picking && e.code === 'ArrowRight') this.step(1); else if (!this.picking && e.code === 'ArrowLeft') this.step(-1); };
+    this.key = e => { if (!this.on) return; if (e.code === 'Escape') { shut(); if (this.picking) this.places_(false); else this.second(false); } else if (!this.picking && e.code === 'ArrowRight') this.step(1); else if (!this.picking && e.code === 'ArrowLeft') this.step(-1); };
     addEventListener('keydown', this.key);
     el.addEventListener('pointermove', e => { this.mx = e.clientX / innerWidth - .5; this.my = e.clientY / innerHeight - .5; });
     this.sky = $('.embers', el); this.g = this.sky.getContext('2d'); this.bits = Array.from({ length: calm ? 0 : 70 }, () => this.bit(true));
     this.go(save || calm ? 1 : 0, true);
   }
+  // The second level: the cards take the place of the play button.
+  second(on) { const l = this.el.classList; if (l.contains('two') === on) return; l.toggle('two', on); $('#cards', this.el).hidden = !on; $('#mode-note', this.el).textContent = ''; if (on) $('#cards .card', this.el).focus({ preventScroll: true, focusVisible: false }); else this.first.focus({ preventScroll: true, focusVisible: false }); }
   step(d) { this.go((this.i + d + this.slides.length) % this.slides.length); }
   picture(i) { const s = this.slides[i]; if (!s) return null; let p = this.pics.get(i); if (!p) { p = new Image(); p.sizes = '115vw'; p.srcset = `shots/${s[0]}-2k.webp 1920w, shots/${s[0]}.webp 2880w`; p.src = `shots/${s[0]}-2k.webp`; p.alt = ''; this.pics.set(i, p); } return p; }
   go(i, first) {

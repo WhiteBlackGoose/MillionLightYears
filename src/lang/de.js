@@ -436,7 +436,7 @@ export default {
   "Stop · letting the air out": "Halt · Luft wird abgelassen",
   "Letting the air in": "Luft wird eingelassen",
   "Step outside": "Nach draußen treten",
-  "Go outside": "Nach draußen",
+  "Go outside": "Hinausgehen",
   "Transit": "Transit",
   "Right click": "Rechtsklick",
   "The kit is refilling · puts it down": "Der Kasten füllt sich · legt ihn hin",
@@ -1742,4 +1742,7 @@ export default {
   "Act 2": "Akt 2",
   "Act 3": "Akt 3",
   "Choose a piece, then put it where you look.": "Wähle ein Stück und stelle es, wohin du schaust.",
+  "Enter · Back to your station": "Eingabe · Zurück zu deiner Station",
+  "New Game": "Neues Spiel",
+  "Together": "Zusammen",
 };

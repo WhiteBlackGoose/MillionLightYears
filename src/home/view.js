@@ -6,6 +6,7 @@ import * as M from '../versus/models.js';
 import { ITEM, within, outside } from './models.js';
 import { SPACE_GLSL } from '../versus/space.js';
 import * as SH from './shapes.js';
+import { makeAstronaut } from '../astronaut.js';
 import { ROOMS, ITEMS, WALLS, FLOORS, TINTS } from './catalog.js';
 import { DIRS, W, H, SIZE, FLOOR, at as roomAt, isRoom, pane, paned } from './site.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), O = new THREE.Object3D(), C = new THREE.Color(), MINE = new THREE.Color(.95, .5, .16);
@@ -170,10 +171,19 @@ export class HomeView {
     const S = this.sparks; this.fx.forEach((f, i) => { if (!f) return; f.t += dt; const u = Math.min(1, f.t / f.time), k = f.dir > 0 ? u : 1 - u; fxAt.value[i].w = k; const y = f.one ? f.c[1] + f.one.off + 2 * f.h[1] * k : f.c[1] - f.h[1] + 2 * f.h[1] * k; for (let n = f.one ? 2 : 5; n--;) { const a = Math.random() < .5, s = Math.random() < .5 ? 1 : -1, q = Math.random() * 2 - 1, m = f.one ? 1 : .6; S.add(f.c[0] + (a ? s : q) * f.h[0] * m, y, f.c[2] + (a ? q : s) * f.h[2] * m, f.one ? .5 : 2.2); } if (u >= 1) { this.fx[i] = null; if (f.done) { f.done(); } fxAt.value[i].w = -1; } }); S.step(dt); }
   // What one is about to place. id: an item or a room; ok: whether it may go there.
   hold(id, p, r, ok, room) { if (this.ghost && this.ghost.name !== id) { this.ghost.removeFromParent(); this.ghost = null; } if (!id) return; if (!this.ghost) { const g = room ? (this.cell ||= new THREE.BoxGeometry(7, 4.6, 7)) : once('i-' + id, k => ITEM[id](k)); this.ghost = new THREE.Mesh(g, this.ghostM); this.ghost.name = id; this.ghostM.depthTest = !room; this.ghost.renderOrder = 4; this.scene.add(this.ghost); } this.ghostM.opacity = (room ? .22 : .42) + .08 * Math.sin(this.t * 5); this.ghostM.color.set(ok ? 0x7dffb0 : 0xff5a4a); this.ghost.position.set(...p); this.ghost.rotation.set(0, r || 0, 0); }
-  figures(list) { for (const c of list) this.put('mate', k => M.mate(k), this.inn, c.p, [0, c.yaw], [.2, .55, 1]); this.many('mate', k => M.mate(k), this.inn).done(); }
+  // The others, in their own suits. list: { id, p, yaw, outfit }.
+  figures(list, dt) {
+    this.folk ||= new Map(); for (const [id, a] of this.folk) if (!list.some(c => c.id === id)) { this.scene.remove(a.group); this.folk.delete(id); }
+    for (const c of list) { let a = this.folk.get(c.id); if (!a) { a = makeAstronaut(); a.look = ''; a.at = V(...c.p); this.folk.set(c.id, a); this.scene.add(a.group); } const k = JSON.stringify(c.outfit || null); if (c.outfit && k !== a.look) { a.look = k; a.equip(c.outfit); } const p = V(...c.p), v = p.distanceTo(a.at) / Math.max(dt, .001); a.at.copy(p); a.speed = (a.speed || 0) + (Math.min(5, v) - (a.speed || 0)) * Math.min(1, dt * 6); a.group.position.copy(p); a.group.rotation.set(0, c.yaw, 0); a.animate(dt, a.speed, false, V(), false, false); } }
+  // One's own body, without the head. how: 'walk', 'sit', 'float', or null.
+  own(dt, how, p, yaw, pitch, speed, air, tool, outfit) {
+    if (!this.self) { this.self = makeAstronaut(); this.self.equip(outfit); this.self.view.pov = 1; this.scene.add(this.self.group); } const a = this.self, g = a.group; g.visible = !!how; if (!how) return; a.view.pov = 1; a.view.hold = tool ? this.handU || 0 : 0;
+    a.view.free = how === 'float' ? { speed, stroke: 0, near: false } : null; g.rotation.set(how === 'float' ? pitch : 0, yaw, 0, 'YXZ'); a.animate(dt, how === 'walk' ? speed : 0, how === 'walk' && air, V(), how === 'sit', how === 'sit');
+    // The neck stays behind the eyes.
+    const e = a.eye(V()).applyQuaternion(g.quaternion), back = V(0, 0, how === 'walk' ? .13 + .2 * Math.max(0, -Math.sin(pitch)) : how === 'sit' ? .05 + .1 * Math.max(0, -Math.sin(pitch)) : .16).applyQuaternion(g.quaternion); if (how === 'walk') g.position.set(...p).add(back); else g.position.copy(this.cam.position).sub(e).add(back); }
   update(dt, light = 1) { this.t += dt; clock.value = this.t; this.effects(dt); bright.value += (light - bright.value) * Math.min(1, dt * 6); const e = this.cam.position; for (const l of this.lampsAll) l.d = (l[0] - e.x) ** 2 + (l[1] - e.y) ** 2 * 3 + (l[2] - e.z) ** 2; this.lampsAll.sort((a, b) => a.d - b.d); for (let i = 0; i < 10; i++) { const l = this.lampsAll[i]; if (!l || l.d > 400) { lamps.value[i].w = 0; continue; } lamps.value[i].set(l[0], l[1], l[2], l[3] * (1 - THREE.MathUtils.smoothstep(l.d, 200, 400))); tones.value[i].set(l[4]); } }
   render() { const u = this.post.u; u.uTime.value = this.t % 100; this.post.render(this.scene, this.cam); }
-  free() { for (const m of this.sets.values()) m.free(); this.sets.clear(); for (const g of cache.values()) g.dispose(); cache.clear(); this.sky.dispose(); this.env.dispose(); this.sparks.free(); for (const m of [this.out, this.inn, this.glass, this.shade, this.ghostM]) m.dispose(); this.land?.geometry.dispose(); this.land?.material.dispose(); this.plane?.dispose(); this.flat?.dispose(); this.cell?.dispose(); }
+  free() { for (const a of [this.self, ...(this.folk?.values() || [])]) a?.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); for (const m of this.sets.values()) m.free(); this.sets.clear(); for (const g of cache.values()) g.dispose(); cache.clear(); this.sky.dispose(); this.env.dispose(); this.sparks.free(); for (const m of [this.out, this.inn, this.glass, this.shade, this.ghostM]) m.dispose(); this.land?.geometry.dispose(); this.land?.material.dispose(); this.plane?.dispose(); this.flat?.dispose(); this.cell?.dispose(); }
 }
 // Parts that the fighting stations have as well are drawn as there.
 const PARTSOLD = new Set(['armor', 'shield', 'pulse', 'rail', 'missile', 'flak', 'bay', 'mender']);
