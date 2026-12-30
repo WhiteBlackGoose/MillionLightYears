@@ -489,7 +489,7 @@ const nozzle = () => tool.busy ? astronaut.muzzle(V()) : null;
 function armSpace(dt, able) {
   const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view; if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; sightStep(able, null); if (!kind) { view.aim = null; return; }
   const look = V(0, 0, -1).applyQuaternion(cam.quaternion), eye = camPos.clone(), on = bots.sighted(eye, look, .002), goal = eye.clone().addScaledVector(look, on ? on.d : 3000), suit = astronaut.group, chest = suit.position.clone().add(camPos).addScaledVector(V(0, 1, 0).applyQuaternion(suit.quaternion), 1.35);
-  const dir = goal.clone().sub(chest).normalize(); view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
+  const dir = goal.clone().sub(chest).normalize(); view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge, beam: arm.beam };
   const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(dir, .75); }, from = muzzle(V()), inS = bots.inSpace;
   if (arm.beam) bots.beam(null, inS(from), inS(from.clone().addScaledVector(dir, WEAPONS.laser.range)), dt);
   if (!shot) return; shake = Math.max(shake, .05); audio.shot?.(shot); ledger.shot();
@@ -511,7 +511,7 @@ function armStep(dt, b, suit, able) {
   const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
   const goal = target.clone().applyQuaternion(q).add(b.pos), away = goal.distanceTo(chest), dir = away > 2.5 ? goal.sub(chest).normalize() : cursorDir(true, true);
   if (able) { const l = target.distanceTo(eye); sightStep(able, l < 2990 ? l : null); }
-  view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
+  view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge, beam: arm.beam };
   if (arm.tired !== armTired) { armTired = arm.tired; if (armTired) audio.tone(500, .4, .06, 'sawtooth', 120); }
   if (arm.beam) { const m = astronaut.muzzle?.(V()), from = (m ? m.add(camPos) : chest.clone().addScaledVector(dir, .75)).sub(b.pos).applyQuaternion(qi), d = target.clone().sub(from), l = d.length(); if (away > 1.2) { d.divideScalar(l || 1); bots.beam(b, from, from.clone().addScaledVector(d, Math.min(WEAPONS.laser.range, l + .4)), dt); if ((beamT -= dt) < 0) { beamT = .11; audio.tone(196 + 60 * arm.warm, .15, .035, 'sawtooth', 190 + 60 * arm.warm); audio.tone(1560, .13, .012, 'sine', 1590); } } }
   if (!shot) return;
@@ -908,7 +908,7 @@ addEventListener('mousedown', e => {
   if(rc) { if(!document.pointerLockElement) lockPtr(); if(e.button===0) keys.handFire=true; if(e.button===2) keys.rcRocket=true; return; }
   if(e.button===2 && armed && arm.kind==='pulse' && !walk.rover) { setScope(!scope.on); return; }
   if(e.button===2 && mouseLooks() && inside && inside.gun==null){ pressAt={t:performance.now(),d:0}; if(ship.interior.hands.held)windT=performance.now(); return; }
-  if(e.button===0 && armed && !e.ctrlKey) { keys.handFire=keys.handTap=true; return; }
+  if(e.button===0 && armed && !e.ctrlKey) { e.preventDefault(); /* no text selection or drag: it would swallow the movement */ keys.handFire=keys.handTap=true; return; }
   const actor=freeLookActor();
   if(actor && inside?.gun==null && (e.button===0 || e.button===2 && armed)){
     beginLook(actor);
@@ -2274,7 +2274,7 @@ function frameBody(now) { fingers?.update(now);
       P.state==='walk' ? walk.velocity.length() : P.w,
       Number(P.state==='walk' && astronaut.wake.ports.some(port=>port.level>.1)));
   }
-  else { if (mode === 'map' && multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } post.u.uHeat.value = post.u.uBend.value = post.u.uSpeed.value = 0; if (mode === 'title') { title.update(dt); if (!title.live) return; gmap.a += dt * .015; } if (mode === 'map') { const k = 700 * dt; if (keys.KeyA) gmap.pan(k, 0); if (keys.KeyD) gmap.pan(-k, 0); if (keys.KeyW) gmap.pan(0, k); if (keys.KeyS) gmap.pan(0, -k); } gmap.update(dt, mode !== 'map'); post.render(gmap.scene, mapCam); }
+  else { if (mode === 'map' && multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } post.u.uHeat.value = post.u.uBend.value = post.u.uSpeed.value = 0; if (mode === 'title') { title.update(dt); if (!title.live) return; gmap.a += dt * .015; } if (mode === 'map') { const k = 700 * dt; if (keys.KeyA) gmap.pan(k, 0); if (keys.KeyD) gmap.pan(-k, 0); if (keys.KeyW) gmap.pan(0, k); if (keys.KeyS) gmap.pan(0, -k); } if (mode === 'map' && anchor) gmap.track(uniPos(), tmp.copy(P.pos).divideScalar(LY), anchor, bodies); gmap.update(dt, mode !== 'map'); post.render(gmap.scene, mapCam); }
 }
 let hostUI = () => {};
 { // Hostiles: one switch, and which kinds at what difficulty.

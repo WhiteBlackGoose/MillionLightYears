@@ -3,6 +3,7 @@ import {outfit} from './outfits.js';
 import {makeBlaster} from './blaster.js';
 import {makeTool} from './extinguisher.js';
 import {makePulse} from './pulse-rifle.js';
+import {makeLaser} from './laser-carbine.js';
 import { exhaust, makeWake } from './exhaust.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -749,7 +750,7 @@ function aimRig(hips,chest,head,[left,right],holster) {
     const on=aim?.on??0, heavy=aim?.kind==='blast';
     if(on>0 && !cache.has(aim.kind)) {
       const tool=aim.kind==='foam' || aim.kind==='weld';
-      cache.set(aim.kind,tool?makeTool(aim.kind):aim.kind==='pulse'?makePulse():makeBlaster(aim.kind));
+      cache.set(aim.kind,tool?makeTool(aim.kind):aim.kind==='pulse'?makePulse():aim.kind==='laser'?makeLaser():makeBlaster(aim.kind));
       if(!heavy && !tool) cradle??=holster();
     }
     const gun=cache.get(aim?.kind);
