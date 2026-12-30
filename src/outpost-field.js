@@ -5,7 +5,7 @@ import { buildOutpost } from './outpost-models.js';
 import { outpostsOf, siteOf, NAMES } from './combat/outposts.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), ZERO = V(), rnd = (a, b) => a + Math.random() * (b - a), UP = V(0, 1, 0), Zp = V(0, 0, 1);
 export const SEEN = { ground: 9e3, space: 9e4 };
-const ACC = 45, FAST = 190, HOME = 18e3; // how a station dodges: m/s², m/s, and how far it strays
+const ACC = 12, FAST = 60, HOME = 18e3; // how a station dodges: m/s², m/s, and how far it strays
 export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
   let body = null, list = [], seen = '', seed = null; const blasts = [], a = V(), b1 = V(), q1 = new T.Quaternion();
   const drop = e => { if (e.model) { scene.remove(e.model.root); e.model.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); e.model = null; } };
@@ -54,7 +54,7 @@ export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
     if (e.alarm > 0) { if ((e.jinkT -= dt) < 0) { e.jinkT = rnd(2.6, 5.5); const u = a.copy(e.p).add(e.body.pos).sub(from).normalize(), old = b1.copy(e.jink); do e.jink.randomDirection().addScaledVector(u, -e.jink.dot(u)).normalize(); while (old.dot(e.jink) > .35); if (e.p.distanceTo(e.home) > HOME) e.jink.copy(e.home).sub(e.p).normalize(); }
       e.v.addScaledVector(e.jink, ACC * dt).clampLength(0, FAST); }
     else { const h = a.copy(e.home).sub(e.p), l = h.length(); if (l > 30) h.multiplyScalar(Math.min(40, l * .1) / l); e.v.lerp(h, 1 - Math.exp(-dt * .3)); }
-    e.p.addScaledVector(e.v, dt); if (e.v.length() > 8) { q1.setFromUnitVectors(Zp, b1.copy(e.v).normalize()); e.q.slerp(q1, 1 - Math.exp(-dt * .35)); }
+    e.p.addScaledVector(e.v, dt); if (e.v.length() > 8) { q1.setFromUnitVectors(Zp, b1.copy(e.v).normalize()); e.q.slerp(q1, 1 - Math.exp(-dt * .15)); }
   }
   // The way a..b, seen from its middle in its own frame: { t: 0..1 of the way, core } or null.
   function touch(e, from, to, extra = 0) {
