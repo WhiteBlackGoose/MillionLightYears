@@ -1,5 +1,6 @@
 // Moving a person through the ship: on their feet under gravity, flying in free
 // fall. I: { p (chest, 1.05 m over the soles), v, q (view), body (the suit), pitch }.
+import { place } from './place.js';
 import { Quaternion, Vector3, MathUtils } from 'three';
 import { VOLS, volDist, HATCHES, LIFT_AXIS, SPINE, CAPS, roomAt } from './plan.js';
 const V = (x, y, z) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = new Quaternion(), q1 = new Quaternion();
@@ -8,6 +9,7 @@ export const EYE = .74, FEET = 1.045, POD = 1.55;
 // How far a point is from the nearest wall: negative while there is room.
 // open: how far the irises are (0 shut .. 1); solids: furniture boxes and posts.
 export function clearance(x, y, z, open = 1, solids = null, skipPod = false) {
+  if (place.now) return place.now.clear(x, y, z, solids);
   let d = 1e9; for (const v of VOLS) { const q = volDist(v, x, y, z); if (q < d) d = q; }
   d = Math.max(d, Math.min(LIFT_AXIS.r - Math.hypot(x - LIFT_AXIS.x, z - LIFT_AXIS.z), LIFT_AXIS.top - y));
   for (const h of HATCHES) { const dy = Math.abs(y - h.p.y) - .15; if (dy > 3) continue; const r = Math.hypot(x - h.c.x, z - h.c.z) - h.R; if (r > 3) continue;
@@ -98,7 +100,7 @@ export function stepBody(I, grav, inp, dt, open, solids) {
   // Never through a wall, however fast: short steps, three points of the body.
   const n = Math.max(1, Math.ceil(I.v.length() * dt / .16)), h = dt / n; I.ground = false;
   for (let s = 0; s < n; s++) { I.p.addScaledVector(I.v, h); settle(I, heavy, up, open, solids); }
-  I.room = roomAt(I.p);
+  I.room = place.now ? place.now.room(I.p) : roomAt(I.p);
 }
 const at = V(), nrm = V(), axis = V();
 function settle(I, heavy, up, open, solids) {

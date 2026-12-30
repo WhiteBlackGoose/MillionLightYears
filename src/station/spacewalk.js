@@ -1,5 +1,6 @@
 // Outside the ship in free fall, on a safety line. Everything is in the
 // ship's own metres (plan.js), so that the ship's flight carries one along.
+import { place } from './place.js';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { cameraOrbit } from '../free-look.js';
 import { stretch, twist } from './body.js';
@@ -7,12 +8,13 @@ import { VOLS, volDist, SKIN, LOCK } from './plan.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = new Quaternion(), H = .02;
 export const LINE = 130; // metres on the winch
 
+const lk = () => place.now?.lock || LOCK;
 const slab = (v, a, b) => Math.max(a - v, v - b);
 // The airlock with its way out through the hull: negative within.
-export const lockDist = (x, y, z, outer = true) => { const v = y - LOCK.floor, room = Math.max(Math.abs(x) - LOCK.w, slab(v, 0, LOCK.h), slab(z, LOCK.out, LOCK.in));
-  return outer ? Math.min(room, Math.max(Math.abs(x) - LOCK.dw, slab(v, .06, LOCK.dh), slab(z, -15, LOCK.out + 3.5))) : room; };
+export const lockDist = (x, y, z, outer = true) => { const L = lk(), v = y - L.floor, room = Math.max(Math.abs(x) - L.w, slab(v, 0, L.h), slab(z, L.out, L.in));
+  return outer ? Math.min(room, Math.max(Math.abs(x) - L.dw, slab(v, .06, L.dh), slab(z, L.far ?? -15, L.out + (L.deep ?? 3.5)))) : room; };
 // The hull as one goes round it: positive outside.
-export function hullDist(x, y, z) { let d = Math.max(Math.abs(x) - 2.05, slab(y, -44.15, -40.3), slab(z, -12.75, -11)); for (const v of VOLS) { const q = volDist(v, x, y, z, SKIN); if (q < d) d = q; } return d; }
+export function hullDist(x, y, z) { if (place.now) return place.now.out(x, y, z); let d = Math.max(Math.abs(x) - 2.05, slab(y, -44.15, -40.3), slab(z, -12.75, -11)); for (const v of VOLS) { const q = volDist(v, x, y, z, SKIN); if (q < d) d = q; } return d; }
 // Where there is room outside or in the open lock: negative; walls: positive.
 export const spaceDist = (x, y, z) => Math.min(lockDist(x, y, z), -hullDist(x, y, z));
 export function spaceNormal(p, out = V()) { const f = spaceDist; out.set(f(p.x - H, p.y, p.z) - f(p.x + H, p.y, p.z), f(p.x, p.y - H, p.z) - f(p.x, p.y + H, p.z), f(p.x, p.y, p.z - H) - f(p.x, p.y, p.z + H)); return out.lengthSq() < 1e-12 ? out.set(0, 0, -1) : out.normalize(); }
@@ -54,9 +56,9 @@ export function stepSpace(I, inp, dt, line, { reel = false, touch = null } = {})
   if (reel) { // the winch pulls along the line, slower round the door
     // A body is wider than the line: near the lock, first to a point before the
     // door, then straight in.
-    const y0 = LOCK.mid.y, before = Math.abs(I.p.x) < .75 && Math.abs(I.p.y - y0) < .75 && I.p.z < -11 || lockDist(I.p.x, I.p.y, I.p.z) < -.3, to = V(), d = I.p.distanceTo(FRONT);
-    if (before && d < 14) to.copy(LOCK.mid).sub(I.p).clampLength(0, d < 2 || I.p.z > FRONT.z ? 1.6 : 3);
-    else if (d < 11) to.copy(FRONT).sub(I.p).clampLength(.8, 2.4);
+    const L = lk(), F = L.front || FRONT, y0 = L.mid.y, before = Math.abs(I.p.x) < .75 && Math.abs(I.p.y - y0) < .75 && I.p.z < (L.apron ?? -11) || lockDist(I.p.x, I.p.y, I.p.z) < -.3, to = V(), d = I.p.distanceTo(F);
+    if (before && d < 14) to.copy(L.mid).sub(I.p).clampLength(0, d < 2 || I.p.z > F.z ? 1.6 : 3);
+    else if (d < 11) to.copy(F).sub(I.p).clampLength(.8, 2.4);
     else { line.lead(1.4, to); const l = to.length(); if (l > 1e-3) to.multiplyScalar(MathUtils.clamp(d * .4, 2, 9) / l); }
     const dv = to.sub(I.v), m = dv.length(); if (m > 0) I.v.addScaledVector(dv, Math.min(1, 5 * dt / m)); }
   else if (any) { const along = I.v.dot(a); if (along < top) { I.v.addScaledVector(a, Math.min(gain * dt, top - along)); jets.copy(a).multiplyScalar(gain); }
