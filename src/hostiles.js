@@ -846,7 +846,7 @@ export function hostiles(scene, audio, laser) {
   const inSpace = p => V().copy(p).sub(O()), rays = [];
   // One flash of the burst laser: there at once. Its light stays for a moment.
   function ray(b, from, to, ghost = false) {
-    if (b && b !== gBody) return null; const { end, on, k: hard } = reachOf(b, from, to, .25), W = WEAPONS.pulse, dom = b ? 'g' : 's', n = V().copy(from).sub(end).normalize(); rays.push({ b, a: from.clone(), p: end.clone(), t: 0 }); if (rays.length > 12) rays.shift();
+    if (b && b !== gBody) return null; const { end, on, k: hard } = reachOf(b, from, to, .25), W = WEAPONS.pulse, dom = b ? 'g' : 's', n = V().copy(from).sub(end).normalize(); rays.push({ b, a: from.clone(), p: end.clone(), t: 0 }); if (flares1.length < 24) flares1.push({ dom, b, p: from.clone(), d: n.clone().negate(), col: [9, 5, 15], w: .1, t: 0, life: .16 }); if (rays.length > 12) rays.shift();
     sparkAt(dom, b, end.clone().addScaledVector(n, .1), on ? 60 : 26, W.col, (on ? 1.5 : 1) * Math.min(1, (last.camera?.fov || 64) / 32), n, on && on.dom === dom ? on.v : null); laser.flash?.(b || frameOf(ref), from, W.col, 5);
     if (!ghost) { stats.shots = (stats.shots || 0) + 1; if (share || follow) out.push({ t: 'ray', b: b ? b.name : null, p: b ? arr(from) : arr(inSpace(last.shipPos).negate().add(from)), e: b ? arr(end) : arr(inSpace(last.shipPos).negate().add(end)) }); if (on) damage(on, W.dmg * hard * through(on.kind, 'pulse'), true, null); }
     return { end, on };

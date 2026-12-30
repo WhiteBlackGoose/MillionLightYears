@@ -7,6 +7,7 @@ import { buildSystem } from './system.js';
 import { add, V, C } from './glsl.js';
 import { bodyRows, starObjRows, galRows, html } from './data.js';
 import { LY, dist } from './core.js';
+import { SIGN } from './diary.js';
 import { outpostsOf } from './combat/outposts.js';
 const $ = s => document.querySelector(s), ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const RC = [5, 5, 5, 5, 5], KT = { star: 'Star system', binary: 'Binary star', nebula: 'Star-forming nebula', pulsar: 'Pulsar', blackhole: 'Black hole', quasar: 'Galactic core' };
@@ -17,16 +18,16 @@ export class GMap {
     this.nebG = new THREE.Group(); this.scene.add(this.nebG); this.nebKey = '';
     const grid = []; for (let i = 1; i <= 5; i++) for (let k = 0; k < 96; k++) { const a = k / 96 * 6.28319, b = (k + 1) / 96 * 6.28319; grid.push(Math.cos(a) * i / 5, 0, Math.sin(a) * i / 5, Math.cos(b) * i / 5, 0, Math.sin(b) * i / 5); } const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3)); this.grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: '#7f9be0', transparent: true, opacity: .13, depthTest: false, depthWrite: false })); this.grid.frustumCulled = false; this.scene.add(this.grid);
     const btn = (id, f) => { $(id).onclick = e => { e.stopPropagation(); f(); }; };
-    btn('#mYou', () => this.goYou(60)); btn('#mGal', () => { this.tF.set(...this.G.pos); this.tD = this.G.R * 2.3; }); btn('#mUni', () => { this.tD = 4.5e6; });
-    for (const s of ['mousedown', 'mouseup', 'wheel', 'dblclick']) { $('#mapinfo').addEventListener(s, e => e.stopPropagation()); $('#mapbtn').addEventListener(s, e => e.stopPropagation()); }
+    btn('#mYou', () => this.goYou(60)); btn('#mGal', () => { this.aimed = false; this.leaveSystem(); this.tF.set(...this.G.pos); this.tD = this.G.R * 2.3; }); btn('#mUni', () => { this.tD = 4.5e6; });
+    for (const s of ['mousedown', 'mouseup', 'wheel', 'dblclick']) { $('#mapinfo').addEventListener(s, e => e.stopPropagation()); $('#mapbtn').addEventListener(s, e => e.stopPropagation()); $('#mposts').addEventListener(s, e => e.stopPropagation()); }
   }
   setUniverse(uni) { this.leaveSystem(); this.nl = null; this.uni = uni; this.data.uni = uni; for (const o of this.objs.values()) this.freeObj(o); this.objs.clear(); this.G = null; this.sel = this.hot = null; $('#mapinfo').classList.remove('on'); }
   freeObj(o) { this.scene.remove(o.g); o.g.traverse(x => { x.geometry?.dispose(); x.material?.dispose(); }); }
   // you: {p: universe position (ly), anchor, G}
-  open(you) { this.leaveSystem(); for (const o of this.em?.values() || []) o.e.remove(); this.em?.clear(); this.you = you; this.way = you.way; this.sel = null; $('#mapinfo').classList.remove('on'); this.tF.copy(you.p); this.focus.copy(you.p); if (!this.opened || this.tD < 1) { this.tD = this.D = 60000; } if (this.lastYou && this.lastYou.distanceTo(you.p) > this.tD * 2) this.tD = Math.max(this.tD, 300); this.lastYou = you.p.clone(); this.opened = true;
+  open(you) { this.aimed = false; this.leaveSystem(); for (const o of this.em?.values() || []) o.e.remove(); this.em?.clear(); this.you = you; this.way = you.way; this.sel = null; $('#mapinfo').classList.remove('on'); this.tF.copy(you.p); this.focus.copy(you.p); if (!this.opened || this.tD < 1) { this.tD = this.D = 60000; } if (this.lastYou && this.lastYou.distanceTo(you.p) > this.tD * 2) this.tD = Math.max(this.tD, 300); this.lastYou = you.p.clone(); this.opened = true;
     // Seen whole, the galaxy stays in the middle and you are where you are in it.
     if (you.G && this.tD > you.G.R * .5 && you.p.distanceTo(V(...you.G.pos)) < you.G.R * 1.6) { this.tF.set(...you.G.pos); this.focus.copy(this.tF); this.tD = this.D = Math.max(this.tD, you.G.R * 1.9); } }
-  goYou(D) { this.tF.copy(this.you.p); this.tD = D; }
+  goYou(D) { this.aimed = false; this.leaveSystem(); this.tF.copy(this.you.p); this.tD = D; }
   rel(p) { return V(p.x - this.focus.x, p.y - this.focus.y, p.z - this.focus.z); }
   upos(s) { return V(s.x + s.G.pos[0], s.y + s.G.pos[1], s.z + s.G.pos[2]); }
   proj(r) { const p = r.clone().applyMatrix4(this.cam.matrixWorldInverse), ok0 = p.z < 0; p.applyMatrix4(this.cam.projectionMatrix); return { x: (p.x * .5 + .5) * innerWidth, y: (-p.y * .5 + .5) * innerHeight, ok: ok0 && Math.abs(p.x) < 1.03 && Math.abs(p.y) < 1.03 }; }
@@ -54,7 +55,7 @@ export class GMap {
   put(e, r) { const s = this.proj(r); e.style.display = s.ok ? '' : 'none'; if (s.ok) e.style.transform = `translate(${s.x | 0}px,${s.y | 0}px)`; return s; }
   dom() {
     let sub2 = ''; const D = this.D, G = this.G; let best = phone ? 40 : 22, h = null; const cand = (s, o, bonus = 0) => { if (!s.ok) return; const d = Math.hypot(s.x - this.mx, s.y - this.my) - bonus; if (d < best) { best = d; h = o; } };
-    const loc = this.loc, mine = loc && loc.star.id === this.you.anchor.id; this.put(this.misc.you, mine && this.you.at ? this.you.at.clone().sub(loc.o) : this.rel(this.you.p)); this.system(cand); this.embers();
+    const loc = this.loc, mine = loc && loc.star.id === this.you.anchor.id; this.put(this.misc.you, mine && this.you.at ? this.you.at.clone().sub(loc.o) : this.rel(this.you.p)); this.system(cand); this.embers(); this.choirList(); this.freedNodes();
     const showN = D < G.R * 5; for (const n of this.nodes) { if (!showN) { n.e.style.display = 'none'; continue; } const s = this.put(n.e, this.rel(this.upos(n.m))); n.e.classList.remove('hot'); cand(s, { star: n.m, e: n.e }, 8); }
     const seen = new Set(); if (D > 2.2 * G.R || D > 60000) { let c = 0; for (const [g, d] of this.nl) { if (d > D * 3 || ++c > 34) continue; seen.add(g.id); let e = this.gl.get(g.id); if (!e) { e = document.createElement('div'); e.className = 'node gal'; e.innerHTML = `<i></i><span>${g.name}</span>`; this.galEls.append(e); this.gl.set(g.id, e); } e.classList.remove('hot'); const s = this.put(e, this.rel(V(...g.pos))); cand(s, { gal: g, e }, 6); } } for (const [id, e] of this.gl) if (!seen.has(id)) e.style.display = 'none';
     // any individual star under the cursor
@@ -83,7 +84,7 @@ export class GMap {
   }
   // Farther out: stars near the middle of the view with outposts about them carry one ember each, with their number.
   embers() {
-    const on = !this.loc && this.marks && this.D < 90, seen = new Set(); this.em ||= new Map();
+    const on = !this.loc && this.marks && this.D < 300, seen = new Set(); this.em ||= new Map();
     if (on) for (const s of this.close(14)) { if (s.k !== 'star' && s.k !== 'pulsar' && s.k !== 'blackhole') continue; let o = this.em.get(s.id); if (!o) { if (this.emT === performance.now() || this.emN > 1) continue; this.emN = (this.emN || 0) + 1; o = { n: 0, bodies: (s.id === this.you.anchor.id && this.you.bodies || buildSystem(s).bodies).filter(b => b.kind === 'rock'), e: document.createElement('div') }; o.e.className = 'node ember star'; o.e.innerHTML = '<i></i><span></span>'; $('#nodes').append(o.e); this.em.set(s.id, o); }
       if (!o.e.isConnected) $('#nodes').append(o.e); const n = o.bodies.reduce((a, b) => a + this.posts(b).filter(p => !p.gone).length, 0); if (n !== o.n) { o.n = n; o.e.lastChild.textContent = n; } if (!n) continue; seen.add(s.id); this.put(o.e, this.rel(this.upos(s))); }
     this.emN = 0; for (const [id, o] of this.em) if (!seen.has(id)) { if (o.e.style.display !== 'none') o.e.style.display = 'none'; if (this.em.size > 200) { o.e.remove(); this.em.delete(id); } }
@@ -102,11 +103,24 @@ export class GMap {
   }
   // input
   move(x, y, buttons, dx, dy, pan) { this.mx = x; this.my = y; if (!buttons) return; this.moved += Math.abs(dx) + Math.abs(dy); if (pan) this.pan(dx, dy); else { this.a -= dx * .005; this.e = Math.max(-1.5, Math.min(1.5, this.e + dy * .005)); } }
-  pan(dx, dy) { const k = this.D * 1.0 / innerHeight, L = this.loc, r = V(1, 0, 0).applyQuaternion(this.cam.quaternion), u = V(0, 1, 0).applyQuaternion(this.cam.quaternion); if (L) { L.t.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); L.o.copy(L.t); return; } this.tF.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); this.focus.copy(this.tF); }
+  pan(dx, dy) { this.aimed = true; const k = this.D * 1.0 / innerHeight, L = this.loc, r = V(1, 0, 0).applyQuaternion(this.cam.quaternion), u = V(0, 1, 0).applyQuaternion(this.cam.quaternion); if (L) { L.t.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); L.o.copy(L.t); return; } this.tF.addScaledVector(r, -dx * k).addScaledVector(u, dy * k); this.focus.copy(this.tF); }
   zoom(dy) { const f = Math.exp(Math.max(-160, Math.min(160, dy)) * .0017), s0 = !this.loc && f < 1 && this.tD < 4.5 && (this.hot?.star || this.close(1)[0]); if (s0) this.enterSystem(s0); const nd = Math.max(this.loc ? 4e-9 : 4, Math.min(2.2e7, this.tD * f)); const q = nd / this.tD;
     if (this.loc) { if (q < 1) { const p = this.hot?.at; if (p) this.loc.t.lerp(p, 1 - q); } else if (nd > this.loc.wide) this.loc.t.multiplyScalar(1 / q); this.tD = nd; return; }
-    if (q < 1) { let p = null; if (this.hot?.star) p = this.upos(this.hot.star); else if (this.hot?.gal) p = V(...this.hot.gal.pos); else { const n = V(this.mx / innerWidth * 2 - 1, 1 - this.my / innerHeight * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), N = V(0, 1, 0).applyQuaternion(this.G.q), dn = n.dot(N); let t = Math.abs(dn) > .12 && this.D < this.G.R * 4 ? -this.cam.position.dot(N) / dn : this.D; if (!(t > 0) || t > this.D * 2.2) t = this.D; p = this.cam.position.clone().addScaledVector(n, t).add(this.focus); } this.tF.lerp(p, 1 - q); }
+    if (q < 1) { let p = null; const mid = Math.hypot(this.mx - innerWidth / 2, this.my - innerHeight / 2) < 70, own = !this.aimed && (mid || !this.hot) && this.you && (this.D > 400 || this.focus.distanceTo(this.you.p) > this.D * .2); /* what lies in the middle by chance (the heart of the galaxy) draws nobody in */ if (own) p = this.you.p.clone(); else if (this.hot?.star) p = this.upos(this.hot.star); else if (this.hot?.gal) p = V(...this.hot.gal.pos); else { const n = V(this.mx / innerWidth * 2 - 1, 1 - this.my / innerHeight * 2, .5).unproject(this.cam).sub(this.cam.position).normalize(), N = V(0, 1, 0).applyQuaternion(this.G.q), dn = n.dot(N); let t = Math.abs(dn) > .12 && this.D < this.G.R * 4 ? -this.cam.position.dot(N) / dn : this.D; if (!(t > 0) || t > this.D * 2.2) t = this.D; p = this.cam.position.clone().addScaledVector(n, t).add(this.focus); } this.tF.lerp(p, own ? 1 - q * q : 1 - q); }
     this.tD = nd; }
+  // The worlds of the system in view, with what the Cinder Choir still has there.
+  choirList() {
+    const box = $('#mposts'), c = this.choir?.(); if (!c || !this.you) return; const star = this.loc?.star || this.you.anchor, key = [star.id, c.on, c.version].join(); if (key === this.ck) return; this.ck = key;
+    const bodies = star.id === this.you.anchor.id && this.you.bodies || buildSystem(star).bodies, held = bodies.filter(b => this.posts(b).length); box.innerHTML = `<header><b>${starName(star)}</b><span title="Outposts destroyed">${SIGN.post}${c.post}</span><span class="fr" title="Worlds liberated">${SIGN.free}${c.free}</span></header>`;
+    for (const b of held) { const e = document.createElement('button'), n = document.createElement('span'); n.textContent = b.name; e.append(n); e.insertAdjacentHTML('beforeend', this.marks(b)); if (!c.on) e.classList.add('off'); e.onclick = ev => { ev.stopPropagation(); this.goBody(star, b.name); }; box.append(e); }
+    const p = document.createElement('p'); if (!held.length) p.textContent = 'No outposts in this system'; else if (!c.on) { p.textContent = 'Hostiles are off: the outposts sleep.'; if (c.turnOn) { const t = document.createElement('button'); t.className = 'on'; t.textContent = 'Wake them'; t.onclick = ev => { ev.stopPropagation(); c.turnOn(); }; p.append(t); } } if (p.textContent) box.append(p);
+  }
+  goBody(star, name) { this.enterSystem(star, true); const q = this.loc.list.find(q => q.b.name === name); if (!q) return; this.loc.t.copy(q.b.pos).divideScalar(LY); this.loc.o.copy(this.loc.t); this.tD = Math.max(4e-9, q.b.R / LY * 5); this.D = Math.min(this.D, this.loc.wide); this.focus.copy(this.upos(star)); this.aimed = true; }
+  // Freed worlds, seen from any distance.
+  freedNodes() {
+    const c = this.choir?.(), seen = new Set(); this.fr ||= new Map(); if (c && this.D < this.G.R * 5 && !this.loc) for (const e of c.freed) { let n = this.fr.get(e.b); if (!n) { n = document.createElement('div'); n.className = 'node freed'; n.innerHTML = `${SIGN.free}<span></span>`; n.lastChild.textContent = e.b; this.fr.set(e.b, n); } if (!n.isConnected) $('#nodes').append(n); seen.add(e.b); this.put(n, this.rel(V(...e.p))); }
+    for (const [k, n] of this.fr) if (!seen.has(k)) { n.remove(); this.fr.delete(k); }
+  }
   click() { if (this.hot?.body) { if (this.moved < 6) this.select({ ...this.hot }); return; } if (this.moved < 6 && !(this.hot && this.sel && (this.hot.star ? this.hot.star === this.sel.star : this.hot.gal === this.sel.gal))) this.select(this.hot ? { ...this.hot } : null); }
   dbl() { if (!this.hot) return; this.select({ ...this.hot }); if (!this.hot.gal || this.hot.gal !== this.you.G) this.setWay?.(); }
 }

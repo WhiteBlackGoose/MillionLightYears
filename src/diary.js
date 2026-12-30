@@ -7,7 +7,7 @@ export const SIGN = {
   free: S('<circle cx="12" cy="11" r="4.500"/><path d="M6 4C2 8 2 15 8 19M18 4c4 4 4 11-2 15M4 9l-2-1M4 13l-3 1M20 9l2-1M20 13l3 1M9 21h6"/>'),
 };
 const KINDS = ['land', 'post', 'free'], MOST = 400, text = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n;
-export const cleanEntry = e => e && KINDS.includes(e.k) && text(e.b, 80) && Number.isFinite(e.at) ? { k: e.k, b: e.b, s: text(e.s, 80) ? e.s : '', at: e.at, n: Number.isInteger(e.n) && e.n > 0 && e.n < 1e6 ? e.n : 1 } : null;
+export const cleanEntry = e => e && KINDS.includes(e.k) && text(e.b, 80) && Number.isFinite(e.at) ? { k: e.k, b: e.b, s: text(e.s, 80) ? e.s : '', at: e.at, n: Number.isInteger(e.n) && e.n > 0 && e.n < 1e6 ? e.n : 1, ...(Array.isArray(e.p) && e.p.length === 3 && e.p.every(Number.isFinite) ? { p: [...e.p] } : {}) } : null;
 export class Diary {
   constructor() { this.l = []; this.version = 0; }
   load(l) { this.l = (Array.isArray(l) ? l : []).map(cleanEntry).filter(Boolean).slice(-MOST); this.version++; }

@@ -328,7 +328,7 @@ function setPause(v) {
   spreadSetting.hidden=!(v && P.state==='walk' && walk.rover && walk.burstMode);
   if(!spreadSetting.hidden)showSpread(walk.burstSpread);
   paused=v; $('#pause').hidden = !v; body.classList.toggle('flying', !v && mode === 'flight'); for (const k in keys) keys[k] = false; if (v) { profile?.flush(); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); saveNow(); audio.x?.suspend(); $('#resume').focus(); } else { audio.x?.resume(); document.activeElement?.blur?.(); if (P.state === 'walk' || inside) { freeExit = true; setTimeout(() => freeExit = false, 900); lockPtr(); } } }
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && !$('#admin').hidden) { document.exitPointerLock(); return; } if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && helpHidden() && document.hasFocus()) setPause(true); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && !$('#admin').hidden) { document.exitPointerLock(); return; } if (!document.pointerLockElement && $('#admin').hidden && performance.now() - adminT > 400 && (P.state === 'walk' || inside) && mode === 'flight' && !freeExit && document.hasFocus() && performance.now() - shutAt > 350 && !closeTop() && helpHidden()) setPause(true); });
 const keys = {}, mouse = { x: 0, y: 0, down: false };
 const tmp = V(), tmp2 = V(), F = V(), A = V(), dq = new THREE.Quaternion(), eul = new THREE.Euler(), m4 = new THREE.Matrix4(), camPos = V();
 
@@ -471,7 +471,7 @@ armSlots.innerHTML = [icon('hand'), '<svg viewBox="0 0 24 24" aria-hidden="true"
 function showArms() { const on = armsOut(), belt = beltOn(), k = (on ? 'on p' + arm.pick : belt ? 'on safe' : '') + (scope.on ? ' scoped' : ''); if (belt) for (const w of ['kit', 'gen']) { const e = armSlots.querySelector('.' + w), v = suitOf()[w], t = v.toFixed(2), bar = e.lastChild; if (bar.style.getPropertyValue('--v') !== t) bar.style.setProperty('--v', t); e.classList.toggle('empty', v < 1); }
   if (armSlots.className !== k) { armSlots.className = k; [...armSlots.querySelectorAll('i')].forEach((e, i) => e.classList.toggle('now', i === arm.pick)); armSlots.setAttribute('aria-label', 'In hand: ' + ['nothing', 'pistol', 'blast gun', 'laser', 'burst laser'][arm.pick]); }
   if (on) ['pistol', 'blast', 'laser', 'pulse'].forEach((w, i) => { const v = (w === 'laser' ? 1 - arm.warm : 1 - arm.cool[w] / WEAPONS[w].every).toFixed(2), s = armSlots.children[i + 1].lastChild; if (s.style.getPropertyValue('--v') !== v) s.style.setProperty('--v', v); }); }
-function takeArm(i) { if (arm.pick !== i) { arm.pick = i; armSound(); } }
+function takeArm(i) { if (arm.pick !== i) { keys.handTap = false; arm.pick = i; armSound(); } }
 function pickArm(d) { if (scope.on) { if (scope.turn(-d)) audio.tone(620, .04, .03, 'sine', 760); return; } arm.turn(d); armSound(); }
 // The number keys while one is on one's own feet, anywhere.
 function useSlot(n) {
@@ -487,7 +487,7 @@ function toolStep(dt) { const w = harm.task, s = astronaut.group; if (w) toolDir
 const nozzle = () => tool.busy ? astronaut.muzzle(V()) : null;
 // Outside in space: the same weapons, in the frame of the craft there.
 function armSpace(dt, able) {
-  const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view; if (shot || !able || !arm.pick) keys.handTap = false; sightStep(able, null); if (!kind) { view.aim = null; return; }
+  const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view; if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; sightStep(able, null); if (!kind) { view.aim = null; return; }
   const look = V(0, 0, -1).applyQuaternion(cam.quaternion), eye = camPos.clone(), on = bots.sighted(eye, look, .002), goal = eye.clone().addScaledVector(look, on ? on.d : 3000), suit = astronaut.group, chest = suit.position.clone().add(camPos).addScaledVector(V(0, 1, 0).applyQuaternion(suit.quaternion), 1.35);
   const dir = goal.clone().sub(chest).normalize(); view.aim = { kind, on: arm.on, dir: dir.clone().applyQuaternion(suit.quaternion.clone().invert()), kick: arm.kick, heat: arm.heat, charge: arm.charge };
   const muzzle = out => { const m = astronaut.muzzle?.(out); return m ? m.add(camPos) : out.copy(chest).addScaledVector(dir, .75); }, from = muzzle(V()), inS = bots.inSpace;
@@ -505,7 +505,7 @@ function sightStep(able, range) {
 }
 function armStep(dt, b, suit, able) {
   const shot = arm.step(dt, able, !!(keys.handFire || keys.handTap)), { kind } = arm, view = astronaut.view;
-  if (shot || !able || !arm.pick) keys.handTap = false; // a quick click counts once the weapon is ready
+  if (shot || arm.beam || arm.tired || !able || !arm.pick) keys.handTap = false; // a quick click counts once the weapon is ready
   if (!kind || !able) sightStep(able, null); if (!kind) { view.aim = null; return; }
   // The hand points at what the middle of the view shows.
   const q = b.terrain.q, qi = b.terrain.qi, eye = camPos.clone().sub(b.pos).applyQuaternion(qi), target = viewPoint(b, props, cam, eye, 0, 0), up = upAt(b, walk.pos), chest = walk.pos.clone().addScaledVector(up, -.3);
@@ -573,8 +573,8 @@ function lookAround(b) { const u = upAt(b, walk.pos), s = u.dot(b.sunDir), hh = 
 // What one lacks closes in from the edge of the view, each in its own way:
 // health beats red, air narrows with the breath, hunger sways in amber.
 const lack = document.createElement('div'); lack.id = 'lack'; lack.setAttribute('aria-hidden', 'true'); lack.innerHTML = '<i class="food"></i><i class="air"></i><i class="hp"></i>'; document.body.append(lack);
-const lackOf = { hp: [lack.querySelector('.hp'), 45], o2: [lack.querySelector('.air'), .3], food: [lack.querySelector('.food'), .25] };
-function drawLack() { const s = suitOf(), on = mode === 'flight' && !dead && !warp && !paused; for (const [k, v] of [['hp', bots.suit.hp], ['o2', s.o2], ['food', s.food]]) { const [e, from] = lackOf[k], w = on ? Math.max(0, Math.min(1, 1 - v / from)) : 0, t = w > .01 ? (.25 + .75 * w).toFixed(2) : '0'; if (e.dataset.k === t) continue; e.dataset.k = t; e.style.setProperty('--k', t); e.classList.toggle('on', t !== '0'); e.classList.toggle('bad', w > .6); } }
+const lackOf = { hp: [lack.querySelector('.hp'), 65], o2: [lack.querySelector('.air'), .35], food: [lack.querySelector('.food'), .3] };
+function drawLack() { const s = suitOf(), on = mode === 'flight' && !dead && !warp && !paused; for (const [k, v] of [['hp', bots.suit.hp], ['o2', s.o2], ['food', s.food]]) { const [e, from] = lackOf[k], w = on ? Math.max(0, Math.min(1, 1 - v / from)) : 0, t = w > .01 ? (.45 + .55 * Math.min(1, w * 1.3)).toFixed(2) : '0'; if (e.dataset.k === t) continue; e.dataset.k = t; e.style.setProperty('--k', t); e.classList.toggle('on', t !== '0'); e.classList.toggle('bad', w > .6); } }
 function suitStep(dt) {
   const s = suitOf(), out = P.state === 'walk' && !inside && nb, eva = evaOn() && !inLock(inside.p); if (dead || warp) return;
   around = out ? lookAround(nb) : eva ? surroundings({ type: '', press: 0, temp: 21 }) : null;
@@ -642,11 +642,11 @@ function pickRipe() { if (!ripe()) return false; const now = performance.now(); 
 // How dangerous it is here, 0..4 (combat/threat.js).
 const worldThreat = () => nb?.name && posts.of(st.seed, nb).free && alt < 1e6 ? 0 : nb?.name && (P.state === 'landed' || P.state === 'walk' || alt < 1e6) ? threatOf(st.seed, nb.name) : OPEN_SPACE;
 // How dangerous a world is, and what still stands on it: a hill for every outpost, hollow once it is gone; a wreath when all are.
-const postMark = b => { if (!HOST.on) return ''; const l = outpostsOf(st.seed, b), q = posts.of(st.seed, b); return !l.length ? '' : q.free ? `<span class="freed" role="img" aria-label="Liberated" title="Liberated">${SIGN.free}</span>` : `<span class="posts" role="img" aria-label="${q.left} of ${q.all} outposts" title="${q.left} of ${q.all} outposts">${l.map(e => `<svg viewBox="0 0 12 12" class="${posts.dead(e.id) ? 'gone' : ''}" aria-hidden="true">${e.space ? '<circle cx="6" cy="6" r="4.200"/><path d="M6 0v12M0 6h12"/>' : '<path d="M1 11h10L8.500 6 7.500 1.500h-3L3.500 6z"/>'}</svg>`).join('')}</span>`; };
+const postMark = b => { const l = outpostsOf(st.seed, b), q = posts.of(st.seed, b); return !l.length ? '' : q.free ? `<span class="freed" role="img" aria-label="Liberated" title="Liberated">${SIGN.free}</span>` : `<span class="posts" role="img" aria-label="${q.left} of ${q.all} outposts" title="${q.left} of ${q.all} outposts">${l.map(e => `<svg viewBox="0 0 12 12" class="${posts.dead(e.id) ? 'gone' : ''}" aria-hidden="true">${e.space ? '<circle cx="6" cy="6" r="4.200"/><path d="M6 0v12M0 6h12"/>' : '<path d="M1 11h10L8.500 6 7.500 1.500h-3L3.500 6z"/>'}</svg>`).join('')}</span>`; };
 const threatMark = b => HOST.on && b?.terrain ? (posts.of(st.seed, b).free ? '' : threatIcon(threatOf(st.seed, b.name))) + postMark(b) : '';
 // ---------- the outposts of the Cinder Choir: what falls, what is free then, and how one gets there
 const posts = new Posts(), diary = new Diary(), diaryView = new DiaryView(document.body, diary, t => date(st.epoch + t * 1000));
-const note = (k, b) => { const e = diary.add({ k, b, s: sys?.name || '', at: st.earthT || 0 }); return e; };
+const note = (k, b) => { const e = diary.add({ k, b, s: sys?.name || '', at: st.earthT || 0, p: uniPos().toArray().map(v => Math.round(v * 100) / 100) }); return e; };
 function postFell(e) { postGone(e.id); if (multi.on) multi.send('post', { id: e.id }); }
 function postGone(id) {
   if (!posts.fall(id, st.earthT)) return; const name = id.replace(/#\d$/, ''), b = bodies.find(q => q.name === name); ledger.run.outposts++; note('post', name); sheetKey = null;
@@ -881,6 +881,7 @@ function freeLookActor(){
 addEventListener('mousemove', e => {
   const actor=freeLookActor();
   if(!e.ctrlKey)unpinLook();
+  if(!phone && !(e.buttons&1))keys.handFire=keys.roverFire=false; // a release the page never heard of
   if(pressAt) pressAt.d+=Math.abs(e.movementX||0)+Math.abs(e.movementY||0);
   if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   if(actor?.orbit?.pinned)return;
@@ -984,6 +985,23 @@ let lockT = 0, lockAsk = -1e9;
 const lockPtr = () => { if (phone || document.pointerLockElement || performance.now() - lockAsk < 3000) return; lockAsk = performance.now(); clearTimeout(lockT); const again = () => { clearTimeout(lockT); lockT = setTimeout(() => { if (mouseLooks() && !document.pointerLockElement && document.hasFocus()) try { $('#c').requestPointerLock()?.catch?.(() => { }); } catch { } }, 1400); }; const done = () => { lockAsk = -1e9; }; try { const r = $('#c').requestPointerLock(); if (r?.then) r.then(done, () => { done(); again(); }); else done(); } catch { done(); again(); } };
 // A panel closed or the browser refused: the next key captures the mouse again.
 addEventListener('keydown', e => { if (!phone && e.code !== 'Escape' && !e.repeat) setTimeout(() => { if (mouseLooks() && !document.pointerLockElement) lockPtr(); }, 0); });
+// Escape closes what is on top, one thing at a time; only then it pauses.
+// With the mouse captured the browser keeps the key and just lets the mouse go.
+let shutAt = -1e9;
+function closeTop() {
+  const done = f => { f(); shutAt = performance.now(); return true; };
+  if (paused) return $('#pause .set').hidden ? false : done(() => settings(false));
+  if (mode === 'map') return !$('#atlas').hidden ? done(() => { $('#atlas').hidden = true; }) : helpHidden() ? done(() => setMode('flight')) : done(() => showHelp(false));
+  if (mode !== 'flight') return false;
+  if (!$('#admin').hidden) return done(() => adminMenu(false));
+  if (!helpHidden()) return done(() => showHelp(false));
+  if (inside && transit.isOpen) return done(() => transit.close());
+  if (areaBig) return done(() => bigArea(false));
+  if (scope.on) return done(() => setScope(false));
+  if (inside?.survey) return done(() => survey(false));
+  if (gaze && !inside && !dead) return done(() => endGaze());
+  return false;
+}
 const helpHidden = () => $('#help').hidden, showHelp = v => { if(v)cancelFreeLook(); keys.roverTap=keys.roverFire=false; $('#help').hidden = !v; if (v) { freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); body.classList.remove('flying'); } else if (mode === 'flight') body.classList.add('flying'); };
 $('#closehelp').onclick = () => showHelp(false);
 addEventListener('keydown', e => {
@@ -991,6 +1009,7 @@ addEventListener('keydown', e => {
   if (e.code === 'F2') { e.preventDefault(); if (!e.repeat) shotWanted = true; return; }
   if(wardrobe.active){wardrobe.key(e);return;}
   if (tut.key(e)) return;
+  if (e.code === 'Escape' && (performance.now() - shutAt < 350 || !e.repeat && closeTop())) { e.preventDefault(); return; }
   const br = e.key === '[' || e.code === 'BracketLeft' ? -1 : e.key === ']' || e.code === 'BracketRight' ? 1 : 0; if (br && mode === 'flight' && !paused && !dead && helpHidden() && !(inside && lock.phase !== 'in')) { e.preventDefault(); if (P.state === 'fly') act('shift', br); return; }
   if (mode === 'flight' && (e.code === 'Insert' || (e.code === 'Escape' && !$('#admin').hidden)) && !paused) { e.preventDefault(); if (!e.repeat) adminMenu(e.code === 'Insert' ? undefined : false); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.getModifierState?.('AltGraph')) return; if ((e.code === 'Space' || e.code.startsWith('Arrow')) && mode !== 'title') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
@@ -2257,6 +2276,7 @@ function frameBody(now) { fingers?.update(now);
   }
   else { if (mode === 'map' && multi.on && !warp) { simulate(dt); seatStep(); multi.step(dt, now); } post.u.uHeat.value = post.u.uBend.value = post.u.uSpeed.value = 0; if (mode === 'title') { title.update(dt); if (!title.live) return; gmap.a += dt * .015; } if (mode === 'map') { const k = 700 * dt; if (keys.KeyA) gmap.pan(k, 0); if (keys.KeyD) gmap.pan(-k, 0); if (keys.KeyW) gmap.pan(0, k); if (keys.KeyS) gmap.pan(0, -k); } gmap.update(dt, mode !== 'map'); post.render(gmap.scene, mapCam); }
 }
+let hostUI = () => {};
 { // Hostiles: one switch, and which kinds at what difficulty.
   const lvl = $('#host-level'), kinds = $('#host-kinds');
   for (const [k, name] of [['', 'Off'], ...Object.entries(LEVELS).map(([k, v]) => [k, v.name])]) { const b = document.createElement('button'); b.dataset.k = k; b.textContent = name; lvl.append(b); }
@@ -2264,7 +2284,7 @@ function frameBody(now) { fingers?.update(now);
   const sync = () => { for (const b of lvl.children) b.setAttribute('aria-pressed', b.dataset.k === (HOST.on ? HOST.level : '')); kinds.hidden = !HOST.on; for (const i of kinds.querySelectorAll('input')) { i.checked = !!HOST[i.dataset.k]; i.disabled = !HOST.on; } };
   lvl.onclick = e => { const k = e.target.dataset?.k; if (k === undefined) return; HOST.on = !!k; if (k) HOST.level = k; saveHost(); bots.settingsChanged(); sync(); toast(HOST.on ? 'Hostiles · ' + LEVELS[HOST.level].name : 'No hostiles: every craft and turret gone'); };
   kinds.onchange = e => { const k = e.target.dataset?.k; if (!k) return; HOST[k] = e.target.checked; saveHost(); bots.settingsChanged(); sync(); };
-  sync();
+  sync(); hostUI = sync;
 }
 $('#htut').onclick = () => { showHelp(false); tut.open(); }; function soundUI() { $('#psound').setAttribute('aria-pressed', !audio.m); } $('#ptut').onclick = () => { setPause(false); tut.open(); }; $('#resume').onclick = () => { setPause(false); fullScreen(); }; $('#padmin').onclick = () => { setPause(false); adminMenu(true); }; $('#admin-close').innerHTML = icon('close'); $('#admin-close').onclick = () => adminMenu(false); $('#psound').onclick = () => { audio.mute(); soundUI(); }; $('#pset').onclick = () => { soundUI(); settings(true); }; $('#pback').onclick = () => settings(false); for (const e of document.querySelectorAll('#pause [data-i]')) e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); // The game is saved, then the landing page opens afresh.
 $('#pexit').onclick = () => { saveNow(); multi.forget(); location.reload(); }; $('#pdiary').onclick = () => { setPause(false); freeExit = true; document.exitPointerLock?.(); diaryView.show(true); }; $('#mDiary').onclick = e => { e.stopPropagation(); diaryView.show(true); }; $('#phelp').onclick = () => { setPause(false); showHelp(true); }; $('#pmap').onclick = () => { setPause(false); freeExit = true; document.exitPointerLock?.(); setTimeout(() => freeExit = false, 300); setMode('map'); };
@@ -2443,7 +2463,7 @@ const title = new Title($('#title'), { save, saves: () => saves.list(), places: 
     await saves.drop(s.id); save = s.save; for (const k in st) delete st[k]; Object.assign(st, fresh(), save); astronaut.equip(st.outfit); loadGalaxy(); begin(false); },
   onStart: async dest => { const no = await hostFirst(); if (no) return no; if (await saves.keep(save) === false) return false; begin(true, dest); } });
 const lobby = new Lobby(title, multi, { save: () => save, outfit: o => { st.outfit = o; astronaut.equip(o); }, go: () => begin(!save), HOST, saveHost: () => { saveHost(); bots.settingsChanged(); } });
-gmap.marks = b => HOST.on ? postMark(b) : ''; gmap.posts = b => outpostsOf(st.seed, b).map(e => ({ ...e, name: NAMES[e.space ? 'space' : 'ground'], gone: posts.dead(e.id) }));
+gmap.marks = postMark; gmap.choir = () => { const n = diary.sums(); return { on: HOST.on, version: posts.version + '/' + diary.version, post: n.post, free: n.free, freed: diary.l.filter(e => e.k === 'free' && e.p), turnOn: multi.guest ? null : () => { HOST.on = true; saveHost(); bots.settingsChanged(); hostUI(); } }; }; gmap.posts = b => outpostsOf(st.seed, b).map(e => ({ ...e, name: NAMES[e.space ? 'space' : 'ground'], gone: posts.dead(e.id) }));
 gmap.D = gmap.tD = 57000; gmap.e = .42; loadGalaxy(); { const m = stars.marks[0]; sky.bakeNow(stars, V(m.x, m.y, m.z)); } drawSpectrum(); requestAnimationFrame(frame); setTimeout(warmEnv, 300);
 // Dev only: ?surface continues the game and, unless already on the ground,
 // puts the ship down on the nearest world with terrain and steps outside.
