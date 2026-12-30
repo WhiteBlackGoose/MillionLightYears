@@ -1,5 +1,5 @@
 // The visor: what the suit has left, and the place around it. Light drawn on
-// glass: rings and signs, only the few numbers that matter.
+// glass: bars and signs, only the few numbers that matter.
 import { O2_TIME, ROVER_O2, clock } from './suit.js';
 import { flat, shipPath } from './station/aboard.js';
 import { middle } from './combat/sections.js';
@@ -23,21 +23,15 @@ const SIGN = {
 SIGN.orbit = 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM3 17c4 1 15-5 18-11';
 const sign = (k, x, y, s, extra = '') => `<path class="s ${extra}" transform="translate(${r1(x - s / 2)} ${r1(y - s / 2)}) scale(${r1(s / 24 * 100) / 100})" d="${SIGN[k]}"/>`;
 const GAS = { 'N₂': '#5b8cff', 'O₂': '#6cf3e4', 'CO₂': '#ffb35c', 'CH₄': '#c08bff', 'H₂O': '#4fc3ff', 'SO₂': '#ffe45c', Ar: '#a9b7d8', '?': '#ff6bd0', 'Cl₂': '#b6ff6b', CO: '#ff8a6b', 'H₂SO₄': '#e8ff6b', Fe: '#ff7a4a', C: '#8a8f9a', Ne: '#ff6f8f', Xe: '#9fd0ff', SiO: '#d8c8ff', S: '#ffd23c', H2: '#dfe8ff' };
-const FIGURE = 'M0-34c7 0 11 5 11 12v5c0 6-5 10-11 10s-11-4-11-10v-5c0-7 4-12 11-12zM-7-23c0-3 14-3 14 0v3c0 4-3 6-7 6s-7-2-7-6zM-12-4h24l6 7 4 22-6 2-4-14 1 25 1 12h-11l-3-22-3 22h-11l1-12 1-25-4 14-6-2 4-22zM-6 5h12v8h-12z';
 
-// The rings: health outside, then air, power, jets.
-const RINGS = [['hp', 105, 9], ['o2', 92, 9], ['pw', 79, 9], ['fd', 67, 8], ['jet', 58, 4]];
+// The bars: health on top and thickest, then air, power, food, jets.
+const BARS = [['hp', 'heart', 17], ['o2', 'air', 12], ['pw', 'bolt', 12], ['fd', 'food', 12], ['jet', 'jet', 7]];
 function vitals() {
-  const at = [120, 118], [cx, cy] = at;
-  return `<svg class="vit" viewBox="0 0 240 236"><path class="frame" d="${arc(cx, cy, 113, -128, -52)}M${pt(cx, cy, 113, 52)}${arc(cx, cy, 113, 52, 128)}M${pt(cx, cy, 109, -90)}L${pt(cx, cy, 119, -90)}M${pt(cx, cy, 109, 90)}L${pt(cx, cy, 119, 90)}"/>
-    ${RINGS.map(([k, r, w]) => `<g class="ring ${k}"><path class="bed" stroke-width="${w}" d="${arc(cx, cy, r, -138, 138)}"/><path class="val" stroke-width="${w}" pathLength="100" stroke-dasharray="0 200" d="${arc(cx, cy, r, -138, 138)}"/></g>`).join('')}
-    <g class="fig" transform="translate(${cx} ${cy - 13}) scale(.92)"><path class="bed" d="${FIGURE}"/><clipPath id="figfill"><rect x="-30" y="-40" width="60" height="98"/></clipPath><path class="body" clip-path="url(#figfill)" d="${FIGURE}"/></g>
-    <text class="big" x="${cx}" y="${cy + 74}"></text>
-    <g class="keys">${[['heart', 'hp'], ['air', 'o2'], ['bolt', 'pw'], ['food', 'fd'], ['jet', 'jet']].map(([s, k], i) => `<g class="key ${k}">${sign(s, 56 + i * 32, 219, 17)}</g>`).join('')}</g>
-    <path class="feed" d="M${cx - 9} 200l9-7 9 7M${cx - 9} 207l9-7 9 7"/></svg>`;
+  return `<svg class="vit" viewBox="0 0 240 176">${BARS.map(([k, s, w], i) => { const y = 22 + i * 33; return `<g class="key ${k}">${sign(s, 16, y, i ? 21 : 26)}</g><g class="ring ${k}"><path class="bed" stroke-width="${w}" d="M36 ${y}H180"/><path class="val" stroke-width="${w}" pathLength="100" stroke-dasharray="0 200" d="M36 ${y}H180"/></g>`; }).join('')}
+    <text class="hpn" x="211" y="29"></text><text class="big" x="211" y="61"></text><path class="feed" d="M203 92l8-7 8 7M203 99l8-7 8 7"/></svg>`;
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const mini = (k, s, x, y) => `<g class="mini ${k}"><circle class="bed" cx="${x}" cy="${y}" r="19"/><path class="val" pathLength="100" stroke-dasharray="0 200" d="${arc(x, y, 19, -150, 150)}"/>${sign(s, x, y, 17)}<text x="${x}" y="${y + 33}"></text></g>`;
+const mini = (k, s, x, y) => `<g class="mini ${k}">${sign(s, x, y - 8, 20)}<path class="bed" d="M${x - 21} ${y + 11}h42"/><path class="val" pathLength="100" stroke-dasharray="0 200" d="M${x - 21} ${y + 11}h42"/><text x="${x}" y="${y + 30}"></text></g>`;
 function place() {
   return `<svg class="env" viewBox="0 0 330 236"><g class="therm"><path class="bed" d="M22 22v112"/><path class="hot" d="M22 134V78"/><path class="tick" d="M30 22h7M30 50h4M30 78h7M30 106h4M30 134h7"/><circle class="bulb" cx="22" cy="146" r="8.500"/><path class="ptr" d="M44 0l-9-5v10z"/><text x="50" y="4"></text></g>
     <g class="gas"><circle class="bed" cx="168" cy="84" r="50"/><g class="parts"></g><circle class="bed thin" cx="168" cy="84" r="36"/>${sign('lungs', 168, 84, 40, 'ok')}${sign('mask', 168, 84, 40, 'no')}<g class="names"></g></g>
@@ -72,7 +66,7 @@ export class SuitHud {
     if (this.on !== !!o.on) this.el.classList.toggle('on', this.on = !!o.on), this.left.classList.toggle('on', this.on); if (!o.on) return; const { suit: s, env } = o;
     this.ring('.ring.hp', o.hp / 100); this.ring('.ring.o2', s.o2); this.ring('.ring.pw', s.power); this.ring('.ring.fd', s.food ?? 1); this.ring('.ring.jet', o.jet ?? 1);
     for (const [k, bad] of [['hp', o.hp < 35], ['o2', s.o2 < .2], ['pw', s.power < .2], ['fd', s.food < .2], ['jet', o.locked]]) { this.set('.ring.' + k, '.low', !!bad); this.set('.key.' + k, '.low', !!bad); }
-    this.set('.fig', '.low', o.hp < 35); this.set('#figfill rect', 'y', String(Math.round(58 - 98 * o.hp / 100)));
+    this.set('.hpn', 'text', String(Math.max(0, Math.ceil(o.hp)))); this.set('.hpn', '.low', o.hp < 35);
     const boost = o.rover && s.rover > 0; this.set('.big', 'text', clock(boost ? s.rover * ROVER_O2 + s.o2 * O2_TIME : s.o2 * O2_TIME)); this.set('.big', '.low', s.o2 < .2);
     this.set('.feed', '.on', s.charging && (s.o2 < .995 || s.power < .995) || boost); this.set('.vit', '.heal', s.heal > 0);
     this.ship(o.map); this.down(o.down, o.g); this.set('.hub', '.sat', !!o.seat); if (this.seat !== !!o.seat) this.el.classList.toggle('seat', this.seat = !!o.seat);

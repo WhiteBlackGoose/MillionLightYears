@@ -127,7 +127,7 @@ export function hostiles(scene, audio, laser) {
   let warmFrames = 4;
 
   // ---- bolts and muzzle flashes (combat/bolts.js)
-  const boltsV = boltView(scene, MAXB + 32), flares1 = [];
+  const boltsV = boltView(scene, MAXB + 64), flares1 = [];
   const YA = V(0, 1, 0), XA = V(1, 0, 0), m4 = new T.Matrix4(), q4 = new T.Quaternion(), s3 = V(), c3 = new T.Color(), t0 = V(), t1 = V(), t2 = V(), t3 = V(), Zp = V(0, 0, 1);
 
   // ---- HUD: brackets on contacts, arrows at the edge for hostiles off screen
@@ -631,7 +631,9 @@ export function hostiles(scene, audio, laser) {
       t2.copy(rel).addScaledVector(vv, -len / (sp || 1)); boltsV.put(t2, rel, s.col, s.w * near1(Math.min(d, t2.length())));
     }
     // One's own beam: drawn in every picture it was held in, however long that picture took. White inside, coloured around.
-    for (let i = rays.length - 1; i >= 0; i--) { const s = rays[i], k = 1 - s.t / .55; if (k <= 0 || s.b && s.b !== gBody) { rays.splice(i, 1); continue; } s.t += c.dt; const at = q => s.b ? V().copy(q).applyQuaternion(s.b.spinQ).add(s.b.pos).sub(camPos) : V().copy(q).add(O()).sub(camPos), a = at(s.a), z = at(s.p), thin = Math.min(1, (c.camera?.fov || 64) / 40); boltsV.put(a, z, WEAPONS.pulse.col, WEAPONS.pulse.w * thin * (.35 + k) * near1(Math.min(a.length(), z.length()) + 25), k * k); if (k > .55) boltsV.put(a, z, [12, 9, 14], .014 * thin, k); }
+    for (let i = rays.length - 1; i >= 0; i--) { const s = rays[i], k = 1 - s.t / .2; if (k <= 0 || s.b && s.b !== gBody) { rays.splice(i, 1); continue; } s.t += c.dt; const at = q => s.b ? V().copy(q).applyQuaternion(s.b.spinQ).add(s.b.pos).sub(camPos) : V().copy(q).add(O()).sub(camPos), z = at(s.p), a = at(s.a).lerp(z, Math.max(0, Math.min(1, (s.t - .04) / .15)) ** 3), thin = Math.min(1, (c.camera?.fov || 64) / 40); boltsV.put(a, z, WEAPONS.pulse.col, WEAPONS.pulse.w * thin * (.35 + k) * near1(Math.min(a.length(), z.length()) + 25), k * k); if (k > .55) boltsV.put(a, z, [12, 9, 14], .014 * thin, k); }
+    for (let i = traces.length - 1; i >= 0; i--) { const s = traces[i], k = 1 - s.t / TRACE; if (k <= 0 || s.b && s.b !== gBody) { traces.splice(i, 1); continue; } s.t += c.dt; const at = q => s.b ? V().copy(q).applyQuaternion(s.b.spinQ).add(s.b.pos).sub(camPos) : V().copy(q).add(O()).sub(camPos), W = WEAPONS.pistol;
+      boltsV.put(s.at ? V().copy(s.at(t0)).sub(camPos) : at(s.from), at(s.p), W.col, .02 * (.4 + .6 * k), .3 + .7 * k); }
     for (const [who, B] of beams) { if (B.b && B.b !== gBody || (who === 'me' ? !B.held : now - B.t > .3)) { beams.delete(who); continue; } B.held = false; const at = q => B.b ? V().copy(q).applyQuaternion(B.b.spinQ).add(B.b.pos).sub(camPos) : V().copy(q).add(O()).sub(camPos), f = .94 + .06 * Math.sin(now * 40), a = at(B.a), z = at(B.p); boltsV.put(a, z, LASER.col, LASER.w * f, 1); boltsV.put(a, z, [9, 7.5, 8.5], LASER.w * .3, 1); }
     // The line of a lancer that is aiming: thin at first, bright just before it fires.
     for (const m of bots) if (m.charge > 0 && m.aimP && m.b) { const at = q => V().copy(q).applyQuaternion(m.b.spinQ).add(m.b.pos).sub(camPos), a = at(muzzle(m, V())), z = at(m.aimP), k = 1 - m.charge / CHARGE; boltsV.put(a, z, m.cls.gun.col, .006 + .012 * k * k, .12 + .7 * k * k); }
@@ -672,10 +674,10 @@ export function hostiles(scene, audio, laser) {
       audio.shot?.(gun ? 'turret' : 'nose');
     }
     // c.handGun: { p: the muzzle, dir } in the world, for the frame in which it fires.
-    if (c.handGun?.space) { const g = c.handGun, w = WEAPONS[g.kind || 'pistol'], gun = g.kind === 'blast' ? SPACE_BLAST : w; shoot('s', null, 1, V().copy(g.p).sub(O()), assist(g.p, g.dir, gun, vp, .02), vp, gun, 1, g.at); }
+    if (c.handGun?.space) { const g = c.handGun, w = WEAPONS[g.kind || 'pistol'], gun = g.kind === 'blast' ? SPACE_BLAST : w; shoot('s', null, 1, V().copy(g.p).sub(O()), assist(g.p, g.dir, gun, vp, .02), vp, gun, 1, g.at); if (g.kind !== 'blast') { const p = V().copy(g.p).sub(O()); trace(null, p, p.clone().addScaledVector(g.dir, w.range), g.at); } }
     else if (c.handGun && gBody) {
       const b = gBody, q = b.terrain.qi, { p, dir } = c.handGun, d = assist(p, dir, HAND_GUN, ZERO, .012).applyQuaternion(q), from = p.clone().sub(b.pos).applyQuaternion(q);
-      shoot('g', b, 1, from, d, ZERO, HAND_GUN, 1, c.handGun.at, c.handGun.stop || 0);
+      shoot('g', b, 1, from, d, ZERO, HAND_GUN, 1, c.handGun.at, c.handGun.stop || 0); trace(b, from, from.clone().addScaledVector(d, c.handGun.stop || HAND_GUN.range), c.handGun.at);
     }
   }
 
@@ -710,7 +712,7 @@ export function hostiles(scene, audio, laser) {
     const dt = c.dt; now += dt; camPos = c.camPos; last = c;
     if (warmFrames > 0 && --warmFrames === 0) for (const [k, m] of warmers) { scene.remove(m.root); m.root.traverse(o => o.frustumCulled = true); (pool[k] ||= []).push(m); }
     // Without bots there is still a gunner in a turret, who may shoot at rocks.
-    if (!HOST.on && !follow) { if (bots.length || groups.length) clearAll(); if (!c.gunFrom && !c.handGun && !c.shipGun && !rays.length && !beams.size && !bolts.length && !flares1.length && !streaks.length) { draw(c); return; } }
+    if (!HOST.on && !follow) { if (bots.length || groups.length) clearAll(); if (!c.gunFrom && !c.handGun && !c.shipGun && !rays.length && !traces.length && !beams.size && !bolts.length && !flares1.length && !streaks.length) { draw(c); return; } }
     // A freed world is safe, at every level. The fewer outposts are left, the rarer they come.
     th = c.posts?.free ? THREAT[0] : THREAT[Math.max(L().floor, c.threat ?? OPEN_SPACE)]; if (c.posts?.left && c.posts.left < c.posts.all) th = { ...th, every: th.every * c.posts.all / c.posts.left }; c.grounded = c.state === 'landed' || c.state === 'walk';
     // Craft in space: the player's frame, his place and speed in it.
@@ -844,9 +846,13 @@ export function hostiles(scene, audio, laser) {
     if (on) end = from.clone().lerp(end, best); return { end, on, k };
   }
   const inSpace = p => V().copy(p).sub(O()), rays = [];
-  // One flash of the burst laser: there at once. Its light stays for a moment.
+  // A pistol shot is a line of light from the muzzle to where it goes. The bolt
+  // itself is too fast to be in every picture; this always is, at least once.
+  const traces = [], TRACE = .15;
+  function trace(b, from, to, at = null) { if (traces.length > 7) traces.shift(); traces.push({ b, from: from.clone(), p: reachOf(b, from, to).end, at, t: 0 }); }
+  // One charge of the burst laser: there at once, its tail right behind it.
   function ray(b, from, to, ghost = false) {
-    if (b && b !== gBody) return null; const { end, on, k: hard } = reachOf(b, from, to, .25), W = WEAPONS.pulse, dom = b ? 'g' : 's', n = V().copy(from).sub(end).normalize(); rays.push({ b, a: from.clone(), p: end.clone(), t: 0 }); if (flares1.length < 24) flares1.push({ dom, b, p: from.clone(), d: n.clone().negate(), col: [9, 5, 15], w: .1, t: 0, life: .16 }); if (rays.length > 12) rays.shift();
+    if (b && b !== gBody) return null; const { end, on, k: hard } = reachOf(b, from, to, .25), W = WEAPONS.pulse, dom = b ? 'g' : 's', n = V().copy(from).sub(end).normalize(); rays.push({ b, a: from.clone(), p: end.clone(), t: 0 }); if (flares1.length < 24) flares1.push({ dom, b, p: from.clone(), d: n.clone().negate(), col: [9, 5, 15], w: .1, t: 0, life: .09 }); if (rays.length > 12) rays.shift();
     sparkAt(dom, b, end.clone().addScaledVector(n, .1), on ? 60 : 26, W.col, (on ? 1.5 : 1) * Math.min(1, (last.camera?.fov || 64) / 32), n, on && on.dom === dom ? on.v : null); laser.flash?.(b || frameOf(ref), from, W.col, 5);
     if (!ghost) { stats.shots = (stats.shots || 0) + 1; if (share || follow) out.push({ t: 'ray', b: b ? b.name : null, p: b ? arr(from) : arr(inSpace(last.shipPos).negate().add(from)), e: b ? arr(end) : arr(inSpace(last.shipPos).negate().add(end)) }); if (on) damage(on, W.dmg * hard * through(on.kind, 'pulse'), true, null); }
     return { end, on };
@@ -883,7 +889,7 @@ export function hostiles(scene, audio, laser) {
     else if (e.t === 'ray') { if (e.b === null) ray(null, vec(e.p).add(lp), vec(e.e).add(lp), true); else if (gBody && e.b === gBody.name) ray(gBody, vec(e.p), vec(e.e), true); }
     else if (e.t === 'beam') { if (gBody && e.b === gBody.name) beam(gBody, vec(e.p), vec(e.e), 0, e.who || 'mate'); }
     else if (e.t === 'shot' && (e.dom === 's' || gBody && (!e.b || e.b === gBody.name))) { const p = vec(e.p), v = vec(e.v); if (e.dom === 's') { p.add(lp); v.add(vp); } if (bolts.length >= MAXB) bolts.shift(); { const at = p.clone(), d = V().copy(e.dom === 's' ? v.clone().sub(vp) : v).normalize(), far = (e.dom === 's' ? V().copy(at).add(O()) : V().copy(at).applyQuaternion(gBody.spinQ).add(gBody.pos)).distanceTo(camPos);
-        if (flares1.length < 24) flares1.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, p: at, d, col: e.col, w: e.w * 1.5, t: 0 }); if (e.own && far < 900) audio.shot?.(e.k === 3 ? 'pistol' : e.k === 1 ? 'turret' : 'nose', 1 / (1 + far / 60)); }
+        if (flares1.length < 24) flares1.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, p: at, d, col: e.col, w: e.w * 1.5, t: 0 }); if (e.own && e.k === 3) trace(e.dom === 'g' ? gBody : null, p, p.clone().addScaledVector(d, e.stop || WEAPONS.pistol.range)); if (e.own && far < 900) audio.shot?.(e.k === 3 ? 'pistol' : e.k === 1 ? 'turret' : 'nose', 1 / (1 + far / 60)); }
       bolts.push({ dom: e.dom, b: e.dom === 'g' ? gBody : null, own: e.own ? 2 : 0, p, p0: p.clone(), from: p.clone(), v, age: 0, life: e.life, stop: e.stop || 0, dmg: 0, col: e.col, w: e.w, len: e.len || (e.dom === 's' ? 40 : 3) }); } }
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };

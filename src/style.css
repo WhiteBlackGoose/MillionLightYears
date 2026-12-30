@@ -459,7 +459,7 @@ body.nohud #solar{display:none}
 #visor .big{font-size:21px;font-weight:650}#visor .s{stroke-width:1.7}
 #visor .bed{stroke:#8fd8ff2b}#visor .frame,#visor .tick{stroke:#8fe3ff88;stroke-width:1.2}#visor .thin{stroke-width:1}
 #visor .ring path{stroke-linecap:butt}#visor .ring .bed{stroke-dasharray:3.200 1.400}#visor .ring .val{stroke:var(--k);transition:stroke-dasharray .3s linear}
-#visor .hp{--k:#7dffc4}#visor .o2{--k:#5fe4ff}#visor .pw{--k:#ffc766}#visor .jet{--k:#b7a2ff}#visor .fd{--k:#ff9e6b}
+#visor .hp{--k:#ff3b3b}#visor .o2{--k:#5fe4ff}#visor .pw{--k:#ffc766}#visor .jet{--k:#b7a2ff}#visor .fd{--k:#ff9e6b}
 #visor .key{color:var(--k)}#visor .fig .bed{fill:#8fd8ff14;stroke:#8fd8ff66;stroke-width:1}#visor .fig .body{fill:#7dffc455;stroke:none}
 #visor .low{--k:#ff5d4a;color:#ff7d6a;animation:visor-low .9s infinite alternate}#visor .fig.low .body{fill:#ff5d4a88}#visor text.low{fill:#ff8f7d}
 #visor .feed{opacity:0;color:#7dffc4;stroke-width:2.200}#visor .feed.on{opacity:1;animation:visor-feed 1s infinite}#visor .heal .fig .body{animation:visor-low .4s infinite alternate;fill:#b5ffe0}
@@ -637,3 +637,6 @@ body.mapping #area{display:none}.node.you{z-index:3}.node.you i{width:16px;heigh
 .node.freed{color:#8dffb0}.node.freed svg{position:absolute;left:-11px;top:-30px;width:22px;height:22px;filter:drop-shadow(0 0 3px #000)}.node.freed span{top:-30px;color:#b9ffd0}
 .touch #mposts{left:var(--l);top:calc(var(--t) + 64px);width:210px;padding:8px 10px;max-height:44vh;touch-action:pan-y}
 #mloc{position:absolute;left:36px;bottom:34px;width:150px;height:150px;pointer-events:none}#mloc svg{width:100%;height:100%;overflow:visible}#mloc circle{fill:#0a122455;stroke:#7f9be077;stroke-width:.7}#mloc .heart{fill:#ffe9b8;stroke:none}#mloc .mark{fill:#9fb4e8;stroke:none}#mloc path{stroke:#7dffc4;stroke-width:.9}#mloc rect{fill:none;stroke:#fff;stroke-width:1}#mloc .me{fill:#7dffc4;stroke:#04140c;stroke-width:1}.touch #mloc{width:96px;height:96px;left:var(--l)}body.mapping #hud .lines,body.mapping #clocks{visibility:hidden}
+/* the suit's bars */
+#visor .ring .bed{stroke:#04101cb8;stroke-dasharray:none;filter:drop-shadow(0 0 0.6px #cfeeff)}#visor .ring .val{stroke-linecap:butt}#visor .mini :is(.bed,.val){stroke-width:6;stroke-linecap:butt}#visor .hpn{font-size:24px;font-weight:650;fill:#ff8f8f}#visor .big{font-size:19px}#visor .hp.low{--k:#ff3b3b}#visor .o2.low{--k:#5fe4ff}#visor .pw.low{--k:#ffc766}#visor .fd.low{--k:#ff9e6b}#visor .jet.low{--k:#b7a2ff}#visor .ring.low .bed{stroke:#7a0d0dcc}#visor .low{animation-duration:.45s}#visor .heal .ring.hp .val{animation:visor-low .4s infinite alternate}
+body:not(.flying) #lack{display:none}
