@@ -766,3 +766,4 @@ body.at-home #touch,body.at-home #quest,body.at-home #banner{display:none!import
 #home .hm-sw.lamps{grid-template-columns:repeat(9,1fr)}#home .hm-sw.lamps button{aspect-ratio:1;height:auto;padding:0;border-radius:50%;background:radial-gradient(circle,#fff 8%,var(--l) 34%,color-mix(in srgb,var(--l) 30%,#0b1018) 72%);box-shadow:0 0 12px -2px var(--l)}#home .hm-win.power{display:flex;gap:8px;margin:8px 0 10px}#home .hm-win.power button{flex:1;justify-content:center}
 body.at-home #hud{z-index:21;pointer-events:none;opacity:1}
 @media (min-width:821px){#home:not([data-view=orbit]) .hm-seg{left:18px;transform:none}#home:has(.hm-seg):not([data-view=orbit]) .hm-top{left:18px;transform:none}}
+#home .hm-sw.lamps [aria-pressed=true]{outline:2px solid #ffc878;outline-offset:2px}
