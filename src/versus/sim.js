@@ -1,24 +1,24 @@
 // The fight itself, without any picture: runs at one player's (the leader's) and in the tests.
 // Everything that can be seen comes out as events; the state goes to the others a few times a second.
-import { PARTS, GUNS, PLATE, ALONE, W, H, GAP, SUDDEN, WEAK } from './parts.js';
+import { PARTS, GUNS, PLATE, ALONE, W, H, PW, PH, GAP, SUDDEN, WEAK } from './parts.js';
 import { DIRS, keyOf, joined, walkable } from './plan.js';
 const len = (a, b, c) => Math.sqrt(a * a + b * b + c * c), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // From a station's own metres to the arena's, and for directions. Side 1 is turned about.
 export const toWorld = (s, p) => s ? [-p[0], p[1], GAP / 2 - p[2]] : [p[0], p[1], p[2] - GAP / 2];
 export const toOwn = (s, p) => s ? [-p[0], p[1], GAP / 2 - p[2]] : [p[0], p[1], p[2] + GAP / 2];
-export const cellAt = m => [m.x * W, m.y * H, m.z * W];
+export const cellAt = m => [m.x * PW, m.y * PH, m.z * PW];
 // The weak spot of a part: a small glowing vent on its front, never in the middle. A hit there counts double.
-export const weak = m => { const n = (m.x * 7 + m.y * 13 + m.z * 5 + 60) % 4; return toWorld(m.s, [m.x * W + (n & 1 ? 1 : -1) * 1.9, m.y * H + (n & 2 ? 1 : -1) * 1.15, m.z * W + W / 2]); };
-export const muzzle = m => toWorld(m.s, [m.x * W, m.y * H, m.z * W + W / 2 + 2.2]);
+export const weak = m => { const n = (m.x * 7 + m.y * 13 + m.z * 5 + 60) % 4; return toWorld(m.s, [m.x * PW + (n & 1 ? 1 : -1) * 1.9, m.y * PH + (n & 2 ? 1 : -1) * 1.15, m.z * PW + W / 2]); };
+export const muzzle = m => toWorld(m.s, [m.x * PW, m.y * PH, m.z * PW + W / 2 + 2.2]);
 const DRONE = { hp: 48, speed: 28, again: 13 }, FLOWN = { hp: 130, dmg: 1.9 }, CREW = { hp: 100, back: 9, mend: 42, douse: 70, step: 1.3 };
 export { CREW, FLOWN };
 export class Battle {
   // designs: two plans; crews: two lists of { id, name, bot: null | skill 0..1 }
   constructor(designs, crews, random = Math.random) {
-    this.t = 0; this.r = random; this.ev = []; this.shots = []; this.n = 1; this.over = null; this.sudden = false;
+    this.t = 0; this.r = random; this.ev = []; this.shots = []; this.n = 1; this.over = null; this.sudden = false; this.hold = 0; // seconds after which side 0 has won by holding out
     this.sides = designs.map((d, s) => { const mods = d.map((p, i) => { const q = PARTS[p[0]], pl = PLATE[p[4] || 0], max = Math.round(q.hp * pl.hp); return { i, s, t: p[0], x: p[1], y: p[2], z: p[3], pl: p[4] || 0, q, max, hp: max, rig: q.rig + pl.rig, fire: 0, dead: false, weld: 0, cool: 1 + random() * 3, aim: null, by: null, again: 0, mine: 0 }; }), at = new Map(mods.map(m => [keyOf(m.x, m.y, m.z), m]));
       for (const m of mods) { m.near = DIRS.map(([a, b, c]) => at.get(keyOf(m.x + a, m.y + b, m.z + c))).filter(Boolean); m.c = toWorld(s, cellAt(m)); }
-      let lo = [9, 9, 9], hi = [-9, -9, -9]; for (const m of mods) [m.x, m.y, m.z].forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }); const S = [W, H, W], mid = lo.map((v, k) => (v + hi[k]) / 2 * S[k]), rad = lo.map((v, k) => ((hi[k] - v + 1) / 2 * S[k]) * 1.32 + 3.5);
+      let lo = [9, 9, 9], hi = [-9, -9, -9]; for (const m of mods) [m.x, m.y, m.z].forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }); const S = [PW, PH, PW], Z = [W, H, W], mid = lo.map((v, k) => (v + hi[k]) / 2 * S[k]), rad = lo.map((v, k) => ((hi[k] - v) * S[k] + Z[k]) / 2 * 1.32 + 3.5);
       const cap = mods.reduce((n, m) => n + (m.q.cap || 0), 0);
       return { s, d, mods, at, walk: walkable(d), mid: toWorld(s, mid), rad, shield: cap, cap, quiet: 9, down: 0, power: 1, target: null, drones: [], dealt: 0, crew: crews[s].map(c => ({ id: c.id, name: c.name, bot: c.bot ?? null, sure: 0, hp: CREW.hp, m: 0, on: 'foot', at: 0, work: null, out: 0, wait: 1 + random() * 2, pos: null, kills: 0, mended: 0, doused: 0 })) }; });
     this.big = Math.min(1, Math.pow(17 / Math.max(...this.sides.map(S => S.mods.length)), .75)); for (const S of this.sides) S.firm = this.big;
@@ -27,7 +27,7 @@ export class Battle {
   say(...e) { this.ev.push(e); }
   foe(s) { return this.sides[1 - s]; }
   who(id) { for (const S of this.sides) { const c = S.crew.find(c => c.id === id); if (c) return [S, c]; } return [null, null]; }
-  drone(S, m, i) { const p = toWorld(S.s, [m.x * W + (i - 1) * 3, m.y * H + 1, m.z * W + 9]); S.drones.push({ id: this.n++, s: S.s, home: m.i, p, v: [0, 0, S.s ? -8 : 8], hp: DRONE.hp, guard: i === 2, cool: this.r() * 2, a: this.r() * 6.3, goal: null, think: 0, by: null }); m.mine++; }
+  drone(S, m, i) { const p = toWorld(S.s, [m.x * PW + (i - 1) * 3, m.y * PH + 1, m.z * PW + 9]); S.drones.push({ id: this.n++, s: S.s, home: m.i, p, v: [0, 0, S.s ? -8 : 8], hp: DRONE.hp, guard: i === 2, cool: this.r() * 2, a: this.r() * 6.3, goal: null, think: 0, by: null }); m.mine++; }
 
   // ---- what people do. All checked: it may come from another computer.
   man(id, i) { const [S, c] = this.who(id), m = S?.mods[i]; if (!c || c.out > 0 || !m || m.dead || !m.q.gun || m.by && m.by !== id) return false; this.leave(id); c.on = 'gun'; c.at = i; m.by = id; m.want = false; return true; }
@@ -45,6 +45,7 @@ export class Battle {
     if (this.over !== null) return; this.t += dt; const heat = this.t > SUDDEN ? 1 + (this.t - SUDDEN) / 45 : 1; if (heat > 1 && !this.sudden) { this.sudden = true; this.say('sudden'); }
     this.heat = heat; for (const S of this.sides) this.systems(S, dt); for (const S of this.sides) { this.guns(S, dt); this.fliers(S, dt); this.people(S, dt); } this.fly_(dt);
     for (const S of [...this.sides].sort((a, b) => a.dealt - b.dealt)) if (S.mods[0].dead && this.over === null) { this.over = 1 - S.s; this.say('over', this.over); }
+    if (this.hold && this.t >= this.hold && this.over === null) { this.over = 0; this.say('over', 0); }
   }
   systems(S, dt) {
     let give = 0, use = 0, cap = 0, regen = 0; for (const m of S.mods) { if (m.dead) continue; const k = m.fire > 30 ? .6 : 1; give += (m.q.give || 0) * k; use += m.q.use || 0; cap += m.q.cap || 0; regen += (m.q.regen || 0) * k; } // The more of a station is lost, the harder the rest holds; and big stations bring big guns, so each hit counts for less.

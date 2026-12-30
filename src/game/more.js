@@ -6,7 +6,7 @@ export const ENGINES = [
   { id: 'fusion', name: 'Fusion engine', far: 20, note: 'The nearest stars' },
   { id: 'photon', name: 'Photon engine', far: 600, of: { alloy: 8, lens: 1, circuit: 6, helium: 6 }, note: 'Stars up to 600 light years away' },
   { id: 'antimatter', name: 'Antimatter engine', far: Infinity, of: { alloy: 14, lens: 3, cell: 4, antimatter: 4 }, note: 'The whole galaxy' },
-  { id: 'fold', name: 'Fold engine', far: Infinity, fold: true, of: { alloy: 20, lens: 6, cell: 8, antimatter: 12 }, note: 'Other galaxies' }];
+  { id: 'fold', name: 'Fold engine', far: Infinity, fold: true, of: { alloy: 20, lens: 5, cell: 6, antimatter: 7 }, note: 'Other galaxies' }];
 export const reach = (n, ly, other) => { const e = ENGINES[n] || ENGINES[0]; return other ? !!e.fold : ly <= e.far; };
 export const CREW = list({
   maro: { name: 'Maro', job: 'Engineer', c: '#ffb35a', note: 'Machines make goods half as fast again' },
@@ -29,9 +29,14 @@ export function offer(k, can) { const r = rnd(k * 7919 + 17), kinds = Object.key
 // How the Choir takes it: 0..100. A raid comes at RAID.at; the station has so many seconds to get ready.
 export const ALERT = { kill: 1.5, post: 14, bug: 5, won: -35, lost: -45, ease: .012 }, RAID = { at: 55, wait: 240, heard: 480, again: 900, takes: .2 };
 export const stage = a => a >= 80 ? 3 : a >= 55 ? 2 : a >= 25 ? 1 : 0, STAGES = ['Calm', 'Watchful', 'Hunting you', 'At war with you'];
-export function raidOf(alert, won, heard) { const r = rnd(Math.floor(alert * 31) + won * 101), foes = ['mix', 'hive', 'guns', 'fort']; return { foe: foes[r() * 4 | 0], size: Math.round((760 + Math.min(900, won * 110) + alert * 2) * (heard ? .9 : 1)), skill: Math.min(.8, .15 + won * .07) }; }
+export function raidOf(alert, won, heard) { const r = rnd(Math.floor(alert * 31) + won * 101), foes = ['mix', 'hive', 'guns', 'fort']; return { foe: foes[r() * 4 | 0], size: Math.round((740 + Math.min(900, won * 100) + alert * 2) * (heard ? .9 : 1)), skill: Math.min(.8, .12 + won * .065) }; }
+// What one's station is brought up to: more after every defeat in the same fight (n).
+export const lent = (f, crew = {}) => Math.min(2500, (f.lend || f.size) + 300 + (f.n || 0) * 180 + (crew.tobin ? 200 : 0));
 // One's own station as it goes into a battle (versus/): what fights is taken over, other rooms are halls. What is missing
 // to be worth `least` is lent, so that nobody stands there without a gun.
 export function fleet(site, least, V) {
   let d = V.fresh(); const cost = V.PARTS, todo = (site?.rooms || []).filter(r => r[0] !== 'core').map(r => [cost[r[0]] ? r[0] : 'hall', r[1], r[2], r[3] - 1]); let n; const left = [...todo]; do { n = left.length; for (let i = left.length - 1; i >= 0; i--) { const p = left[i], b = V.put(d, p[0], p[1], p[2], p[3], 2600); if (b !== d) { d = b; left.splice(i, 1); } } } while (left.length && left.length < n);
-  const own = d.length; for (const p of V.preset('mix', 2600).slice(1)) { if (V.total(d) >= least && d.some(q => cost[q[0]].gun)) break; d = V.put(d, p[0], p[1], p[2], p[3], 2600); } return { d, own }; }
+  const own = d.length; for (const p of V.preset('mix', 2600).slice(1)) { if (V.total(d) >= least && d.some(q => cost[q[0]].gun)) break; d = V.put(d, p[0], p[1], p[2], p[3], 2600); }
+  // The rest is plating: the core first, then guns and what gives power.
+  for (let k = 0; k < 2; k++) for (const p of [...d].sort((a, b) => rank(a, cost) - rank(b, cost))) { if (V.total(d) >= least) break; const q = V.plate(d, p[1], p[2], p[3], 2600), n = q.find(o => o[1] === p[1] && o[2] === p[2] && o[3] === p[3]); if (n[4] > p[4]) d = q; } return { d, own }; }
+const rank = (p, cost) => p[0] === 'core' ? 0 : cost[p[0]].gun ? 1 : cost[p[0]].give ? 2 : p[0] === 'armor' ? 3 : 4;

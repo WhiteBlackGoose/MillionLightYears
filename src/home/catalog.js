@@ -3,7 +3,8 @@
 import { list } from '../game/goods.js';
 export const ROOMS = list({
   hall: { name: 'Hall', of: { iron: 6 }, room: true, note: 'An empty room, to furnish as you like' },
-  dome: { name: 'Glass dome', of: { glass: 8, plate: 2 }, room: true, view: true, note: 'Glass all round' },
+  tube: { name: 'Tube', of: { iron: 3, glass: 1 }, room: true, note: 'A round crossing of glass tubes, to go further out or round a corner. Needs no air' },
+  dome: { name: 'Observatory', of: { glass: 8, plate: 2 }, room: true, view: true, note: 'Glass all round and above' },
   quarters: { name: 'Quarters', of: { plate: 4, fibre: 2 }, use: 1, room: true, beds: 2, note: 'Room for two of the crew' },
   life: { name: 'Life support', of: { plate: 3, wire: 3 }, use: 2, room: true, air: 8, note: 'Air for eight rooms' },
   solar: { name: 'Solar panels', of: { silicon: 6, wire: 1 }, give: 3, note: 'Power from the star' },
@@ -21,7 +22,7 @@ export const ROOMS = list({
   medbay: { name: 'Medical bay', of: { plate: 3, glass: 2, circuit: 1 }, use: 1, room: true, mend: 3, note: 'Heals, and thaws the crew' },
   armor: { name: 'Armour', of: { plate: 6 } }, shield: { name: 'Shield', of: { alloy: 2, circuit: 3, cell: 1 } }, pulse: { name: 'Pulse gun', of: { plate: 3, circuit: 2 } }, rail: { name: 'Railgun', of: { alloy: 3, circuit: 2, wire: 6 } }, missile: { name: 'Missiles', of: { plate: 4, sulfur: 6, circuit: 1 } }, flak: { name: 'Flak', of: { plate: 3, wire: 3 } }, bay: { name: 'Drone bay', of: { plate: 4, circuit: 3 } }, mender: { name: 'Repair bay', of: { plate: 4, circuit: 2 } },
 });
-export const ROOM_GROUPS = [['Living', ['hall', 'dome', 'quarters', 'life', 'medbay']], ['Work', ['workshop', 'refinery', 'garden', 'store', 'lab', 'hangar', 'spy']], ['Power and goods', ['solar', 'reactor', 'collector', 'prism', 'drill']], ['Defence', ['armor', 'shield', 'pulse', 'rail', 'missile', 'flak', 'bay', 'mender']]];
+export const ROOM_GROUPS = [['Living', ['tube', 'hall', 'dome', 'quarters', 'life', 'medbay']], ['Work', ['workshop', 'refinery', 'garden', 'store', 'lab', 'hangar', 'spy']], ['Power and goods', ['solar', 'reactor', 'collector', 'prism', 'drill']], ['Defence', ['armor', 'shield', 'pulse', 'rail', 'missile', 'flak', 'bay', 'mender']]];
 // Finishes: colours of the wall's field, its lower strip and its edges; floors: colour, and how it is laid.
 export const WALLS = [['Station grey', 0xc6cbd0, 0x7f8790, 0x3a4049], ['White', 0xf2f3f1, 0xd3d6d6, 0x9aa1a6], ['Oak', 0xa87a4c, 0x76502d, 0x3d2817], ['Walnut', 0x5d3d28, 0x3c2618, 0x20140d], ['Brick', 0x9c5540, 0x6e3a2c, 0xc9bdae], ['Sandstone', 0xd8bd8f, 0xb59668, 0x7c6442], ['Marble', 0xe9e6e0, 0xb9b3a8, 0x8c7b52], ['Forest green', 0x3f6b52, 0x2c4a3a, 0xc6a765], ['Night blue', 0x2b3d66, 0x1c2947, 0x8fa8d8], ['Rose', 0xd9a3a0, 0xb87f80, 0x7b4c52], ['Copper', 0xb87343, 0x85502e, 0x3b2a22], ['Black gloss', 0x23262b, 0x14161a, 0xd0a24a]];
 export const FLOORS = [['Steel deck', 0x5b626b, 'plate'], ['Oak boards', 0xa9794a, 'board'], ['Dark boards', 0x4b3121, 'board'], ['Marble', 0xe4e0d8, 'tile'], ['Chessboard', 0xe6e4de, 'chess'], ['Terracotta', 0xb5694a, 'tile'], ['Carpet red', 0x8c2f35, 'soft'], ['Carpet blue', 0x2f4c7a, 'soft'], ['Carpet sand', 0xc9b48f, 'soft'], ['Grass', 0x4f8a3c, 'soft']];

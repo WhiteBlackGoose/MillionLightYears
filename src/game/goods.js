@@ -29,7 +29,7 @@ export const SYSTEMS = list({
   drive: { name: 'Main drive', room: 'core', of: { alloy: 4, circuit: 3, cell: 1 } },
 });
 // What the Choir leaves behind: from a craft, to whoever brought it down; from an outpost, into the hold.
-export const LOOT = { kill: { plate: 1, wire: 1 }, post: { uranium: 3, titanium: 8, circuit: 3, sulfur: 4, helium: 2, antimatter: 1 }, killPay: 10 };
+export const LOOT = { kill: { plate: 1, wire: 1 }, post: { uranium: 3, titanium: 8, circuit: 3, sulfur: 4, helium: 3, antimatter: 2 }, killPay: 10 };
 // Tamsin's shop: what one pays for a thing, and what one gets.
 export const PRICE = { sell: .5, buy: 2, gear: { blast: 260, pulse: 620, pack2: 180, deepscan: 220 } };
 export const TRADED = ['iron', 'silicon', 'carbon', 'copper', 'titanium', 'sulfur', 'uranium', 'biomass', 'plate', 'glass', 'wire', 'circuit', 'alloy', 'fibre', 'cell'];

@@ -3,7 +3,8 @@
 import { icon } from './holo.js';
 import { sign } from './versus/icons.js';
 import { buildSystem } from './system.js';
-import { placeOf } from './saves.js';
+import { placeOf, gameOf } from './saves.js';
+import { MISSIONS } from './game/story.js';
 import { PlayButton } from './play-button.js';
 
 export const SHOTS = [
@@ -30,7 +31,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export class Title {
   // live: whether the galaxy behind the pictures needs drawing.
-  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onStart, onMulti, onVersus, places }) {
+  constructor(el, { save, saves, onPlay, onNew, onLoad, onDrop, onCopy, onName, onStart, onMulti, onVersus, places }) {
     Object.assign(this, { el, saves, places, onStart, i: -1, t: 0, on: true, live: true, pics: new Map() });
     this.stage = $('.stage', el); this.dots = $('.dots', el); this.cap = $('.caption', el);
     // The live galaxy first, then the pictures.
@@ -54,12 +55,16 @@ export class Title {
     // For the multiplayer page: open the world to others first, then begin.
     this.newOr = async (fresh, first) => { if (fresh) { const r = await onNew(fresh); return r === false ? 'Your current game could not be stored in the browser, so nothing was changed.' : r; } const no = await first(); if (!no) onPlay(); return no; };
     const fill = async () => { const kept = await this.saves();
-      menu.innerHTML = '<p class="note" role="status"></p>'; const end = menu.lastChild; more.hidden = !kept.length && !save;
+      menu.innerHTML = '<h2>Saved games</h2><p class="note" role="status"></p>'; const end = menu.lastChild; more.hidden = !kept.length && !save;
       // The game Play goes on with comes first.
       for (const s of [...(save ? [{ save, now: true }] : []), ...kept]) {
         const row = document.createElement('div'); row.className = 'slot';
-        row.innerHTML = `<button class="mi">${icon(s.save.at?.state === 'walk' ? 'person' : s.save.at?.state === 'landed' ? 'landed' : 'orbit')}<b></b><small></small></button>${s.now ? '' : `<button class="del" aria-label="Delete this save">${icon('trash')}</button>`}`;
-        $('b', row).textContent = placeOf(s.save); $('small', row).textContent = s.now ? 'Last played' : new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const G = gameOf(s.save, MISSIONS), date = s.now ? '' : new Date(s.t).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        row.innerHTML = `<button class="mi">${G.mode === 'story' ? icon('flame') : sign(G.mode === 'sandbox' ? 'wrench' : 'orbit')}<span><b></b><small></small></span></button><button class="ren" title="Rename" aria-label="Rename">${icon('pencil')}</button><button class="cop" title="Copy" aria-label="Copy">${icon('copy')}</button>${s.now ? '' : `<button class="del" title="Delete" aria-label="Delete this save">${icon('trash')}</button>`}`;
+        const B = $('b', row), small = $('small', row), add = (e, t, own) => { const i = document.createElement('i'); if (own) i.translate = false; i.textContent = t; e.append(i); }; if (s.save.title) add(B, s.save.title, true); else { if (G.mode === 'story') add(B, G.task || 'Story'); else add(B, G.mode === 'sandbox' ? 'Creator' : 'Free Flight'); }
+        if (s.now) add(small, 'Last played'); else add(small, date); if (G.act) add(small, ['', 'Act 1', 'Act 2', 'Act 3'][G.act] || 'Story'); add(small, placeOf(s.save)); if (s.stay) add(small, 'Copy');
+        $('.ren', row).onclick = e => { e.stopPropagation(); const f = document.createElement('form'); f.innerHTML = '<input maxlength="40" aria-label="Name"><button>' + icon('check') + '</button>'; const inp = f.firstChild; inp.value = s.save.title || ''; inp.placeholder = B.textContent; row.replaceChildren(f); inp.focus(); let gone = false; const end = keep => { if (gone) return; gone = true; if (!keep) { fill(); return; } act(async () => { await onName(s, inp.value); await fill(); }, $('.note', menu)); }; f.onsubmit = e => { e.preventDefault(); end(true); }; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(false); }; };
+        $('.cop', row).onclick = e => { e.stopPropagation(); act(async () => { const r = await onCopy(s); if (!r) return 'No room in the browser'; await fill(); }, $('.note', menu)); };
         if (s.now) { row.classList.add('now'); $('.mi', row).onclick = () => onPlay(); end.before(row); continue; }
         $('.mi', row).onclick = () => act(() => onLoad(s), $('.note', menu));
         const del = $('.del', row); del.onclick = e => { e.stopPropagation(); if (del.classList.contains('sure')) { onDrop(s.id).then(fill); } else { del.classList.add('sure'); del.setAttribute('aria-label', 'Click again to delete for good'); setTimeout(() => del.classList.remove('sure'), 3000); } };
@@ -69,7 +74,7 @@ export class Title {
     // Every way to play is a button of its own, with a word on what it is.
     const modes = $('#modes', el), note = $('#mode-note', el), go = (ic, name, what, f) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `${sign(ic)}<b>${name}</b><small>${what}</small>`; b.onclick = e => { e.stopPropagation(); shut(); this.mp = false; f(); }; modes.append(b); };
     if (save) $('#play b', el).textContent = 'Continue'; else $('#play small', el).textContent = 'The story begins';
-    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('wrench', 'Sandbox', 'Build your station, all is free', () => act(() => onNew('sandbox'), note)); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); fill().catch(() => { });
+    if (save) go('flame', 'New Story', 'Wake up, dig, build, fight', () => act(() => onNew('story'), note)); go('swords', 'Versus', 'Station against station', () => onVersus()); go('wrench', 'Creator', 'Design your station and play in it', () => act(() => onNew('sandbox'), note)); go('orbit', 'Free Flight', 'Everything open, no tasks', () => act(() => onNew('free'), note)); go('target', 'Start From', 'Pick a place in the galaxy', () => this.places_(true)); go('crew', 'Multiplayer', 'Together over the home network', () => onMulti()); go('copy', 'Saves', 'Load, name, copy', () => { more.onclick(new Event('x')); }); this.savesTile = modes.lastChild; fill().then(() => { this.savesTile.hidden = more.hidden; }).catch(() => { });
     menu.onclick = e => e.stopPropagation();
     $('#sf-close', el).onclick = () => this.places_(false);
     el.addEventListener('click', e => { shut(); });

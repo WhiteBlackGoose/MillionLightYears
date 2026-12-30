@@ -1,7 +1,8 @@
 // What a fighting station is made of. One part fills one cell (W x H x W metres); +z faces the enemy.
 // hp: what it stands. rig: rigidity, taken off every single hit, so many small hits do little to a stiff part
 // (but never less than a seventh gets through). use / give: power. room: one can walk in it.
-export const W = 7, H = 4.6, GAP = 230, LIMIT = { x: 4, y: 2, z: 3 }, MOST = 60;
+// PW, PH: from the middle of one part to the next; tubes fill what is between them.
+export const W = 7, H = 4.6, PW = 10, PH = 6.4, GAP = 230, LIMIT = { x: 4, y: 2, z: 3 }, MOST = 60;
 export const BUDGETS = { small: 900, medium: 1400, large: 2000 }, BUILD = 180, SUDDEN = 420, WEAK = 1.5;
 export const PARTS = {
   core: { name: 'Core', cost: 0, hp: 1300, rig: 5, give: 6, room: true, note: 'Lose it and you lose' },
