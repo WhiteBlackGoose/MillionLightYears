@@ -31,6 +31,9 @@ export class Solids {
   post(c, r, h) { this.add({ c, reach: Math.hypot(r, h), dist: (x, y, z) => { const a = Math.hypot(x - c.x, z - c.z) - r, b = Math.abs(y - c.y) - h; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); } }); }
 }
 
+// The suit's jets, m/s2 beyond what gravity takes: strong where one is heavy,
+// gentle where there is little to push against.
+export const jetPower = g => 3 + .4 * Math.min(g, 12);
 export const newBody = () => ({ p: CAPS.clone(), v: V(0, 0, 0), q: new Quaternion(), body: new Quaternion(), pitch: 0, buck: true, mx: 0, my: 0, room: null, ground: false, free: false, touch: 0, stroke: 0, spin: V(0, 0, 0) });
 
 // The suit follows the view, and stretches out head first along the flight:
@@ -47,7 +50,7 @@ export const twist = (I, want) => { const d = want - I.spin.z; return Math.abs(d
 // inp: { f, r, u, roll, run, dyaw, dpitch }; grav: felt gravity (m/s²).
 export function stepBody(I, grav, inp, dt, open, solids) {
   const gm = grav.length(), heavy = gm > .15, up = heavy ? grav.clone().divideScalar(-gm) : null;
-  I.free = !heavy; I.jets = null;
+  I.free = !heavy; I.jets = null; { const tap = inp.u > 0 && !(I.up0 > 0); I.up0 = inp.u; if (!heavy || I.ground || inp.dry || I.buck) I.fly = false; else if (tap || inp.u < 0) I.fly = true; } // Space from the floor jumps, again in the air it lights the jets
   // Look. On the feet: yaw about the vertical and pitch. Floating: all axes,
   // with a little inertia, and a slow return to the room's own level.
   if (heavy) {
@@ -68,9 +71,11 @@ export function stepBody(I, grav, inp, dt, open, solids) {
   I.touch = Math.max(0, I.touch - dt);
   if (heavy) {
     fw.addScaledVector(up, -fw.dot(up)).normalize(); rt.addScaledVector(up, -rt.dot(up)).normalize();
-    const sp = inp.run ? 7.5 : 3.6, fall = I.v.dot(up), k = 1 - Math.exp(-dt * (I.ground ? 14 : 3)), want = fw.multiplyScalar(inp.f).addScaledVector(rt, inp.r); if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(sp);
+    const sp = inp.run ? 7.5 : 3.6, fall = I.v.dot(up), k = 1 - Math.exp(-dt * (I.ground ? 14 : I.fly ? 4 : 3)), want = fw.multiplyScalar(inp.f).addScaledVector(rt, inp.r); if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(sp);
     I.v.addScaledVector(up, -fall).lerp(want, k).addScaledVector(up, fall).addScaledVector(grav, dt);
     if (inp.u > 0 && I.ground) I.v.addScaledVector(up, Math.min(4.4, 2 + gm * .24));
+    if (I.fly && inp.u) { const p = jetPower(gm) * (inp.run ? 1.5 : 1), top = (3 + .2 * Math.min(gm, 12)) * (inp.run ? 1.5 : 1), now = I.v.dot(up);
+      const dv = inp.u > 0 ? MathUtils.clamp(top - now, 0, (p + gm) * dt) : MathUtils.clamp(-top - now, -p * dt, 0); I.v.addScaledVector(up, dv); I.jets = up.clone().multiplyScalar(inp.u * Math.min(26, p + (inp.u > 0 ? gm : 0))); I.jets.twist = 0; }
     if (I.pov) I.body.copy(I.q); else I.body.slerp(I.q, 1 - Math.exp(-dt * 14));
   } else {
     // A push off whatever is in reach is strong; in mid-air only the suit's
@@ -79,7 +84,7 @@ export function stepBody(I, grav, inp, dt, open, solids) {
     const a = fw.multiplyScalar(inp.f).addScaledVector(rt, inp.r).addScaledVector(bu, inp.u), any = a.lengthSq() > 0; if (any) a.normalize();
     const gap = -clearance(I.p.x, I.p.y, I.p.z, open, solids), reach = gap < 1.25, top = inp.run ? 15 : 5;
     I.push = any; I.near = reach;
-    if (any) { const along = I.v.dot(a), gain = (reach ? 9 : 5) * (inp.run ? 1.7 : 1); if (along < top) I.v.addScaledVector(a, Math.min(gain * dt, top - along));
+    if (any) { const along = I.v.dot(a), gain = (reach ? 9 : jetPower(0)) * (inp.run ? 1.7 : 1); if (along < top) I.v.addScaledVector(a, Math.min(gain * dt, top - along));
       const side = I.v.clone().addScaledVector(a, -I.v.dot(a)); I.v.addScaledVector(side, -(1 - Math.exp(-dt * 1.7))); if (reach && !I.held) I.stroke = 1; }
     else I.v.multiplyScalar(Math.exp(-dt * (reach ? 1.5 : .28)));
     I.held = any; I.stroke = Math.max(0, I.stroke - dt * 1.6);

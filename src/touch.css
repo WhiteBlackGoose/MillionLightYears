@@ -44,10 +44,7 @@ body.nohud #touch{opacity:.25}
 .touch :is(#pause,#tut,#help,#admin,#start-from,#wardrobe .outfit-panel,#more-menu){touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .touch #pause{z-index:20;overflow:auto;padding:var(--t) var(--r) var(--b) var(--l);place-items:start center;background:#040308d9}
 .touch #pause>div{width:min(620px,100%);margin:auto}.touch #pause h1{font-size:32px;margin:4px 0 12px}
-.touch #pause>div,.touch #graphics,.touch #cabins{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}.touch #cabins[hidden]{display:none}
-.touch #pause>div>:is(h1,#graphics,#cabins,#ship-actions,#spread-setting,#host-set){grid-column:1/-1;margin-left:0;margin-right:0;margin-top:0;width:100%}
-.touch #pause button,.touch #host-pick summary{margin:0;width:100%;min-height:48px;padding:10px 12px;border-radius:10px}.touch #host-pick summary{display:grid;place-items:center}
-.touch #host-set{display:grid;gap:9px}.touch #host-pick{margin:0;display:block}.touch #host-pick>div{position:static;transform:none;margin-top:8px}.touch #host-pick label{min-height:36px;align-items:center}
+.touch #pause .tiles button{width:80px;padding:10px 4px}.touch #pause :is(.menu,.set){gap:12px}.touch #pause .set{gap:0}
 .touch #admin{inset:var(--t) var(--r) var(--b) var(--l);transform:none;max-height:none;min-width:0;z-index:30;padding:14px 16px;border-radius:16px;background:#080a13f5;margin:auto;max-width:720px}.touch #admin h3 small{display:none}
 .touch #admin p{gap:8px;margin:9px 0}.touch #admin span{flex:1 0 100%}.touch #admin .wx span,.touch #admin p:has(input) span{flex:none}.touch #admin button{min-height:42px;padding:6px 13px;border-radius:9px;flex:1 1 auto}.touch #admin .wx button{flex:none;min-width:44px;display:grid;place-items:center}.touch #admin input[type=range]{height:36px}
 #admin h3{display:flex;align-items:center}#admin h3 button{margin:0 0 0 auto;flex:none!important;width:44px;height:36px;min-height:0!important;display:grid;place-items:center;padding:0!important}#admin h3 .ico{width:18px;height:18px}
