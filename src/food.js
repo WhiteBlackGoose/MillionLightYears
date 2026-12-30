@@ -1,7 +1,7 @@
 // Hunger, and what there is to eat and drink aboard. Pure numbers: a full
-// stomach lasts 40 minutes; an empty one stops healing and wears one down,
+// stomach lasts 90 minutes; an empty one stops healing and wears one down,
 // but never to death.
-export const FOOD_TIME = 2400, HUNGRY = .2, WEAK = 35;
+export const FOOD_TIME = 5400, HUNGRY = .2, WEAK = 35;
 // fill: how much of the stomach; gone: s until the kitchen puts out a new one;
 // empty: s until a cup or a bottle is full again.
 export const EDIBLE = { fruit: { fill: .3, gone: 240 }, meal: { fill: .65, gone: 420 }, cup: { fill: .12, empty: 90 }, bottle: { fill: .1, empty: 90 } };

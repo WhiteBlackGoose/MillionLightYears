@@ -865,7 +865,7 @@ function unpinLook(){
 addEventListener('keyup',e=>{ if(e.key==='Control')unpinLook(); });
 function freeLookActor(){
   if(mode!=='flight' || paused || dead || !helpHidden() || inside?.survey)return null;
-  return inside ?? (P.state==='walk'?walk:null);
+  return inside ?? (P.state==='walk'&&!rc?walk:null); // at a drone's controls the mouse is the drone's
 }
 addEventListener('mousemove', e => {
   const actor=freeLookActor();
@@ -875,7 +875,7 @@ addEventListener('mousemove', e => {
   if(pressAt) pressAt.d+=Math.abs(e.movementX||0)+Math.abs(e.movementY||0);
   if(actor && dragLook(actor,e.movementX || 0,e.movementY || 0))return;
   if(actor?.orbit?.pinned)return;
-  if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey || e.ctrlKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
+  if (phone) return; const x = e.clientX, y = e.clientY; if (inside?.survey) { if ((e.buttons & 3) && !e.target.closest?.('#solar')) turnSurvey(e.movementX || 0, e.movementY || 0); return; } if (look.on) { if (!(e.buttons & 1)) look.on = false; else { look.moved = (look.moved || 0) + Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); look.yaw -= (e.movementX || 0) * .0055; look.pitch = Math.max(-1.35, Math.min(1.35, look.pitch - (e.movementY || 0) * .0055)); return; } } if (mode === 'map') gmap.move(x, y, mouse.down, e.movementX || 0, e.movementY || 0, e.buttons > 1 || e.shiftKey || e.ctrlKey); if (document.pointerLockElement) { if (inside) { inside.mx += e.movementX || 0; inside.my += e.movementY || 0; return; } if (rc) { rcTurn.x += e.movementX || 0; rcTurn.y += e.movementY || 0; return; } walk.yaw -= e.movementX * .0022; walk.pitch = Math.max(-1.5, Math.min(1.5, walk.pitch - e.movementY * .0022)); return; } mouse.px = x; mouse.py = y;
   // Not captured (the browser may refuse for a moment): the view still follows
   // the movement, never the place of the cursor.
   if (mouseLooks()) { const dx = THREE.MathUtils.clamp(e.movementX || 0, -150, 150), dy = THREE.MathUtils.clamp(e.movementY || 0, -150, 150); if (inside) { inside.mx += dx * scope.slow; inside.my += dy * scope.slow; } else if (rc) { rcTurn.x += dx; rcTurn.y += dy; } else { const k = .0022 * scope.slow; walk.yaw -= dx * k; walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * k, -1.5, 1.5); } return; }

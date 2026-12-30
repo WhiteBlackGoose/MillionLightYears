@@ -108,5 +108,5 @@ test('whoever stands outside is hit from time to time at every level, the harder
   const e=per('easy'),m=per('normal');assert.ok(e>5&&m>e&&m>30,JSON.stringify([e,m]));
 });
 test('a hunter falls to two rockets or one heavy drone flown into it',()=>{
-  for(const [kind,most] of [['rocket',2],['ramlarge',1],['ramsmall',3]]){const g=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)});HOST.level='normal';g.bots.update(g.c);g.bots.spawn('hunter',g.c);for(let i=0;i<40&&!g.bots.bots.some(m=>m.kind==='brute');i++){g.bots.spawn('hunter',g.c);g.run(.3);}const m=g.bots.bots.find(m=>m.kind==='brute');assert.ok(m,'a hunter');let n=0;while(m.hp>0&&n<9){n++;g.bots.splash(null,m.p.clone(),kind);}assert.ok(n<=most,kind+' '+n);}
+  for(const [kind,most] of [['rocket',2],['ramlarge',1],['ramsmall',3]]){const g=game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)});HOST.level='normal';g.bots.update(g.c);g.bots.spawn('hunter',g.c);{const r=Math.random;Math.random=()=>.3;try{g.bots.spawn('hunter',g.c);}finally{Math.random=r;}}for(let i=0;i<160&&!g.bots.bots.some(m=>m.kind==='brute');i++)g.run(.5);const m=g.bots.bots.find(m=>m.kind==='brute');assert.ok(m,'a hunter');let n=0;while(m.hp>0&&n<9){n++;g.bots.splash(null,m.p.clone(),kind);}assert.ok(n<=most,kind+' '+n);}
 });
