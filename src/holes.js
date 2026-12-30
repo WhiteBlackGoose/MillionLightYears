@@ -28,7 +28,7 @@ uniform vec4 uSelf;uniform float uBury;uniform vec4 uHole[${NHOLE}];`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         // A little above the ground is the raised lip at the cut; inside
         // another cavity (found per vertex when built) there is no wall.
-        if(vAbove>uSelf.w*.04||vInner<0.)discard;
+        if(vAbove>min(uSelf.w*.04,.3)||vInner<0.)discard;
         {vec3 wp=(vec4(vWq,0.)*viewMatrix).xyz;
          for(int i=0;i<${NHOLE};i++){vec4 h=uHole[i];if(h.w<=0.)break;if(distance(h.xyz,uSelf.xyz)>.01*uSelf.w&&distance(wp,h.xyz)<h.w*.999)discard;}}`)
       // Deeper in, less light finds its way: soft cavity occlusion.
@@ -97,7 +97,9 @@ export class HoleView {
       // falls short of the cut in the surface or of the cavity used for collision.
       const ux = P.getX(i), uy = P.getY(i), uz = P.getZ(i);
       const nz = noise(ux * 2.1 + h[0] * .01, uy * 2.1, uz * 2.1, 31) * .6 + noise(ux * 5.3, uy * 5.3 + h[1] * .01, uz * 5.3, 32) * .3 + noise(ux * 13, uy * 13, uz * 13 + h[2] * .01, 33) * .12;
-      const k = h[3] * (1 + .09 * Math.max(0, nz + .45));
+      // Up at the cut it keeps to the round exactly: bulging out there it came up beside the hole, as a strip standing on the ground.
+      const bx = h[0] + ux * h[3], by = h[1] + uy * h[3], bz = h[2] + uz * h[3], under = Math.max(0, Math.min(1, (R + ground(i) - Math.hypot(bx, by, bz)) / (h[3] * .4)));
+      const k = h[3] * (1 + .09 * Math.max(0, nz + .45) * under * under * (3 - 2 * under));
       P.setXYZ(i, ux * k, uy * k, uz * k);
       const x = h[0] + ux * k, y = h[1] + uy * k, z = h[2] + uz * k, l = Math.hypot(x, y, z);
       above[i] = l - R - ground(i);

@@ -39,9 +39,9 @@ export const saveHost = () => { try { localStorage.setItem(KEY, JSON.stringify(H
 // encounters; max: craft at once; guns: how many fire at the same time; floor: no world is safer than this threat
 // (hard: they come everywhere, also to the peaceful ones); nests: ground turrets.
 export const LEVELS = {
-  easy: { name: 'Easy', guns: 1, pd: .5, dmg: .6, err: .016, miss: 2, rate: .6, hp: .7, react: .8, every: 1.2, max: 3, turn: .7, floor: 0, nests: .6 },
-  normal: { name: 'Medium', guns: 2, pd: 1, dmg: 1, err: .015, miss: 1.7, rate: 1, hp: 1, react: .45, every: .5, max: 5, turn: 1, floor: 0, nests: 1 },
-  hard: { name: 'Hard', guns: 3, pd: 1.4, dmg: 1, err: .011, miss: 1.45, rate: 1.2, hp: 1.3, react: .22, every: .4, max: 6, turn: 1.3, floor: 2, nests: 1.5 },
+  easy: { name: 'Easy', guns: 1, pd: .5, dmg: .6, err: .016, miss: 1.25, rate: .6, hp: .7, react: .8, every: 1.2, max: 3, turn: .7, floor: 0, nests: .6 },
+  normal: { name: 'Medium', guns: 2, pd: 1, dmg: 1, err: .015, miss: .9, rate: 1, hp: 1, react: .45, every: .5, max: 5, turn: 1, floor: 0, nests: 1 },
+  hard: { name: 'Hard', guns: 3, pd: 1.4, dmg: 1, err: .011, miss: .85, rate: 1.2, hp: 1.3, react: .22, every: .4, max: 6, turn: 1.3, floor: 2, nests: 1.5 },
 };
 // One button for all of it: off, easy, medium, hard, off.
 export function nextLevel() { const k = Object.keys(LEVELS), i = HOST.on ? k.indexOf(HOST.level) : -1; HOST.on = i + 1 < k.length; HOST.level = k[HOST.on ? i + 1 : 0]; }
@@ -227,7 +227,7 @@ export function hostiles(scene, audio, laser) {
     if (m.dom === 's' && laser.spray) laser.spray(f, m.p.clone(), V().randomDirection(), R * .6, { n: Math.min(60, 10 + R | 0), vmin: 40, vmax: 400 + R * 4, size: Math.max(.4, R * .08) });
     const d = camDist(m); audio.boom(Math.min(1, 40 / (1 + d / 300)), 120); audio.boom(Math.min(.7, 30 / (1 + d / 300)), 500);
     if (m.g) { m.g.losses++; if (m.g.losses * 2 >= m.g.size) for (const o of bots) if (o.g === m.g && o.stance === 'aggressive') o.fleeing = true; }
-    if (m.key) destroyed.get(m.b)?.add(m.key) ?? destroyed.set(m.b, new Set([m.key]));
+    if (m.key) destroyed.get(m.b.name)?.add(m.key) ?? destroyed.set(m.b.name, new Set([m.key]));
     if (m.dom === 'g') { const u = V().copy(m.p).normalize(); fx.fireball(f, m.p.clone().addScaledVector(u, .4), u, R * 1.3, 1, .7, 2); laser.spray?.(f, m.p.clone(), u, R * .5, { n: m.kind === 'mite' ? 5 : 14, vmin: 4, vmax: 19, size: .16 }); }
     if (m.mine > now - 2) { hitShow = 2.2; hitMark.className = 'kill'; [0, 1, 2].forEach(i => setTimeout(() => audio.tone([523, 784, 1047][i], .16, .09, 'triangle'), 60 + i * 70)); last.reward?.(m.kind, m.cls.name); }
     dropModel(m.kind, m.model); m.model = null;
@@ -422,10 +422,10 @@ export function hostiles(scene, audio, laser) {
     if (!HOST.turrets) return;
     // Every outpost has its own ring of them.
     for (const e of field.list) { if (e.dead || e.space || e.body !== b || e.p.distanceTo(gp) > 1500) continue; const u = V().copy(e.p).normalize(), x = V().crossVectors(u, Math.abs(u.y) < .9 ? V(0, 1, 0) : V(1, 0, 0)).normalize(), y = V().crossVectors(u, x), n = 3 + Math.min(2, th.more);
-      for (let k = 0; k < n; k++) { const key = `${e.id}:${k}`; if (destroyed.get(b)?.has(key) || bots.some(m => m.key === key)) continue; const a = (k + hash(e.seed, k, 3, 1) * .5) * 6.283 / n, r = 125 + 60 * hash(e.seed, k, 7, 2), d = V().copy(e.p).addScaledVector(x, Math.cos(a) * r).addScaledVector(y, Math.sin(a) * r).normalize(), h = b.terrain.edits.height(d.x, d.y, d.z, 2); if (b.P.sea && h <= 0 && !b.frozen) continue;
+      for (let k = 0; k < n; k++) { const key = `${e.id}:${k}`; if (destroyed.get(b.name)?.has(key) || bots.some(m => m.key === key)) continue; const a = (k + hash(e.seed, k, 3, 1) * .5) * 6.283 / n, r = 125 + 60 * hash(e.seed, k, 7, 2), d = V().copy(e.p).addScaledVector(x, Math.cos(a) * r).addScaledVector(y, Math.sin(a) * r).normalize(), h = b.terrain.edits.height(d.x, d.y, d.z, 2); if (b.P.sea && h <= 0 && !b.frozen) continue;
         const m = newBot('turret', 'g', d.clone().multiplyScalar(b.R + h), V()); m.b = b; m.key = key; m.stance = 'relentless'; m.yaw = Math.random() * 6.28; m.base = new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d); bots.push(m); } }
     const Ed = b.terrain.edits, u = gp.clone().normalize(), [f, x, y] = dirFace(u.x, u.y, u.z), C = 340, cpu = b.R * Math.PI / 4 / C;
-    const i0 = Math.floor(x * cpu), j0 = Math.floor(y * cpu), seed = strHash(b.name), have = new Set(bots.filter(m => m.kind === 'turret' && m.b === b).map(m => m.key)), dead = destroyed.get(b), o = [0, 0, 0];
+    const i0 = Math.floor(x * cpu), j0 = Math.floor(y * cpu), seed = strHash(b.name), have = new Set(bots.filter(m => m.kind === 'turret' && m.b === b).map(m => m.key)), dead = destroyed.get(b.name), o = [0, 0, 0];
     const ship = c.shipLocal;
     for (let di = -4; di <= 4; di++) for (let dj = -4; dj <= 4; dj++) {
       const i = i0 + di, j = j0 + dj, key = f + ':' + i + ':' + j;
@@ -738,6 +738,7 @@ export function hostiles(scene, audio, laser) {
     const nb = c.nb?.terrain && c.nb.kind === 'rock' && c.nb.type !== 'asteroid' && !c.nb.fragment && (c.grounded || c.alt < 4000) ? c.nb : null;
     if (nb !== gBody) { clearGround(); gBody = nb; tracks.clear(); shipV.g.set(0, 0, 0); }
     if (gBody) { const q = gBody.terrain.qi, onFoot = c.state === 'walk' && !c.inside; gp.copy(onFoot ? c.walkPos : c.shipPos).sub(gBody.pos).applyQuaternion(q); c.shipLocal = c.shipPos.clone().sub(gBody.pos).applyQuaternion(q); }
+    if (kept) putBack(c);
     // Whom they may attack: the ship wherever it is, and everybody on foot under the open sky.
     c.targets = []; if (!c.dead) { aim(c, 'ship', 'ship', c.shipPos, c.shipR, dt);
       if (gBody && c.state === 'walk' && !c.inside && !c.cave) { const u = V().copy(c.walkPos).sub(gBody.pos).normalize(); aim(c, 'me', c.rover ? 'rover' : 'suit', u.multiplyScalar(c.rover ? -.6 : -.8).add(c.walkPos), c.rover ? 2.2 : .9, dt); }
@@ -857,6 +858,12 @@ export function hostiles(scene, audio, laser) {
     for (const m of bots) { const q = !b ? m.dom === 's' ? m.p : m.o : m.dom === 'g' ? m.b === b && m.p : m.o; if (!q || !m.alive) continue; const h = met(m, from, end, q, q, Math.max(.9, m.R || 1.5) + wide, m.dom === (b ? 'g' : 's')); if (h && h.t < best) { best = h.t; on = m; k = h.k; } }
     if (on) end = from.clone().lerp(end, best); return { end, on, k };
   }
+  // What the cross is on: the nearest of them along the look, or null. The eye is not where the muzzle is, so a
+  // shot has to go to that one itself, not to the hill behind it. eye, dir: in the frame of b (null: in space).
+  function aimed(b, eye, dir, most, slack = .012) {
+    let best = null, near = most; for (const m of bots) { if (!m.alive || m.post) continue; const q = !b ? m.dom === 's' ? m.p : m.o : m.dom === 'g' ? m.b === b && m.p : m.o; if (!q) continue;
+      const v = t0.copy(q).sub(eye), t = v.dot(dir); if (t < 1 || t > near) continue; if (v.addScaledVector(dir, -t).length() < Math.max(.9, m.R || 1.5) + slack * t) { near = t; best = q; } } return best ? best.clone() : null;
+  }
   const inSpace = p => V().copy(p).sub(O()), rays = [];
   // A pistol shot is a line of light from the muzzle to where it goes. The bolt
   // itself is too fast to be in every picture; this always is, at least once.
@@ -878,7 +885,8 @@ export function hostiles(scene, audio, laser) {
   }
   // The player is hit: ship hull is main.js's; the suit is kept here.
   function hurtSuit(amount) { suit.hp -= amount; suit.hitT = now; return suit.hp <= 0; }
-  function suitStep(dt) { if (now - suit.hitT > 5) suit.hp = Math.min(100, suit.hp + dt * 6); }
+  // A wound stays as long as there is a fight: whoever wants to be well before it is over takes the aid kit.
+  const CALM = 450, inFight = () => !!gBody && HOST.on && bots.some(m => m.alive && m.dom === 'g' && !m.post && !m.fleeing && (m.kind !== 'turret' || m.sees) && m.p.distanceTo(gp) < CALM);
 
   function placeTurret(b, dist) {
     const u = gp.clone().normalize(), f = V(0, 0, -1).applyQuaternion(last.camera.quaternion).applyQuaternion(b.terrain.qi), e = f.addScaledVector(u, -f.dot(u)).normalize();
@@ -896,6 +904,25 @@ export function hostiles(scene, audio, laser) {
       const to = vec(q.p), known = have.has(q.id); m.v.copy(vec(q.v)); if (q.d === 's') { to.add(lp); m.v.add(vp); } const gap = to.distanceTo(m.p); if (known && gap < (q.d === 's' ? 400 : 8)) m.p.lerp(to, .4); else { m.p.copy(to); m.pp.copy(to); }
       if (q.k === 'turret') (m.base ||= new T.Quaternion()).fromArray(q.q); else if (known) m.q.slerp(qT.fromArray(q.q), .6); else m.q.fromArray(q.q); m.hp = q.hp * m.maxHp; m.stance = q.s; m.fleeing = !!q.f; m.alert = q.w; m.yaw = q.y; m.pitch = q.e; m.boost = m.thrust = q.u; if (Array.isArray(q.c) && q.c.length === 4 && q.c.every(Number.isFinite)) { m.charge = q.c[0]; m.aimP = V(q.c[1], q.c[2], q.c[3]); } else m.charge = 0; }
     for (const m of [...bots]) if (!seen.has(m.id)) remove(m); }
+  // ---- the save: everybody about as they are, those still far off, the turrets shot down, what the outposts have suffered.
+  // In space the places are told from the ship, on the ground in the frame of the world.
+  let kept = null; const some = ['stance', 'fleeing', 'idx', 'phi', 'life', 'rc', 'hh', 'key', 'mode', 'modeT', 'pack', 'yaw', 'pitch', 'leaving', 'age'], okV = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  function save() {
+    if (follow) return undefined; if (kept) return { ...kept.o, posts: field.save() };
+    const gs = groups.map(g => ({ type: g.type, kinds: g.kinds, far: g.far, provoked: g.provoked, phase: g.phase, losses: g.losses, size: g.size, age: g.age, n: arr(g.n), p: arr(t3.copy(g.p).sub(lp)), v: arr(g.v) }));
+    return { body: gBody?.name || null, wait: [spawnT, hoverT].map(v => Math.round(v)), groups: gs, posts: field.save(), down: [...destroyed].slice(-60).map(([b, s]) => [b, [...s].slice(-200)]).filter(q => q[1].length),
+      b: bots.filter(m => m.alive && !m.post).map(m => ({ k: m.kind, d: m.dom, p: arr(m.dom === 's' ? t3.copy(m.p).sub(lp) : m.p), v: arr(m.v), q: q6(m.q), hp: +(m.hp / m.maxHp).toFixed(3), g: m.g ? groups.indexOf(m.g) : undefined, c: m.cruise ? arr(m.cruise) : undefined, x: Object.fromEntries(some.filter(k => m[k] !== undefined && m[k] !== null).map(k => [k, typeof m[k] === 'number' ? +m[k].toFixed(3) : m[k]])) })) };
+  }
+  function load(o) { clearAll(); destroyed.clear(); for (const q of Array.isArray(o?.down) ? o.down : []) if (Array.isArray(q) && typeof q[0] === 'string' && Array.isArray(q[1])) destroyed.set(q[0], new Set(q[1])); field.load(o?.posts); kept = o && Array.isArray(o.b) ? { o, s: true, g: true, until: now + 20 } : null; if (kept && Array.isArray(o.wait) && o.wait.every(Number.isFinite)) [spawnT, hoverT] = o.wait; }
+  // As soon as the ship, and the world they stood on, are there again.
+  function putBack(c) {
+    if (follow || now > kept.until) { kept = null; return; } if (c.dead || c.W > 1.5) return; const { o } = kept;
+    const put = (q, g) => { if (!CLS[q?.k] || CLS[q.k].post || !okV(q.p) || !okV(q.v) || !(q.hp > 0)) return; const s = q.d === 's'; if (s && !g) return; const m = newBot(q.k, s ? 's' : 'g', vec(q.p), vec(q.v)); if (s) m.p.add(lp); m.pp.copy(m.p); if (Array.isArray(q.q) && q.q.length === 4 && q.q.every(Number.isFinite)) m.q.fromArray(q.q).normalize(); m.hp = Math.min(1, q.hp) * m.maxHp;
+      for (const k of some) if (q.x?.[k] !== undefined) m[k] = q.x[k]; if (s) { m.g = g; if (okV(q.c)) m.cruise = vec(q.c); } else m.b = gBody; if (m.kind === 'turret') m.base = new T.Quaternion().setFromUnitVectors(V(0, 1, 0), V().copy(m.p).normalize()); bots.push(m); };
+    if (kept.s) { kept.s = false; const gs = (Array.isArray(o.groups) ? o.groups : []).map(g => GROUPS[g?.type] && okV(g.p) && okV(g.v) && okV(g.n) && Array.isArray(g.kinds) && g.kinds.every(k => CLS[k]) ? { ...g, tick: 0, p: vec(g.p).add(lp), v: vec(g.v), n: vec(g.n) } : null); for (const g of gs) if (g) groups.push(g); for (const q of o.b.slice(0, 80)) if (q?.d === 's') put(q, gs[q.g]); }
+    if (kept.g && (!o.body || gBody?.name === o.body)) { kept.g = false; if (o.body) { for (const q of o.b.slice(0, 80)) if (q?.d === 'g') put(q); } }
+    if (!kept.s && !kept.g) kept = null;
+  }
   function applyEvent(e) {
     if (e.t === 'hurt') { const m = bots.find(q => q.id === e.id); if (m) damage(m, +e.a || 0, 'mate', null); }
     else if (e.t === 'dead') { const m = bots.find(q => q.id === e.id); if (m) { m.hp = 0; kill(m); } }
@@ -907,5 +934,5 @@ export function hostiles(scene, audio, laser) {
   // Everything about, seen from `at`: [{ v (world axes), hostile, far, kind }].
   const contacts = at => { const l = []; for (const m of bots) if (m.alive) l.push({ v: worldOf(m, V()).sub(at), hostile: stanceHostile(m), far: false, kind: m.kind }); for (const g of groups) if (g.far) l.push({ v: V().copy(g.p).add(O()).sub(at), hostile: !!WILD[g.type], far: true, kind: g.type }); return l; };
   const counts = () => ({ shots: stats.shots || 0, now: +now.toFixed(2), bots: bots.length, far: groups.filter(g => g.far).length, bolts: bolts.length, streaks: streaks.length });
-  return { field, set probe(f) { probe = f; }, update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, missileGround, splash, roverHit, beam, ray, inSpace, rcShot, rcTouch, rcBoom, sighted, hurtSuit, suitStep, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
+  return { save, load, field, set probe(f) { probe = f; }, update, leadMark, exportState, importState, applyEvent, take: () => out.splice(0), follow: v => { if (follow !== !!v) { follow = !!v; clearAll(); } }, share: v => { share = v; }, clear: clearAll, lockOn, lockId, hitBots, missileHit, missileGround, splash, roverHit, beam, aimed, ray, inSpace, rcShot, rcTouch, rcBoom, sighted, hurtSuit, inFight, suit, spawn, counts, contacts, bots, settingsChanged: () => { if (!HOST.on) clearAll(); else { spawnT = Math.min(spawnT, rnd(20, 40) * L().every); hoverT = Math.min(hoverT, rnd(20, 40) * L().every); } } };
 }

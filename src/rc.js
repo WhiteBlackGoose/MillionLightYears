@@ -18,6 +18,11 @@ export class RcDrone {
     this.kind = kind; this.D = DRONES[kind]; this.bay = bay; this.space = space; this.p = p.clone(); this.v = V(); this.q = q.clone(); this.view = q.clone(); this.hp = this.D.hp; this.ammo = this.D.ammo; this.rockets = this.D.rockets || 0; this.cool = this.rcool = 0; this.t = 0; this.bank = this.dip = 0; this.hit = 0; this.alive = true; this.thrust = 0; this.boost = 0;
     if (!space) this.level();
   }
+  // For the save, and back from it (null: that was none).
+  save() { return { k: this.kind, bay: this.bay, space: this.space, p: this.p.toArray(), q: this.q.toArray(), v: this.v.toArray(), hp: this.hp, ammo: this.ammo, rockets: this.rockets, t: this.t }; }
+  static load(a) {
+    const s = cleanRc(a); if (!s || !(a.hp > 0) || !Number.isInteger(a.bay) || a.bay < -1 || a.bay > 7) return null; const d = new RcDrone(s.k, a.bay, !!a.space, V(...s.p), new Quaternion(...s.q).normalize()), n = (x, top) => clamp(+x || 0, 0, top); d.v.set(...s.v); d.hp = Math.min(a.hp, d.D.hp); d.ammo = n(a.ammo, d.D.ammo); d.rockets = n(a.rockets, d.D.rockets || 0); d.t = Math.max(1, n(a.t, 1e6)); return d;
+  }
   up() { return this.space ? null : this.p.clone().normalize(); }
   // Over the ground it holds the horizon.
   level() { const u = this.up(), f = V(0, 0, -1).applyQuaternion(this.q), s = clamp(f.dot(u), -.995, .995); this.pitch = Math.asin(s); f.addScaledVector(u, -f.dot(u)); if (f.lengthSq() < 1e-6) f.set(1, 0, 0).addScaledVector(u, -u.x); this.head = f.normalize(); this.aim(); }

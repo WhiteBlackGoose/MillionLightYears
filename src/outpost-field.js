@@ -8,13 +8,18 @@ export const SEEN = { ground: 9e3, space: 9e4 };
 const ACC = 12, FAST = 60, HOME = 18e3; // how a station dodges: m/s², m/s, and how far it strays
 export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
   let body = null, list = [], seen = '', seed = null; const blasts = [], a = V(), b1 = V(), q1 = new T.Quaternion();
+  // What was done to them, by id: kept when one leaves the world, and in the save.
+  const wear = new Map(), note = () => { for (const e of list) if (!e.dead && (e.hp < 1 || e.space && e.home && e.p.distanceTo(e.home) > 50)) wear.set(e.id, [+e.hp.toFixed(4), e.space ? e.p.toArray().map(Math.round) : 0, Math.round(e.alarm)]); else wear.delete(e.id); };
+  const save = () => { note(); return Object.fromEntries(wear); };
+  function load(o) { clear(); wear.clear(); for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 500)) if (Array.isArray(v) && v[0] > 0 && v[0] <= 1) wear.set(k, v); }
   const drop = e => { if (e.model) { scene.remove(e.model.root); e.model.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); e.model = null; } };
-  function clear() { for (const e of list) drop(e); list = []; body = null; seen = ''; blasts.length = 0; }
+  function clear() { note(); for (const e of list) drop(e); list = []; body = null; seen = ''; blasts.length = 0; }
   // Where one is: ground: in the body's frame; space: beside the body, its axes the system's.
   function settle(b, e0) {
     const e = { ...e0, body: b, p: V(...e0.dir), v: V(), q: new T.Quaternion(), hp: 1, alert: 0, alarm: 0, jink: V(), jinkT: 0, spawnT: rnd(6, 14), fireT: 3, burst: 0, model: null, R: e0.space ? 185 : 80, name: '' };
     if (!e.space) { const s = siteOf(e0, (x, y, z) => b.terrain.hf(x, y, z, 2), b.R, !!b.P.sea && !b.frozen); if (s) { e.p.set(...s.dir); e.q.setFromUnitVectors(UP, e.p); e.q.multiply(q1.setFromAxisAngle(UP, (e.seed % 628) / 100)); e.p.multiplyScalar(b.R + s.h - 1.3 - Math.min(3, (s.h - s.lo) * .5)); } else e.space = true; }
     if (e.space) { e.p.set(...e0.dir).multiplyScalar(b.R + (b.atm?.top || 0) + e0.high); e.home = e.p.clone(); e.q.setFromUnitVectors(Zp, V(-e.p.z, 0, e.p.x).normalize()); e.R = 185; }
+    { const w = wear.get(e.id); if (w) { e.hp = w[0]; e.alarm = Math.min(45, +w[2] || 0); if (e.space && Array.isArray(w[1]) && w[1].length === 3 && w[1].every(Number.isFinite) && e.home.distanceTo(b1.set(...w[1])) < HOME * 2) e.p.set(...w[1]); } }
     e.name = NAMES[e.space ? 'space' : 'ground'];
     // What the autopilot and the marks take for a place to go to.
     e.place = { kind: 'post', name: `${e.name} ${'I'.repeat(e.i) || 'I'}`, label: 'Cinder Choir', post: e, home: b, at: V(), get pos() { return world(e, this.at); }, R: e.R, get vel() { return b.vel; } }; return e;
@@ -71,7 +76,7 @@ export function outpostField({ scene, fx, laser, audio, frameOf, O }) {
   // Out of which gate, in the frame of e.p.
   const gate = (e, i, out) => { const m = e.model, l = m?.bays; if (!l?.length) return out.copy(e.p).addScaledVector(a.copy(e.p).normalize(), 20); return out.copy(l[i % l.length]).multiplyScalar(1.12).applyQuaternion(e.q).add(e.p); };
   const byId = id => list.find(e => e.id === id) || null;
-  return { step, clear, fall, dodge, touch, push, collide, gate, byId, world, get list() { return list; } };
+  return { save, load, step, clear, fall, dodge, touch, push, collide, gate, byId, world, get list() { return list; } };
 }
 // Where the way p..q first meets the ball, as a part of the way; inside already: 0; never: -1.
 export function enter(p, q, c, r) {

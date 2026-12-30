@@ -8,7 +8,7 @@ import { detailU } from './detail.js';
 import { groundMaps, GROUND } from './ground-maps.js';
 import { shU, SHGLSL } from './shadow.js';
 import {TerrainPool} from './terrain-pool.js';
-import { holeU, HOLEGLSL, heat, HEATGLSL } from './hole-glsl.js';
+import { holeU, NHOLE, HOLEGLSL, heat, HEATGLSL } from './hole-glsl.js';
 import { makeHeight, faceDir, dirFace, localChunk, N } from './height.js';
 // ---------- shared worker pool
 const pool=new TerrainPool(Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-2)),
@@ -74,10 +74,16 @@ gl_Position.z=(logd(gl_Position.w)*2.-1.)*gl_Position.w;
       uniform vec4 uRest[16];uniform int uRests;uniform float uDive,uHot;varying float vHeat;uniform vec3 uSwimDir,uMineral;uniform float uFrozen;varying vec3 vP,vN,vT,vW;varying vec4 vA;varying float vLW;uniform sampler3D uDB;uniform vec3 uC2,uC3,uSnow,uWater,uGlow,uLamp,uBm[6],uSt[4];uniform float uImpactR;uniform vec4 uRipples[6];uniform vec4 uImpact,uField,uSwimmer,uM1,uM2;uniform float uSea,uLava,uHs,uSnowL,uLampI,uLich;uniform vec4 uFor;
       void main(){
 #ifdef HOLES
-if(inHole(vP))discard;
+// The cut frays a little, and the ground leans into it: rimE 0 at the edge .. 1 away from it, rimD towards the hollow.
+float rimE=1.;vec3 rimD=vec3(0.);{float fray=max(0.,texture(uDA,vT*.7).r-.35);
+for(int i=0;i<${NHOLE};i++){vec4 h=uHole[i];if(h.w<=0.)break;float dc=distance(vP,h.xyz),de=dc-h.w;if(de<-fray*min(h.w*.12,.5))discard;float e=max(de,0.)/clamp(h.w*.35,.5,4.);if(e<rimE){rimE=e;rimD=(h.xyz-vP)/max(dc,1e-3);}}}
+float rimQ=(1.-rimE)*(1.-rimE);
 #endif
 float D=length(vP);vec3 pk=uCamP+vP*.001;vec3 up=normalize(pk),N=normalize(vN),Vw=-vP/D;
        if(uDive>0. && vA.x<0.) N=normalize(cross(dFdx(vP),dFdy(vP)));
+#ifdef HOLES
+       N=normalize(N+(rimD-N*dot(rimD,N))*rimQ*.95);
+#endif
        float f1=smoothstep(90000.,12000.,D),f2=smoothstep(16000.,2500.,D),f3=smoothstep(1800.,300.,D),f4=smoothstep(260.,45.,D),f5=smoothstep(45.,8.,D);
        vec3 ub=uRotI*up;vec4 m0=texture(uDA,ub*5.),m1=texture(uDA,ub*23.+m0.rgb*.15),a1=texture(uDA,vT/512.),a2=texture(uDA,vT/128.+a1.r*.05),a3=vec4(.5,.35,.3,.5),a4=a3,a5=a3,b2=texture(uDB,vT/128.),b3=vec4(.5,.5,.5,.45),b4=b3,b5=b3;vec3 gx=dFdx(vT),gy=dFdy(vT);
        // Ground relief. The view ray is traced down through the height maps, so
@@ -184,6 +190,9 @@ if(sand>.02&&f4>0.){float w=sin((X.x*96.+X.z*64.+X.y*32.)*6.28318/512.+a2.r*9.+a
        float snow=smoothstep(uSnowL-.05,uSnowL+.08,vA.w+h*.42+det*.2+(mh-.5)*.12)*smoothstep(.55,.25,slope);alb=mix(alb,uSnow*(.86+.2*a4.r),snow);gloss=mix(gloss,.35,snow);
        if(uSea>.5){float beach=smoothstep(uHs*.004+7.,0.,vA.x+det*4.)*step(0.,vA.x)*(1.-uLava);alb=mix(alb,mix(uC2,vec3(.72,.62,.46),.5)*(.85+.3*a4.a),beach*.85*(1.-rk));float wet=smoothstep(3.5,0.,vA.x)*step(0.,vA.x);alb*=1.-.45*wet*(1.-uLava);gloss=mix(gloss,.6,wet);}
        alb=clamp(alb,0.,1.2);
+#ifdef HOLES
+       alb*=1.-.4*rimQ;
+#endif
        // Close range: triplanar rock / regolith / dust maps at 2 m and 8 m,
        // fading continuously with distance into the baked 3D detail above.
        float tf1=smoothstep(80.,10.,D),tf2=smoothstep(300.,45.,D),tao=1.;

@@ -59,7 +59,7 @@ export const SHIP = { down: 1, leaving: 2, dead: 4, glide: 8, hole: 16 };
 
 // ---- the place somebody comes back to
 export function cleanPlace(a) {
-  if (!a || !num(a.t) || !['in', 'walk', 'out'].includes(a.k)) return null; const o = { t: a.t, k: a.k };
+  if (!a || !num(a.t) || !['in', 'walk', 'out'].includes(a.k)) return null; const o = { t: a.t, k: a.k }; if (a.view && typeof a.view === 'object') o.view = { pov: !!a.view.pov, arm: Number.isInteger(a.view.arm) ? a.view.arm : 0 }; if (a.rc && typeof a.rc === 'object') o.rc = scrub(a.rc);
   if (a.k === 'in') { const b = a.a; if (!b || !nums(b.p, 3, 1e3) || !quat(b.q)) return null; o.a = { p: [...b.p], q: [...b.q], pitch: num(b.pitch, 2) ? b.pitch : 0, buck: !!b.buck, pov: !!b.pov, out: !!b.out || undefined }; }
   if (a.k === 'walk') { const x = a.x; if (!x || !text(x.body) || !['ship', 'pos', 'forward', 'velocity'].every(k => nums(x[k], 3, 1e9)) || !quat(x.orientation) || !['yaw', 'pitch', 'turn', 'vy', 'elapsed'].every(k => num(x[k], 1e12))) return null; o.x = scrub(x); if (num(a.car, 1) && a.car >= 0) o.car = a.car; }
   return o;
@@ -73,9 +73,10 @@ const DOCK = { p: [0, -42.95, -8.6], q: [0, 1, 0, 0], pitch: 0, buck: false, pov
 const BESIDE = { p: [1.6, 140.1, 1], q: [0, 0, 0, 1], pitch: 0, buck: false, pov: false }; // standing next to the pilot's capsule
 // The save for a guest: the host's world and ship, the guest's own place.
 export function worldFor(save, landing, place) {
-  const at = { ...save.at }, ship = at.state === 'walk' || at.state === 'landed'; at.aboard = undefined; at.excursion = undefined; at.parked = undefined; at.state = ship ? 'landed' : 'fly'; at.landing = ship ? landing ?? at.landing : undefined;
+  const at = { ...save.at }, ship = at.state === 'walk' || at.state === 'landed'; at.aboard = undefined; at.excursion = undefined; at.view = at.rc = at.homing = at.foes = undefined; at.parked = undefined; at.state = ship ? 'landed' : 'fly'; at.landing = ship ? landing ?? at.landing : undefined;
   const s = { ...save, crew: undefined, at }, p = cleanPlace(place);
   if (p?.k === 'in') at.aboard = p.a;
+  if (p) { at.view = p.view; at.rc = p.rc; }
   // On foot only while the ship still stands there; else it took them along.
   if (p?.k === 'walk') { if (ship && at.landing?.body === p.x.body) { at.state = 'walk'; at.car = p.car; at.excursion = { ...p.x, ship: at.landing.ship, orientation: at.landing.orientation, clearance: at.landing.clearance }; } else at.board = 'taken'; }
   if (!p) at.board = 'new'; if (at.board === 'taken') at.aboard = { ...DOCK }; else if (at.board || p.k === 'out') at.aboard = { ...BESIDE };

@@ -133,7 +133,11 @@ export function roverEffects(scene,audio){
       const down=s.dir ? -s.dir.dot(u) : 1;
       // Always a real cavity: into walls it bores, into level ground it digs.
       if(true){
-        {const cc=p.clone().addScaledVector(s.dir||u.clone().negate(),1.4);E.carve(cc,3.3);E.erode(cc,3.3,3);}
+        {const cc=p.clone().addScaledVector(s.dir||u.clone().negate(),1.4);E.carve(cc,2.9);
+          // Torn open to two or three sides, never one clean ball; from the place alone, so that it is the same for everybody.
+          const h=k=>{const v=Math.sin(cc.x*12.99+cc.y*78.23+cc.z*37.72+k*41.3)*43758.55;return v-Math.floor(v);},a=u.clone().cross(Math.abs(u.y)<.9?{x:0,y:1,z:0}:{x:1,y:0,z:0}).normalize(),b=u.clone().cross(a),n=2+(h(0)>.5?1:0);
+          for(let i=0;i<n;i++){const w=(i+h(i+1)*.8)*6.283/n;E.carve(cc.clone().addScaledVector(a,Math.cos(w)*(1.6+h(i+4)*1.1)).addScaledVector(b,Math.sin(w)*(1.6+h(i+4)*1.1)).addScaledVector(u,.5),1.3+h(i+7)*.9);}
+          E.erode(cc,3.3,3);}
         body.recordChanges?.();
       } else E.excavate(body.terrain,p);
     }

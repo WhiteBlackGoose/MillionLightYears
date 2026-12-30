@@ -1,3 +1,4 @@
+import {newSuit,stepSuit} from '../src/suit.js';
 // The attackers against the ship, run without a picture: they come, they hit
 // its real shape, peaceful worlds stay quiet, and a second game can follow.
 import test from 'node:test';
@@ -89,7 +90,7 @@ test('the hand laser: weakest, steady, ends at what it hits, seen by the others'
 });
 test('the hand laser bites and is drawn also when a picture takes long',()=>{
   const hits=[.016,.07,.15].map(dt=>{const g=foot(),[m]=alone(g,'turret'),hp=m.hp;for(let t=0;t<1.5-1e-6;t+=dt){g.c.dt=dt;const at=m.p.clone();g.bots.beam(g.c.nb,at.clone().add(V(0,20,0)),at.add(V(0,-2,0)),dt);g.bots.update(g.c);}return hp-m.hp;});
-  for(const h of hits)assert.ok(h>=40&&h<=51,hits.join());
+  for(const h of hits)assert.ok(h>=54&&h<=68,hits.join());
 });
 test('charges burst: two bring a walker down, a near miss hurts too, a swarm goes at once; a missile on the ground reaches far',()=>{
   const g=foot(),[m]=alone(g,'crab');let n=0;while(m.alive&&n<9){n++;const p=m.p.clone();g.bots.roverHit(g.c.nb,p.clone().add(V(0,3,0)),p.clone().add(V(0,-3,0)),true);}assert.ok(n<=2,'needed '+n);
@@ -124,4 +125,23 @@ test('a craft that flees is caught up with by whoever flies after it, at any spe
 
 test('the drones come close and fight there, they do not hang about far away',()=>{
   for(const [kind,near] of [['hover',45],['lancer',110],['crab',60]]){const g=foot();alone(g,kind);g.c.hit=()=>{};g.run(30);const l=[];g.run(20,()=>{for(const m of g.bots.bots)if(m.kind===kind){l.push(m.p.distanceTo(g.c.walkPos));assert.ok(!m.fleeing);}});l.sort((a,b)=>a-b);assert.ok(l.length,kind);assert.ok(l[l.length>>1]<near,`${kind} ${l[l.length>>1]|0} m`);back();}
+});
+
+test('an enemy under the cross is hit by the laser, though the eye is behind and above the hand',()=>{
+  const share=on=>{let n=0,all=0;for(const D of [12,30,80,200])for(const up of [1,6,14]){const g=foot();alone(g,'hover');const {bots,c}=g,m=bots.bots.find(m=>m.kind==='hover');for(const o of [...bots.bots])if(o!==m)bots.bots.splice(bots.bots.indexOf(o),1);const hand=c.walkPos.clone().add(V(.25,-.3,-.4)),eye=c.walkPos.clone().add(V(-4.5,1.4,.6)),hp=m.hp;m.p.set(c.walkPos.x+D,R+up,0);bots.update(c);m.p.set(c.walkPos.x+D,R+up,0);
+    const dir=m.p.clone().sub(eye).normalize(),behind=eye.clone().addScaledVector(dir,2900),to=on&&bots.aimed(c.nb,eye,dir,2900)||behind,d=to.clone().sub(hand).normalize();for(let i=0;i<5;i++)bots.beam(c.nb,hand,hand.clone().addScaledVector(d,320),.03);all++;if(m.hp<hp||!m.alive)n++;back();}return n/all;};
+  const was=share(false),now=share(true);assert.equal(now,1);assert.ok(was<.8,'before: '+was);console.log('hit with the cross on it: before',was,'now',now);
+});
+test('whoever is about, on the ground and in space, is there again after loading, hurt as before',()=>{
+  const json=o=>JSON.parse(JSON.stringify(o));
+  {const g=foot();alone(g,'hover');g.run(3);const l=g.bots.bots.filter(m=>m.dom==='g'&&!m.post);assert.ok(l.length);l[0].hp*=.5;const was=l.map(m=>[m.kind,m.p.clone(),m.hp/m.maxHp]),o=json(g.bots.save());back();
+    const h=foot();h.bots.load(o);assert.equal(h.bots.save().b.length,o.b.length,'saved again before they are back');h.bots.update(h.c);const n=h.bots.bots.filter(m=>m.dom==='g'&&!m.post);
+    for(const [k,p,hp] of was){const m=n.find(m=>m.kind===k&&m.p.distanceTo(p)<5&&Math.abs(m.hp/m.maxHp-hp)<.01);assert.ok(m,`${k} is missing`);}h.run(5);back();}
+  {const mk=()=>game({state:'fly',ref:null,nb:null,bodies:[],alt:Infinity,threat:0,shipPos:V(0,1e9,0)}),g=mk();g.bots.update(g.c);g.bots.spawn('raider',g.c);for(let i=0;i<300&&!g.bots.bots.some(m=>m.dom==='s');i++)g.run(.3);const s=g.bots.bots.filter(m=>m.dom==='s');assert.ok(s.length);const o=json(g.bots.save()),was=s.map(m=>m.p.clone().sub(g.c.shipPos));
+    const h=mk();h.bots.load(o);h.bots.update(h.c);const n=h.bots.bots.filter(m=>m.dom==='s');assert.equal(n.length,s.length);was.forEach((p,i)=>assert.ok(n[i].p.clone().sub(h.c.shipPos).distanceTo(p)<200));assert.ok(n.every(m=>m.g));h.run(3);}
+  {const g=foot();for(const bad of [null,undefined,{},{b:[{k:'nonsense'},null,{k:'hover',d:'g',p:[NaN,0,0]}]},{b:[],groups:[null,{type:'x'}]}]){g.bots.load(bad);g.run(.5);}back();}
+});
+test('a wound stays while they are near, and heals when they are gone',()=>{
+  const g=foot();alone(g,'hover');g.c.hit=()=>{};const s=newSuit();s.hurt=0;let hp=60;const heal=()=>{const d=stepSuit(s,g.c.dt,{breathable:true,temp:20,fight:g.bots.inFight()},hp);if(d>0)hp+=d;};
+  g.run(25,heal);assert.ok(g.bots.bots.some(m=>m.kind==='hover'));assert.equal(hp,60);for(const m of [...g.bots.bots])g.bots.bots.splice(g.bots.bots.indexOf(m),1);assert.equal(g.bots.inFight(),false);for(let t=0;t<25;t+=g.c.dt)heal();assert.ok(hp>70,String(hp));back();
 });

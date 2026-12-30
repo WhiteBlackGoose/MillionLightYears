@@ -9,9 +9,9 @@ export const WEAPONS = {
   rover: { dmg: 44, every: .48 },
   pistol: { dmg: 13, every: .24, speed: 1900, range: 1400, col: [2, 10, 6], w: .06, len: 40 }, // precise and quick
   // The hand laser: the weakest by the second, but it never stops: a bite every tenth, 10 s until it is hot, then 1 s of rest.
-  laser: { dmg: 3, every: .1, range: 260, col: [11, .9, 3.4], w: .022, hot: 10, rest: 1 },
+  laser: { dmg: 4, every: .1, range: 320, col: [11, .9, 3.4], w: .022, hot: 10, rest: 1 },
   // The rover's: the same, with more behind it and further.
-  roverlaser: { dmg: 4.5, every: .1, range: 500, col: [11, 2.2, 1.2], w: .036, hot: 10, rest: 1 },
+  roverlaser: { dmg: 6, every: .1, range: 500, col: [11, 2.2, 1.2], w: .036, hot: 10, rest: 1 },
   // The burst laser: there at once, over kilometres; one flash, then a long wait. It has the scope.
   pulse: { dmg: 60, every: 3.2, range: 3000, col: [5, 1.6, 13], w: .05 },
   // What our own drones carry: a needle gun; an autocannon and rockets; and themselves.

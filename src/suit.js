@@ -52,7 +52,7 @@ export function stepSuit(s, dt, where, hp) {
   if (s.o2 <= 0) d -= 6 * dt;
   if (s.power <= 0 && !aboard && s.load > 1.6) d -= (s.load - 1) * .9 * dt; // no heating, no cooling, no shield
   if (d < 0) s.hurt = 0;
-  else if (hp < 100) { if (s.heal > 0) { const h = Math.min(s.heal, 22 * dt); s.heal -= h; d += h; } if (s.hurt > 6 && s.food > 0) d += .7 * dt; }
+  else if (hp < 100) { if (s.heal > 0) { const h = Math.min(s.heal, 22 * dt); s.heal -= h; d += h; } if (s.hurt > 6 && s.food > 0 && !where.fight) d += .7 * dt; }
   return d + stepFood(s, dt, hp + d);
 }
 // The first-aid kit: a good part of the health within seconds, then the kit
