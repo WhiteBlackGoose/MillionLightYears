@@ -131,6 +131,9 @@ export const hullBody = /* glsl */`{
  }}`;
 
 export const shader = /* glsl */`
+#ifndef SMUDGE
+#define SMUDGE .16
+#endif
 uniform sampler2D uGrain,uSlope;uniform samplerCube uEnv;uniform float uEnvK;uniform vec3 uEnvP;varying vec3 vE;
 #ifdef MOVING
 uniform mat4 uAt;
@@ -167,7 +170,7 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  else if(kind<20.5){rough=.46+.2*smud;bump=.42;al*=.9+.2*smud;}
  else if(kind<21.5)rough=.10+.08*smud;
  else{rough=.40+.18*smud;metal=.35;wear=.7;bump=.05;}
- al*=1.-.16*smoothstep(.52,.8,smud)*(1.-metal*.5);
+ al*=1.-SMUDGE*smoothstep(.52,.8,smud)*(1.-metal*.5);
  // hard edges: d to the nearest, rounded and worn; dirt in the inner corners
  vec3 e=abs(vE);float d=e.x,sg=vE.x;vec2 g2=vec2(ex.x,ey.x);if(e.y<d){d=e.y;sg=vE.y;g2=vec2(ex.y,ey.y);}if(e.z<d){d=e.z;sg=vE.z;g2=vec2(ex.z,ey.z);}
  float w=max(.007,px*1.2),grit=.5;

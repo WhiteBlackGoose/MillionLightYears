@@ -1,5 +1,6 @@
 // The picture of the fighting stations: both of them, the drones, shots, fire, smoke and what flies apart.
 // Few draw calls: every kind of part is drawn once for all of its kind (instances), its state is in its colour.
+import { looks, VERT, VERT_IN, FRAG, HULL_HEAD, HULL_NORMAL, fine } from './finish.js';
 import * as THREE from 'three';
 import { forge, at, TEAM } from './forge.js';
 import * as M from './models.js';
@@ -29,21 +30,22 @@ function deck(k, open, up) { // floor or ceiling, x/z plane; seen from above (up
 
 function material(inner, team) {
   const m = inner ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .5 });
-  m.onBeforeCompile = s => { s.uniforms.uTeam = { value: team };
-    s.vertexShader = 'attribute vec2 lit;varying vec2 vLit;varying vec3 vAt,vNo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=lit;\n#ifdef USE_INSTANCING_COLOR\n{float k=fract(instanceColor.z+.001);if(mod(k,.2)>.09)transformed.y=min(transformed.y,2.2);if(k>.19)transformed.y=max(transformed.y,-2.2);}\n#endif\nvAt=position;vNo=normal;');
-    s.fragmentShader = 'uniform vec3 uTeam;varying vec2 vLit;varying vec3 vAt,vNo;\nfloat rnd(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}\nfloat nz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(rnd(i),rnd(i+vec3(1,0,0)),f.x),mix(rnd(i+vec3(0,1,0)),rnd(i+vec3(1,1,0)),f.x),f.y),mix(mix(rnd(i+vec3(0,0,1)),rnd(i+vec3(1,0,1)),f.x),mix(rnd(i+vec3(0,1,1)),rnd(i+vec3(1,1,1)),f.x),f.y),f.z);}\n' + s.fragmentShader.replace('#include <color_fragment>', /* glsl */`
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, looks(), { uFine: fine, uTeam: { value: team }, uEnvK: { value: 0 } });
+    s.vertexShader = VERT + 'attribute vec2 lit;varying vec2 vLit;varying vec3 vAt,vNo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_IN + 'vLit=lit;\n#ifdef USE_INSTANCING_COLOR\n{float k=fract(instanceColor.z+.001);if(mod(k,.2)>.09)transformed.y=min(transformed.y,2.2);if(k>.19)transformed.y=max(transformed.y,-2.2);}\n#endif\nvAt=position;vNo=normal;\n{mat4 q=modelViewMatrix;\n#ifdef USE_INSTANCING\nq=q*instanceMatrix;\n#endif\nvec3 e=(q*vec4(position,1.)).xyz;vEyeV=-(e*mat3(q));}');
+    s.fragmentShader = FRAG + (inner ? '' : HULL_HEAD) + '\nuniform vec3 uTeam;varying vec2 vLit;varying vec3 vAt,vNo;\nfloat rnd(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}\nfloat nz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(rnd(i),rnd(i+vec3(1,0,0)),f.x),mix(rnd(i+vec3(0,1,0)),rnd(i+vec3(1,1,0)),f.x),f.y),mix(mix(rnd(i+vec3(0,0,1)),rnd(i+vec3(1,0,1)),f.x),mix(rnd(i+vec3(0,1,1)),rnd(i+vec3(1,1,1)),f.x),f.y),f.z);}\n' + s.fragmentShader.replace('#include <color_fragment>', /* glsl */`
       vec3 state=vColor.rgb; // always instances; the fragment shader has no define for it
-      diffuseColor.rgb=vBase;if(vLit.y>.5)diffuseColor.rgb=uTeam;
+      diffuseColor.rgb=vBase;float stuff=vStuff;vec3 vLo=vAt;if(vLit.y>.5){diffuseColor.rgb=uTeam;stuff=15.;}
       // state: r damage, g heat of a fire, b how it shows (0 dead, 1 fine, 2 ghost good, 3 ghost bad, 4 picked)
       float dmg=state.r,hot=state.g;float n=nz(vAt*1.1)*.6+nz(vAt*3.7+7.)*.4;float scorch=dmg<.03?0.:smoothstep(n-.13,n+.13,.18+dmg*.95);
       diffuseColor.rgb*=mix(1.,.13,scorch);float lamp=vLit.x*(state.b<.5?.0:1.-.75*step(.72,dmg)*step(.5,rnd(floor(vAt*3.)+floor(${'uT'}*9.))));`)
       .replace(inner ? '#include <opaque_fragment>' : '#include <emissivemap_fragment>', inner ? /* glsl */`
-      { float up=dot(vNo,vec3(0.,1.,0.));float corner=1.-.42*pow(max(abs(vAt.x),abs(vAt.z))/3.5,4.);float sh=(.36+.3*up+.12*vNo.x+.06*vNo.z)*corner+.12;outgoingLight=diffuseColor.rgb*(sh*uLight)*(1.-.4*hot)+diffuseColor.rgb*lamp*1.5+vec3(1.,.32,.06)*hot*(.16+.12*sin(uT*17.+vAt.x*2.)*sin(uT*11.+vAt.z));if(state.b<.5)outgoingLight*=.35; }
+      { float up=dot(vNo,vec3(0.,1.,0.));float corner=1.-.42*pow(max(abs(vAt.x),abs(vAt.z))/3.5,4.);float sh=(.36+.3*up+.12*vNo.x+.06*vNo.z)*corner+.12;vec3 vn=normalize(vNo);vP=vAt;vL=vec3(1.,.98,.95)*sh*uLight*(1.-.4*hot);vD=vec3(.05,.42,.08);outgoingLight=(dot(vEyeV,vEyeV)<110.?surface(diffuseColor.rgb,vn,normalize(vEyeV),stuff,1.):diffuseColor.rgb*vL)+diffuseColor.rgb*lamp*1.5+vec3(1.,.32,.06)*hot*(.16+.12*sin(uT*17.+vAt.x*2.)*sin(uT*11.+vAt.z));if(state.b<.5)outgoingLight*=.35; }
       #include <opaque_fragment>` : /* glsl */`
       totalEmissiveRadiance+=(vLit.y>.5?uTeam:diffuseColor.rgb)*lamp*2.2+vec3(1.,.22,.03)*scorch*(1.-scorch)*4.*hot*(.75+.25*sin(uT*13.+vAt.y*4.));
       if(state.b>3.5)totalEmissiveRadiance+=vec3(.25,.32,.4)*.5;else if(state.b>2.5)totalEmissiveRadiance+=vec3(.9,.06,.03);else if(state.b>1.5)totalEmissiveRadiance+=uTeam*.35+.06;`);
-    s.fragmentShader = s.fragmentShader.replace('uniform vec3 uTeam;', 'uniform vec3 uTeam;uniform float uT,uLight;varying vec3 vBase;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,scorch);');
-    s.vertexShader = s.vertexShader.replace('varying vec2 vLit;', 'varying vec2 vLit;varying vec3 vBase;').replace('#include <color_vertex>', 'vBase=color;\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz=instanceColor.xyz;\n#endif'); s.uniforms.uT = clock; s.uniforms.uLight = light; };
+    s.fragmentShader = s.fragmentShader.replace('uniform vec3 uTeam;', 'uniform vec3 uTeam;uniform float uT,uLight;varying vec3 vBase,vEyeV;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,scorch);');
+    s.vertexShader = s.vertexShader.replace('varying vec2 vLit;', 'varying vec2 vLit;varying vec3 vBase,vEyeV;').replace('#include <color_vertex>', 'vBase=color;\n#ifdef USE_INSTANCING_COLOR\nvColor.xyz=instanceColor.xyz;\n#endif'); s.uniforms.uT = clock; s.uniforms.uLight = light; };
+  { const f = m.onBeforeCompile; if (!inner) m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', HULL_NORMAL); }; }
   m.customProgramCacheKey = () => 'vs' + inner; return m; }
 const clock = { value: 0 }, light = { value: 1 };
 
@@ -131,7 +133,7 @@ export class View {
     for (let i = 0; i < junk && this.bits.length < 150; i++) this.bits.push({ p: V(p[0] + R(3), p[1] + R(2), p[2] + R(3)), v: V(R(9), R(7), R(9)), q: new THREE.Quaternion().random(), w: V(R(), R(), R()).normalize(), a: R(4), k: .4 + Math.random() * 1.4, life: 9 + Math.random() * 8 }); const near = this.cam.position.distanceTo(V(...p)); this.shake = Math.min(1.4, this.shake + k * 14 / (14 + near)); }
   // B: a battle, or { sides: [{ mods }] } while building. o: what one sees it with.
   update(dt, B, o = {}) {
-    this.t += dt; clock.value = this.t % 1000; light.value = o.dim ?? 1; const d = this.dust; B.sides.forEach((S, s) => { if (!S) return; this.hulls[s].update(S.mods, dt, o.hull?.[s]);
+    this.t += dt; clock.value = this.t % 1000; light.value = o.dim ?? 1; fine.value = +!Object.values(o.hull ?? {}).some(h => h?.inside); const d = this.dust; B.sides.forEach((S, s) => { if (!S) return; this.hulls[s].update(S.mods, dt, o.hull?.[s]);
       if (S.cap === undefined) return; const D = this.domes[s], k = S.cap ? S.shield / S.cap : 0, u = D.material.uniforms; u.uA.value += ((S.shield > 1 ? (.45 + .55 * k) * (o.mine === s ? .3 : 1) : 0) - u.uA.value) * Math.min(1, dt * 5); D.visible = u.uA.value > .01; D.position.set(...S.mid); D.scale.set(...S.rad); for (const h of u.uHit.value) h.w += dt;
       // Fires that show outside, and the smoke of wrecks. Those far from the eye less.
       for (const m of S.mods) { const f = m.dead ? 14 : m.fire; if (!m.c || !f) continue; if (Math.random() < dt * (m.dead ? 1.5 : 5 + f * .16)) { const near = o.inside === s && o.at === m.i; if (near) { const x = m.c[0] + R(3), z = m.c[2] + R(3), y = m.c[1] - 2; if (Math.hypot(x - this.cam.position.x, z - this.cam.position.z) > 1.1) { for (let i = 0; i < 3; i++) d.add(0, x + R(.3), y, z + R(.3), R(.3), 1.6 + Math.random() * 1.5, R(.3), .5 + Math.random() * .5, .9 + f * .006, 1, .48, .12); d.add(1, x, y + 2.4, z, R(.6), 1.1, R(.6), 1.6, 1.5, .1, .1, .1); } }

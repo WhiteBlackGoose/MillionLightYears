@@ -1,6 +1,7 @@
 // Cell coordinates in metres. The enemy is along +Z. All colours are baked by forge.
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { at, TEAM, PAL } from './forge.js';
+import { round } from '../station/kit.js';
 import { PARTS } from './parts.js';
 
 const { black, dark, grey, steel, white, cloth, gold, orange, copper, ice, blue, warm, green, red } = PAL;
@@ -48,6 +49,7 @@ function frame(k, base = at()) {
   // Profile runs from rear to nose around local +Z. Each new [z, radius,
   // colour, glow] paints the band from the preceding point to this one.
   function turn(m, n, start, ...bands) {
+    if (n > 6) n = round(Math.max(start[1], ...bands.map(b => b[1])), n);
     const transform = base.clone().multiply(m);
     const loop = (z, r) => Array.from({ length: n }, (_, i) => {
       const a = (2 * i + 1) * pi / n;

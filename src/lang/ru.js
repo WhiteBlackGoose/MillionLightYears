@@ -1753,4 +1753,5 @@ export default {
   "A station does not land": "Станция не садится",
   "The winch pulls you in": "Лебёдка тянет вас",
   "Wait until": "Ждать до",
+  "Cargo hold": "Грузовой отсек",
 };

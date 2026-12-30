@@ -1,5 +1,7 @@
 // Furniture in metres. Local +Z faces the room, +Y is up.
 import { BufferGeometry, Float32BufferAttribute, SphereGeometry, Vector3, Quaternion } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { of, CLOTH } from '../station/surface.js';
 import { at, TEAM, PAL } from '../versus/forge.js';
 
 const { black, dark, grey, steel, white, cloth, gold, orange, copper, ice, blue, warm, green, red } = PAL;
@@ -11,7 +13,11 @@ const loop = (n, fn) => Array.from({ length: n }, (_, i) => fn(i * 2 * pi / n, i
 
 // Small parts use explicit facet counts. All transforms, including nonuniform
 // scales, go through Kit so normals and the player's paint mask survive batching.
+// The player's colour, woven; and white bed linen.
+const WOVEN = of(CLOTH, TEAM), linen = of(CLOTH, ivory);
+const sides_ = (n, r) => n < 5 ? n : Math.max(n, Math.min(44, Math.ceil(38 * r ** .32)));
 function frame(k, base = at()) {
+  const size = base.getMaxScaleOnAxis();
   const place = (...p) => base.clone().multiply(at(...p));
   const sub = (...p) => frame(k, place(...p));
   const scale = (x, y, z) => frame(k, base.clone().scale(new Vector3(x,y,z)));
@@ -28,7 +34,19 @@ function frame(k, base = at()) {
     k.box(place(x,y,z,rx,ry,rz), w,h,d,c,e);
   }
   function pad(x,y,z,w,h,d,c,r = .045) {
-    k.soft(place(x,y,z), w,h,d,c,Math.min(r,w*.32,h*.32));
+    r = Math.min(r,w*.4,h*.45,d*.45);
+    k.put(new RoundedBoxGeometry(w,h,d,r > .03 ? 3 : 2,r), place(x,y,z), c);
+  }
+  // A stuffed cushion: full in the middle, pinched along the seam.
+  function pillow(w,h,d,c) {
+    const g = new SphereGeometry(1,28,18), p = g.attributes.position;
+    const full = v => Math.sign(v)*Math.abs(v)**.55;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      p.setXYZ(i,full(x)*w*.5,full(y)*h*.5,z*d*.5);
+    }
+    g.computeVertexNormals();
+    k.put(g, place(0,0,0), c);
   }
   function mark(x,y,z,w,h,c,e = 0,roll = 0) {
     const a = w/2, b = h/2;
@@ -37,6 +55,7 @@ function frame(k, base = at()) {
   // Profile around Y. Each point gives height, radius and the finish of
   // the band leading to it. Return inwards for hollow rims and bowls.
   function turn(n, start, ...bands) {
+    n = sides_(n, Math.max(start[1],...bands.map(b => b[1])) * size);
     const ring = (y,r) => loop(n, a => [r*Math.sin(a),y,r*Math.cos(a)]);
     let prev = ring(...start), radius = start[1];
     for (const [y,r,c,e] of bands) {
@@ -52,9 +71,11 @@ function frame(k, base = at()) {
     }
   }
   function oval(x,y,z,a,b,d,c,n = 8,e = 0) {
+    n = sides_(n, Math.max(a,b,d) * size);
     k.put(new SphereGeometry(1,n,Math.ceil(n/2)).scale(a,b,d), place(x,y,z), c,e);
   }
   function rod(a,b,r,c,e = 0,tip = r,n = 6) {
+    if (n > 4) n = Math.max(r,tip) * size > .012 ? 12 : 8;
     const p = new Vector3(...a), q = new Vector3(...b), axis = q.clone().sub(p);
     const m = at();
     m.makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),axis.clone().normalize()));
@@ -62,9 +83,9 @@ function frame(k, base = at()) {
     k.cyl(base.clone().multiply(m), r,tip,axis.length(),c,e,n);
   }
   function wire(points,r,c,e = 0) {
-    for (let i = 1; i < points.length; i++) rod(points[i-1],points[i],r,c,e,r,4);
+    for (let i = 1; i < points.length; i++) rod(points[i-1],points[i],r,c,e,r,6);
   }
-  return { sub, scale, box, pad, mark, faces, quad, turn, oval, rod, wire };
+  return { sub, scale, box, pad, pillow, mark, faces, quad, turn, oval, rod, wire };
 }
 
 function legs(f,x,z,h,r,c = walnut, splay = .035) {
@@ -83,21 +104,21 @@ function lounge(f,sofa) {
   const count = sofa ? 3 : 1, span = (w-.32)/count;
   for (let i = 0; i < count; i++) {
     const x = (i-(count-1)/2)*span;
-    f.pad(x,.36,.076,span-.012,.14,z*2-.18,TEAM,.052);
+    f.pad(x,.36,.076,span-.012,.14,z*2-.18,WOVEN,.052);
     const back = f.sub(x,(h+.31)/2,-z+.144,-.135);
-    back.pad(0,0,0,span-.011,h-.31,.215,TEAM,.08);
+    back.pad(0,0,0,span-.011,h-.31,.215,WOVEN,.08);
     back.box(0,.104,.104,span-.119,.014,.049,ivory);
     for (const s of sides) back.oval(.126*s,-.013,.11,.016,.016,.011,gold,6);
     f.box(x,.359,z-.016,span-.106,.012,.05,cloth);
   }
   for (const s of sides) {
     const x = s*(w/2-.081);
-    f.pad(x,.447,-.01,.162,.443,2*z-.024,TEAM,.058);
+    f.pad(x,.447,-.01,.162,.443,2*z-.024,WOVEN,.058);
     f.box(x,.488,z-.034,.081,.217,.078,oak);
     f.mark(x,.54,z+.028,.036,.036,gold,0,pi/4);
     if (sofa) {
       const pillow = f.sub(s*.714,.577,-.052,-.21,0,-s*.2);
-      pillow.pad(0,0,0,.298,.314,.163,s < 0 ? honey : ivory,.074);
+      pillow.pillow(.33,.34,.2,s < 0 ? of(CLOTH,honey) : linen);
       pillow.mark(0,0,.103,.119,.119,s < 0 ? ivory : oak,0,pi/4);
     }
   }
@@ -131,20 +152,20 @@ function bed(f,double,bunk) {
     legs(f,w/2-.107,d/2-.11,.3,.065);
     const top = double ? 1.1 : .9;
     f.pad(0,top/2+.083,-d/2+.064,w,top-.166,.128,walnut,.05);
-    f.pad(0,(top+.4)/2,-d/2+.128,w-.112,top-.51,.095,TEAM);
+    f.pad(0,(top+.4)/2,-d/2+.128,w-.112,top-.51,.095,WOVEN);
     for (let i = -2; i <= 2; i++) f.mark(i*w*.155,top-.169,-d/2+.196,.032,.032,honey,0,pi/4);
   }
   for (const y of bunk ? [.45,1.47] : [.55]) {
     const layer = f.sub(0,y,0);
     layer.box(0,-.214,0,w-.023,.152,d-.009,bunk ? TEAM : walnut);
     layer.box(0,-.228,d/2-.008,w-.183,.024,.048,gold);
-    layer.pad(0,-.112,.045,w-.105,.175,d-.245,ivory,.062);
-    layer.pad(0,-.065,.293,w-.064,.13,d-.605,TEAM,.054);
+    layer.pad(0,-.112,.045,w-.105,.175,d-.245,linen,.062);
+    layer.pad(0,-.065,.293,w-.064,.13,d-.605,WOVEN,.054);
     layer.box(0,-.022,-.311,w-.088,.086,.165,cloth);
     for (const z of [.686,.764]) layer.box(0,-.041,z,w-.019,.127,.032,honey);
     for (const x of double ? [-.437,.437] : [0]) {
       const pillow = layer.sub(x,.021,-.669,-.117);
-      pillow.pad(0,0,0,double ? .763 : .81,.162,.448,ivory,.078);
+      pillow.pad(0,0,0,double ? .763 : .81,.162,.448,linen,.078);
       pillow.box(.249,0,0,.033,.194,.459,oak);
     }
   }
@@ -171,13 +192,13 @@ export const ITEM = {
     const f = frame(k);
     legs(f,.222,.218,.381,.036);
     f.pad(0,.35,0,.55,.09,.55,oak,.037);
-    f.pad(0,.419,.015,.529,.102,.492,TEAM);
+    f.pad(0,.419,.015,.529,.102,.492,WOVEN);
     for (const s of sides) {
       f.box(s*.223,.632,-.218,.044,.608,.052,walnut,0,-.092);
       f.mark(s*.222,.347,.296,.024,.024,gold);
     }
     const back = f.sub(0,.781,-.208,-.092);
-    back.pad(0,0,0,.547,.331,.089,TEAM);
+    back.pad(0,0,0,.547,.331,.089,WOVEN);
     for (const y of [-.107,.107]) back.box(0,y,.044,.451,.013,.043,honey);
     for (const x of [-.124,0,.124]) back.oval(x,0,.047,.015,.015,.009,ivory,6);
   },
@@ -201,7 +222,7 @@ export const ITEM = {
     for (const s of sides) {
       f.box(s*.57,.195,0,.097,.36,.348,walnut);
       f.box(s*.57,.03,0,.154,.06,.425,gold);
-      f.pad(s*.394,.402,0,.774,.136,.438,TEAM);
+      f.pad(s*.394,.402,0,.774,.136,.438,WOVEN);
       for (const x of [-.282,.282]) f.box(.394*s+x,.413,0,.021,.129,.45,ivory);
     }
     f.box(0,.31,0,1.6,.126,.449,oak);
@@ -211,13 +232,13 @@ export const ITEM = {
     const f = frame(k);
     f.turn(8,[0,0],[0,.5,dark],[.1,.5,gold],[.16,.41,walnut],[.431,.363,TEAM]);
     f.pad(0,.416,0,1.048,.13,.965,walnut);
-    f.pad(0,.488,.083,.792,.124,.797,TEAM);
+    f.pad(0,.488,.083,.792,.124,.797,WOVEN);
     f.pad(0,1.11,-.378,.965,1.408,.22,walnut,.09);
-    f.pad(0,1.118,-.27,.766,1.213,.154,TEAM,.064);
+    f.pad(0,1.118,-.27,.766,1.213,.154,WOVEN,.064);
     for (const s of sides) {
       f.box(.45*s,1.169,-.29,.061,1.37,.179,gold);
       f.box(.46*s,.596,.276,.102,.455,.153,oak);
-      f.pad(.459*s,.805,.025,.182,.129,.894,TEAM);
+      f.pad(.459*s,.805,.025,.182,.129,.894,WOVEN);
       f.box(.459*s,.734,.039,.159,.044,.898,gold);
       for (let i = 0; i < 3; i++) f.mark(s*.186,.753+i*.195,-.171,.04,.04,honey,0,pi/4);
       f.box(s*.161,1.478,-.188,.24,.055,.072,gold,0,0,0,s*.46);

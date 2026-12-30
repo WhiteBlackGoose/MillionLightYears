@@ -1753,4 +1753,5 @@ export default {
   "A station does not land": "Eine Station landet nicht",
   "The winch pulls you in": "Die Winde zieht dich heran",
   "Wait until": "Warten bis",
+  "Cargo hold": "Laderaum",
 };
