@@ -160,6 +160,21 @@ export function shaftIn(k) {
     [-.032,1.435,cyan,1.65],[-.032,1.54,ice,1.25]);
 }
 
+// The engine of a station that flies: a mount, a bell with ribs, a hot throat. It hangs under a room and burns down.
+export function drive(k) {
+  const f=frame(k);
+  f.box(0,.02,0,3.5,.22,3.5,dark);
+  f.box(0,-.13,0,2.9,.12,2.9,steel);
+  for (const x of sides) for (const z of sides) {
+    f.rod([x*1.35,-.1,z*1.35],[x*.62,-.92,z*.62],.075,grey,8,0,true);
+    f.box(x*1.5,-.13,z*1.5,.3,.2,.3,TEAM);
+  }
+  const bell=f.up();
+  bell.turn(40,[-.18,.62],[-.42,.68,graphite],[-.5,.5,orange],[-.8,.52,steel],[-1.05,.72,steel],
+    [-1.4,.98,grey],[-1.85,1.2,grey],[-1.93,1.24,graphite],[-1.93,1.12,black],[-1.4,.88,dark],[-.9,.42,copper],[-.82,0,warm,1.1]);
+  for (const y of [1.12,1.42,1.7]) bell.turn(40,[-y-.035,.6],[-y-.035,.86+(y-1.12)*.62,dark],[-y+.035,.85+(y-1.12)*.6,copper],[-y+.035,.6,dark]);
+}
+
 export function strut(k) {
   const f=frame(k);
   loop(4,a=>{
