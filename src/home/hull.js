@@ -27,7 +27,7 @@ export class Hull {
     let d = 1e9; for (const g of this.near(x, y, z)) { if (!g.room) continue; const a = x - g.x, b = y - g.y, c = z - g.z, low = FLOOR - b;
       d = min(d, g.rd > 3 ? max(low, b > .9 ? hypot(a, (b - .9) / .7, c) - g.rd + .12 : hypot(a, c) - g.rd + .12) : g.rd ? max(low, hypot(a, b + .68, c) - g.rd + .05) : max(abs(a) - IN, abs(c) - IN, low, b - TOP));
       if (g.way[0]) d = min(d, this.pass(a, b, c)); if (g.way[1]) d = min(d, this.pass(-a, b, c)); if (g.way[4]) d = min(d, this.pass(c, b, a)); if (g.way[5]) d = min(d, this.pass(-c, b, a));
-      if (g.way[2]) d = min(d, max(hypot(a, c) - SHAFT - .12, 1 - b, b - H)); if (g.way[3]) d = min(d, max(hypot(a, c) - SHAFT - .12, -H + 1 - b, b)); }
+      if (g.way[2]) d = min(d, max(hypot(a, c) - SHAFT - .12, -.5 - b, b - H - .5)); if (g.way[3]) d = min(d, max(hypot(a, c) - SHAFT - .12, -H - .5 - b, b - .5)); }
     if (solids) for (const s of solids.near(x, y, z)) d = max(d, -s.dist(x, y, z)); return d; }
   // From the middle of a room through the door and the tube beyond, along u.
   pass(u, v, w) { const low = FLOOR - v, side = 1.2 - u; return min(max(abs(w) - DOOR.w / 2, low, v - FLOOR - DOOR.h, side, u - W + 1.2), max(hypot(w, v + .68) - 1.76, low, 3.75 - u, u - W + 3.75)); }
@@ -36,6 +36,12 @@ export class Hull {
       for (const i of [0, 1, 4, 5]) if (g.next[i]) { const s = i % 2 ? -1 : 1, u = (i < 2 ? a : c) * s, w = i < 2 ? c : a; d = min(d, g.way[i] ? tube(w, b + .68, u - W / 2, 2.3, W / 2 - 2) : max(abs(w) - .7, abs(b) - .7, abs(u - W / 2) - W / 2 + 2)); } for (const i of [2, 3]) if (g.next[i]) d = min(d, tube(a, c, abs(b) - H / 2 + (i === 2 ? (b < 0 ? 99 : 0) : b > 0 ? 99 : 0), 1.7, H / 2)); }
     return d; }
   room(p) { const c = cellOf(p.x, p.y, p.z), g = this.grid.get(c.join(' ')); return g?.room ? g : null; }
+  // Afloat and pushing along a (a unit vector) up or down near an opening: how far it is to its middle, so that
+  // one who lies across it slips through instead of catching on the rim. Or null.
+  guide(p, a) {
+    const g = this.room(p), w = min(1, (abs(a.y) - .45) * 3); if (!g || w <= 0) return null;
+    const x = g.x - p.x, z = g.z - p.z, b = p.y - g.y; if (hypot(x, z) > 1.8 || !(a.y > 0 ? g.way[2] : g.way[3] || g.way[2] && b > 1.4)) return null;
+    return { x, z, w }; }
   // Between the decks a beam carries one: whether p is in it, and the floor to stand on there.
   beam(p) { const g = this.room(p); if (!g || !inShaft([p.x, 0, p.z])) return null; const up = g.way[2], down = g.way[3]; return up || down ? { up, down, floor: g.y + FLOOR } : null; }
 }

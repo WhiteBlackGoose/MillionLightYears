@@ -20,6 +20,7 @@ export class Person {
   inside(h, g, keys, dt) {
     const inp = { ...keys, ...this.look() }, level = g && g.y < -.8 * g.length() && g.length() > .15, f = this.p.y - FEET, b = level && h.beam({ x: this.p.x, y: f + .05, z: this.p.z }), ly = b ? f - b.floor : 0, u = inp.u, ride = b && (ly > .6 && (b.up || ly < .9 || !this.air) || u > 0 && b.up || u < 0 && b.down); this.lifted = !!ride;
     within(h, () => { if (ride) { this.v.y = u ? u * 4.6 : ly < .9 ? -1.6 : ly > H - 1 ? 1.6 : 0; stepBody(this, V(0, -.2, 0), { ...inp, u: 0 }, dt, 1, h.solids); this.fly = false; this.air = false; } else stepBody(this, g || NONE, inp, dt, 1, h.solids); });
+    if (!g && (inp.f || inp.r || inp.u)) { const a = V(inp.r, inp.u, -inp.f).normalize().applyQuaternion(this.q), t = h.guide(this.p, a); if (t) { const k = (1 - Math.exp(-dt * 7)) * t.w; this.v.x += (t.x * 3.2 - this.v.x) * k; this.v.z += (t.z * 3.2 - this.v.z) * k; } }
     // Over the open shaft the beam holds one up.
     if (b?.down && !(u < 0) && f >= b.floor - .06 && this.p.y - FEET < b.floor) { this.p.y = b.floor + FEET; this.v.y = Math.max(0, this.v.y); this.ground = true; } if (!ride) this.air = !this.ground && level;
     const on = this.fly && this.jets; usePack(this.pack, dt, on ? this.jets : V(), !u); this.own(dt); return this; }
