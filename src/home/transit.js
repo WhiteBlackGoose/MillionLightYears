@@ -30,6 +30,9 @@ export function ride(T, I, dt) {
   T.t += dt; const old = I.p.clone(); ridePoint(T, T.go.at(T.t), I.p); const d = I.p.clone().sub(old), flat = Math.hypot(d.x, d.z); T.yaw ??= I.facing.yaw; if (flat > .01 && flat > Math.abs(d.y) * .6) T.yaw = Math.atan2(-d.x, -d.z);
   const k = 1 - Math.exp(-dt * 6), q = I.q.clone().setFromAxisAngle(V(0, 1, 0), T.yaw); I.q.slerp(q, k); I.body.copy(I.q); I.pitch = MathUtils.damp(I.pitch, 0, 6, dt); I.v.set(0, 0, 0); I.spin.set(0, 0, 0); I.mx = I.my = 0; I.thrust = null; return T.t >= T.go.T; }
 
+// Where the feet will be in a moment: the doors there open in time.
+export const ahead = T => [.12, .24, .36, .48, .6, .75, .9].map(d => { const p = ridePoint(T, T.go.at(T.t + d)); return [p.x, p.y - FEET, p.z]; });
+
 // ---- the hologram
 const flat = (x, y, z) => [x + z * .5, -y * .95 + z * .4], BOX = [260, 165], SMALL = [215, 105];
 export class StationMap {
