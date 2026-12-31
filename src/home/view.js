@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { forge, at, TEAM } from '../versus/forge.js';
 import * as M from '../versus/models.js';
-import { within, outside } from './models.js';
+import { outside, mount, head } from './models.js';
 import { SPACE_GLSL } from '../versus/space.js';
 import * as SH from './shapes.js';
 import { looks, reflect, VERT, VERT_IN, FRAG, HULL_HEAD, HULL_NORMAL, fine } from '../versus/finish.js';
@@ -112,6 +112,9 @@ function material(inner) {
       totalEmissiveRadiance+=diffuseColor.rgb*lamp*1.9+fxC*fxG*2.4;if(uFill>0.)totalEmissiveRadiance+=diffuseColor.rgb*uFill*vec3(.86,.94,1.1)*(.3+.7*max(0.,dot(normal,normalize(vViewPosition))));`); if (!inner) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', HULL_NORMAL); };
   { const f = m.onBeforeCompile; m.defines = { ...m.defines }; m.onBeforeCompile = s => { f(s); s.vertexShader = s.vertexShader.replace('#include <logdepthbuf_vertex>', `#ifdef HOMEZ\n${NEARZ}\n#else\n#include <logdepthbuf_vertex>\n#endif`); s.fragmentShader = s.fragmentShader.replace('#include <logdepthbuf_fragment>', '#ifndef HOMEZ\n#include <logdepthbuf_fragment>\n#endif'); }; }
   m.customProgramCacheKey = () => 'home' + inner; return m; }
+// Furniture glazing uses the same transparent pass as the pressure windows.
+// Height of the centre, then width, height and depth between the seals.
+const glazing = { billiard: [.758, 1.38, .198, 2.486], aquarium: [.84, 1.61, 1.01, .487], fishwall: [1.32, 2.81, 1.84, .68] };
 function glassy() { const m = new THREE.MeshStandardMaterial({ color: 0xa9d4e6, transparent: true, opacity: 1, roughness: .05, metalness: .15, depthWrite: false, side: THREE.DoubleSide });
   m.onBeforeCompile = s => { s.uniforms.uFx = fxAt; s.uniforms.uFxS = fxSize; s.uniforms.uHome = homeM; s.uniforms.uEyeH = homeE; s.vertexShader = 'uniform mat4 uHome;varying vec3 vW,vO,vGn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{mat4 q=uHome*modelMatrix;\n#ifdef USE_INSTANCING\nq=q*instanceMatrix;\n#endif\nvW=(q*vec4(position,1.)).xyz;vO=q[3].xyz;vGn=normalize(mat3(q)*normal);}').replace('#include <color_vertex>', '');
     s.fragmentShader = 'uniform vec3 uEyeH;varying vec3 vW,vO,vGn;\n' + FXGLSL + '\n' + s.fragmentShader.replace('#include <color_fragment>', 'float fg=fx();if(fg<0.)discard;{float v=abs(dot(normalize(vGn),normalize(uEyeH-vW)));diffuseColor.a=clamp(.025+.34*pow(1.-v,3.2)+fg*.5,0.,.85);}').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(.35,.95,1.)*fg*2.;'); }; m.customProgramCacheKey = () => 'home-glass'; return m; }
@@ -133,7 +136,7 @@ class Many { constructor(geo, mat, scene, n = 32) { this.scene = scene; this.geo
 const NOWHERE = new THREE.Vector3();
 const NOTHING = { add() { } };
 // What the worker calls the parts drawn here, as far as light falls on them or comes from them (cook.js).
-const FRAMES = { 'tube-i': 'tubeIn', 'shaft-i': 'shaftIn', 'hub-i': 'hubIn', 'arm-i': 'armIn', 'hub-c': 'hubCap', 'hub-l': 'hubLid', 'dome-i': 'domeIn', 'dome-p': 'domePortal', 'dome-o': 'domeOut', 'n-reactor': 'reactorIn', 'w-door': 'wallDoor', 'w-round': 'wallRound', helm: 'helm', 'grav-on': 'gravOn', 'grav-off': 'gravOff' };
+const FRAMES = { 'tube-i': 'tubeIn', 'shaft-i': 'shaftIn', 'hub-i': 'hubIn', 'arm-i': 'armIn', 'hub-c': 'hubCap', 'hub-l': 'hubLid', 'dome-i': 'domeIn', 'dome-p': 'domePortal', 'dome-o': 'domeOut', 'w-door': 'wallDoor', 'w-round': 'wallRound', helm: 'helm', 'grav-on': 'gravOn', 'grav-off': 'gravOff' };
 const named = new Map(), baked = id => { let n = named.get(id); if (n === undefined) { n = FRAMES[id] ? ['frame', FRAMES[id]] : id.startsWith('i-') ? ['item', id.slice(2)] : id.startsWith('vi-') ? ['vi', id.slice(3)] : id.startsWith('f-') || id.startsWith('cb-') ? ['slab', id.endsWith('shaft') ? 1.4 : id.endsWith('glass') ? 2.1 : 0, id.endsWith('glass'), id[0] === 'f'] : id.startsWith('dome-f') ? ['slab', id.endsWith('hole') ? 1.42 : 0, false, true] : null; named.set(id, n &&= JSON.stringify(n)); } return n; };
 const THUMBS = new Map(), NOLIGHT = (() => { const t = new THREE.Data3DTexture(new Uint8Array(11 * 7 * 11 * 4).fill(255), 11, 7, 11); t.needsUpdate = true; return t; })();
 const LAND = { sand: [[.62, .47, .3], [.85, .66, .45], [.93, .8, .62]], ice: [[.72, .8, .88], [.45, .62, .85], [.8, .88, .95]], green: [[.2, .32, .13], [.32, .52, .85], [.72, .82, .92]], rock: [[.33, .3, .29], [.03, .035, .05], [.1, .1, .12]], ember: [[.2, .13, .11], [.36, .14, .09], [.75, .33, .14]] };
@@ -188,7 +191,7 @@ export class HomeView {
     const all = !on || near && reflect().due(this.midst(), this.key, this.shown), L = this.looked ||= { d: V(), e: V(), all: null }; if (all !== L.all || !all && (L.d.dot(d) < .9945 || L.e.distanceToSquared(e) > .16)) { L.all = all; L.d.copy(d); L.e.copy(e); force = true; }
     if (key === this.lvKey && !force) return; this.lvKey = key;
     const t = Math.tan(this.cam.fov * Math.PI / 360), cone = Math.atan(t * Math.hypot(1, this.cam.aspect)) + .2, out = q => { if (all) return false; const g = q.q.geo; if (!g) return false; if (!q.at) { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, m = q.x.elements; q.at = b.getCenter(V()).applyMatrix4(q.x); q.R = b.getSize(V()).length() / 2 * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10])) + .5; } const x = q.at.x - e.x, y = q.at.y - e.y, z = q.at.z - e.z, l = Math.hypot(x, y, z); if (l < q.R) return false; if (q.h && gates && q.r === here) return true; const w = gates?.get(q.r); if (w) { const u = w[0] - e.x, v = w[1] - e.y, o = w[2] - e.z, m = Math.hypot(u, v, o); if (m > w[3] + .2 && (x * u + y * v + z * o) / l / m < Math.cos(Math.min(3.14, Math.asin((w[3] + .15) / m) + Math.asin(q.R / l) + .06))) return true; } const a = cone + Math.asin(q.R / l); return a < Math.PI && (x * d.x + y * d.y + z * d.z) / l < Math.cos(a); };
-    for (const q of this.list) { const l = q.r < 0 ? 1 : (q.o ? ol : lv)[q.r]; if (!l || q.f !== undefined && !(this.rooms[q.r].faces >> q.f & 1) || !q.q || q.lv === 0 && q.id && !this.shows(q) || out(q)) continue; q.q.add(q.x, ...q.col); q.s?.add(q.x, 0, 0, 0); }
+    for (const q of this.list) { const l = q.r < 0 ? 1 : (q.o ? ol : lv)[q.r]; if (!l || q.f !== undefined && !(this.rooms[q.r].faces >> q.f & 1) || !q.q || q.lv === 0 && q.id && !this.shows(q) || out(q)) continue; q.q.add(q.x, ...q.col); q.s?.add(q.x, 1, 1, 1); }
     for (const [k, m] of this.sets) if (k !== 'leaf' && k !== 'leaf0' && k !== 'leaf1' && k !== 'wing') m.done(); }
   // Furniture: only in rooms one looks into.
   shows(q) { if (this.thumbing || q.r < 0) return true; const r = this.rooms[q.r]; return this.lvs[q.r] === 2 || !!this.lvs[q.r] && (r.glass || r.open || this.view === 'walk'); }
@@ -201,11 +204,11 @@ export class HomeView {
       // A piece of the structure (frame.js).
       const piece = (id, f, name, mat, o, rot, s, roll = 0, args = []) => { this.outer = mat === this.out; this.hull = this.outer && !name.startsWith('tube'); this.fine('frame', [name, ...args], [p[0] + (o?.[0] || 0), p[1] + (o?.[1] || 0), p[2] + (o?.[2] || 0)], rot, mat === this.inn ? fin : N0, s, mat, roll); this.outer = this.hull = false; };
       const n = DIRS.map(([dx, dy, dz]) => roomAt(S, x + dx, y + dy, z + dz)), way = n.map(q => room && q && isRoom(q[0]));
-      if (t === 'reactor') { add('x-reactor', SH.reactorOut, this.out); add('n-reactor', SH.reactorIn, this.inn, null, null, null, mine);  }
+      if (t === 'reactor') { add('x-reactor', SH.reactorOut, this.out); this.fine('fit', [t], p, null, mine); }
       else if (t === 'solar') { piece('x-solar', SH.solarHub, 'solarHub', this.out); this.wings.push({ p, k: [x, y, z].join(), n: [1, -1].map(s => roomAt(S, x + s, y, z) || roomAt(S, x + 2 * s, y, z) ? 1 : 4) }); }
       else if (t === 'truss') for (const i of trussWays(n)) piece('strut', SH.strut, 'strut', this.out, DIRS[i].map(v => v * 1.75), i < 2 ? [0, Math.PI / 2] : i < 4 ? [Math.PI / 2, 0] : null, [1, 1, 7 / 6]);
-      else if (glassy) { } else if (!core && PARTSOLD.has(t)) { add('vo-' + t, () => deep(k => M.outside(k, t)), this.out, null, [0, (r[8] || 0) * Math.PI / 2]); if (room) add('vi-' + t, k => M.within(k, t), this.inn, null, null, null, mine); } else { const q = core ? 'hall' : t; add('o-' + q, () => deep(k => outside(k, q)), this.out); if (room && !core && FITTED(t)) this.fine('fit', [t], p, null, mine); }
-      if (['pulse', 'rail', 'missile', 'flak'].includes(t)) { const q = (r[8] || 0) * Math.PI / 2, o = k => [Math.sin(q) * k, 0, Math.cos(q) * k]; add('mount', k => M.mount(k), this.out, o(SIZE / 2), [0, q], null, N0); add('h-' + t, k => M.head(k, t), this.out, o(SIZE / 2 + 2), [0, q], null, N0); }
+      else if (glassy) { } else if (!core && PARTSOLD.has(t)) { add('vo-' + t, () => deep(k => outside(k, t)), this.out, null, [0, (r[8] || 0) * Math.PI / 2]); if (room) add('vi-' + t, k => M.within(k, t), this.inn, null, null, null, mine); } else { const q = core ? 'hall' : t; add('o-' + q, () => deep(k => outside(k, q)), this.out); if (room && !core && FITTED(t)) this.fine('fit', [t], p, null, mine); }
+      if (['pulse', 'rail', 'missile', 'flak'].includes(t)) { const q = (r[8] || 0) * Math.PI / 2, o = k => [Math.sin(q) * k, 0, Math.cos(q) * k]; add('mount', k => mount(k), this.out, o(SIZE / 2), [0, q], null, N0); add('h-' + t, k => head(k, t), this.out, o(SIZE / 2 + 2), [0, q], null, N0); }
       const fine = (f, a_, o, rot, col = fin) => this.fine(f, a_, [p[0] + (o?.[0] || 0), p[1] + (o?.[1] || 0), p[2] + (o?.[2] || 0)], rot, col), pickOf = i => Math.abs(x * 7 + y * 13 + z * 5 + i * 3 + (t.length * 2)) % 4;
       // What joins it to its neighbours: each pair once.
       for (const i of [0, 2, 4]) if (n[i]) { const d = DIRS[i], up = i === 2, m = [d[0] * W / 2, d[1] * H / 2, d[2] * W / 2], rot = i === 0 ? [0, Math.PI / 2] : null;
@@ -225,7 +228,12 @@ export class HomeView {
          });
       if (!glassy) for (const sx of [1, -1]) for (const sz of [1, -1]) { fine('corner', [], [sx * 3.4, 0, sz * 3.4], [0, Math.atan2(-sx, -sz)]); piece('', null, 'edgePost', this.out, [sx * 3.62, 0, sz * 3.62], [0, sx > 0 ? sz > 0 ? 0 : Math.PI / 2 : sz > 0 ? -Math.PI / 2 : Math.PI]); } }
     for (const it of S.items) { const [k, x, y, z, r, c] = it, q = ITEMS[k]; this.cell = S.rooms.findIndex(r => r[1] === Math.round(x / W) && r[2] === Math.round((y + .1) / H) && r[3] === Math.round(z / W)); if (it === hidden) continue; const col = C.set(TINTS[c]), rot = [0, r * Math.PI / 12]; this.fine('item', [k], [x, y, z], rot, [-(1 + (it[6] || 0) * 2 + Math.min(1, col.r)), col.g, col.b]); this.list.at(-1).lv = 0; if (q.on === 'floor' && k !== 'rug') { this.flat ||= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.put('shade', this.flat, this.shade, [x, y + .012, z], rot, [0, 0, 0], [q.s[0] * 1.35, 1, q.s[2] * 1.35]); }
-      if (q.lamp) { const n = V(0, 0, 1).applyAxisAngle(V(0, 1, 0), rot[1]), h = q.on === 'floor' ? q.s[1] * .85 : q.on === 'ceiling' ? -q.s[1] * .8 : 0;  } }
+      const cover = glazing[k];
+      if (cover) {
+        const [h, w, a, d] = cover;
+        this.put('glass-' + k, ready('glass-' + k, () => new THREE.BoxGeometry(w, a, d)), this.glass, [x, y + h, z], rot, [0, 0, 0]);
+      }
+    }
     this.cell = undefined; this.site = S; this.wants = null; this.pick(true); }
   // A small picture of a room (r: 'room'), a window ('win') or a piece of furniture, drawn once with the same shapes. Returns a data URL, or null while something builds itself up.
   thumb(k, r) {
@@ -251,7 +259,20 @@ export class HomeView {
   living(dt, who) { const eye = V(0, 0, -1).applyQuaternion(this.cam.quaternion), rich = this.thumbing ? null : part('["frame","leaf"]')?.g, few = rich && part('["afar",0.012,"frame","leaf"]')?.g, slab = rich ? this.many('leaf', rich, this.inn) : this.many('leaf0', leaf, this.inn);
     const col = [0, 0, 0], e = this.cam.position; let near = false; for (const d of this.doors) { const far = Math.abs(d.p[0] - e.x) + Math.abs(d.p[2] - e.z) + Math.abs(d.p[1] - e.y) * 2; if (far > 90) continue; const ux = d.p[0] - e.x, uy = d.p[1] - e.y, uz = d.p[2] - e.z, lost = rich && this.view === 'walk' && this.key != null && (!this.lvs[d.r] && far > 7 || far > 5 && ux * eye.x + uy * eye.y + uz * eye.z < 0); const open = !d.lock && who.some(q => Math.abs(q[1] + .9 - d.p[1] - .1) < 1.6 && Math.hypot(q[0] - d.p[0], q[2] - d.p[2]) < 2.5), was = d.u; d.u = Math.max(0, Math.min(1, d.u + (open ? dt : -dt) * 2.6)); if (open && !was && far < 12) near = true; const u = d.u * d.u * (3 - 2 * d.u) * 1.72, c = Math.cos(d.rot[1]), s = Math.sin(d.rot[1]); if (d.u < .995 && !lost) for (const k of [1, -1]) this.put(!rich ? 'leaf0' : few && far > 14 ? 'leaf1' : 'leaf', few, this.inn, [d.p[0] + c * u * k, d.p[1], d.p[2] - s * u * k], [0, d.rot[1] + (k < 0 ? Math.PI : 0)], col); }
     slab.done(); if (rich) { this.sets.get('leaf0')?.done(); this.sets.get('leaf1')?.done(); }
-    const keep = new Set(); for (const w of this.wings) { keep.add(w.k); const u = Math.min(1, (this.unfold.get(w.k) ?? (this.first ? 1 : 0)) + dt * .5), v = 1 - Math.pow(1 - u, 3); this.unfold.set(w.k, u); for (const k of [0, 1]) for (let j = 0; j < w.n[k]; j++) this.put('wing', SH.solarWing, this.out, [w.p[0] + (k ? -1 : 1) * j * 4.62 * (.06 + .94 * v), w.p[1], w.p[2]], [0, k * Math.PI], col, [.06 + .94 * v, 1, .25 + .75 * v], (k ? -1 : 1) * (1.35 * (1 - v) + .32 + .06 * Math.sin(this.t * .07))); } this.many('wing', SH.solarWing, this.out).done(); for (const k of this.unfold.keys()) if (!keep.has(k)) this.unfold.delete(k); this.first = false; return near; }
+    const keep = new Set();
+    for (const w of this.wings) {
+      keep.add(w.k);
+      const u = Math.min(1, (this.unfold.get(w.k) ?? (this.first ? 1 : 0)) + dt * .5), v = 1 - Math.pow(1 - u, 3);
+      this.unfold.set(w.k, u);
+      // Track the sun about the shared X mast so all four bays stay coupled.
+      const pitch = 1.35 * (1 - v) + .32 + .06 * Math.sin(this.t * .07), span = .06 + .94 * v;
+      for (const k of [0, 1]) {
+        const s = k ? -1 : 1;
+        for (let j = 0; j < w.n[k]; j++) this.put('wing', SH.solarWing, this.out,
+          [w.p[0] + s * j * 4.62 * span, w.p[1], w.p[2]], [s * pitch, k * Math.PI], col, [span, 1, .25 + .75 * v]);
+      }
+    }
+    this.many('wing', SH.solarWing, this.out).done(); for (const k of this.unfold.keys()) if (!keep.has(k)) this.unfold.delete(k); this.first = false; return near; }
   // Builds something up (dir 1) or dissolves it (-1); one: only the thing that stands exactly at c. Calls back when done.
   effect(c, h, time, dir = 1, one = false, done) { const i = this.fx.findIndex(f => !f); if (i < 0) { done?.(); return null; } const f = this.fx[i] = { c, h, time, dir, one, done, t: 0 }; fxAt.value[i].set(...c, dir > 0 ? 0 : 1); if (one) fxSize.value[i].set(one.off, h[1], 0, 1); else fxSize.value[i].set(...h, 0); return f; }
   stop(f) { const i = this.fx.indexOf(f); if (i >= 0) { this.fx[i] = null; fxAt.value[i].w = -1; } }
@@ -263,7 +284,7 @@ export class HomeView {
   // What one is about to place. id: an item or a room; ok: whether it may go there.
   // room: a part of the station; then face: whether it has a front, and free: nothing stands before it.
   hold(id, p, r, ok, room, face, free = true) { this.aim ||= this.root.add(aimMark()).children.at(-1); this.aim.visible = false; if (id && face) this.aim.show(room ? [p[0], p[1] + .1, p[2]] : [p[0], p[1] + .03, p[2]], r || 0, !!room, free, room ? 0 : face); if (id === 'look') id = null;
-    if (this.ghost && this.ghost.name !== id) { this.ghost.removeFromParent(); this.ghost = null; } if (!id) return; if (!this.ghost) { const g = room ? (this.cellBox ||= new THREE.BoxGeometry(7, 4.6, 7)) : part(JSON.stringify(['item', id]))?.g; if (!g) return; this.ghost = new THREE.Mesh(g, this.ghostM); this.ghost.name = id; if (room && FACING.has(id)) { const m = this.bodyM ||= new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: true }), P = [[ready('vg-' + id, () => shape(k => M.outside(k, id))), 0]]; if (id !== 'bay') P.push([ready('vg-mount', () => shape(k => M.mount(k))), SIZE / 2], [ready('vg-h-' + id, () => shape(k => M.head(k, id))), SIZE / 2 + 2]); for (const [g, z] of P) { const q = new THREE.Mesh(g, m); q.position.z = z; q.renderOrder = 3; this.ghost.add(q); } } this.ghostM.depthTest = !room; this.ghost.renderOrder = 4; this.root.add(this.ghost); } this.ghostM.opacity = (room ? .22 : .42) + .08 * Math.sin(this.t * 5); this.ghostM.color.set(ok ? 0x7dffb0 : 0xff5a4a); this.bodyM?.color.set(ok ? 0x63c98e : 0xc9503f); this.ghost.position.set(...p); this.ghost.rotation.set(0, r || 0, 0); }
+    if (this.ghost && this.ghost.name !== id) { this.ghost.removeFromParent(); this.ghost = null; } if (!id) return; if (!this.ghost) { const g = room ? (this.cellBox ||= new THREE.BoxGeometry(7, 4.6, 7)) : part(JSON.stringify(['item', id]))?.g; if (!g) return; this.ghost = new THREE.Mesh(g, this.ghostM); this.ghost.name = id; if (room && FACING.has(id)) { const m = this.bodyM ||= new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: true }), P = [[ready('vg-' + id, () => shape(k => outside(k, id))), 0]]; if (id !== 'bay') P.push([ready('vg-mount', () => shape(k => mount(k))), SIZE / 2], [ready('vg-h-' + id, () => shape(k => head(k, id))), SIZE / 2 + 2]); for (const [g, z] of P) { const q = new THREE.Mesh(g, m); q.position.z = z; q.renderOrder = 3; this.ghost.add(q); } } this.ghostM.depthTest = !room; this.ghost.renderOrder = 4; this.root.add(this.ghost); } this.ghostM.opacity = (room ? .22 : .42) + .08 * Math.sin(this.t * 5); this.ghostM.color.set(ok ? 0x7dffb0 : 0xff5a4a); this.bodyM?.color.set(ok ? 0x63c98e : 0xc9503f); this.ghost.position.set(...p); this.ghost.rotation.set(0, r || 0, 0); }
   // The others, in their own suits. list: { id, p, yaw, outfit }.
   figures(list, dt) {
     this.folk ||= new Map(); for (const [id, a] of this.folk) if (!list.some(c => c.id === id)) { this.root.remove(a.group); this.folk.delete(id); }

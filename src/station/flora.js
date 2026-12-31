@@ -434,7 +434,7 @@ function crown(k,f,p,seed,r,mode,fruitCount){
   }
 }
 
-export function tree(k,f,mode){
+export function tree(k,f,mode,compact=false){
   const large=mode==='garden',mini=mode==='bonsai',limbs=[],trunk=[];
   if(mini){
     for(const [x,y,r] of [[0,.119,.052],[-.024,.152,.036],[-.039,.19,.031],[-.015,.227,.028],
@@ -453,7 +453,7 @@ export function tree(k,f,mode){
     for(let i=0;i<=16;i++){
       const t=i/16;
       trunk.push([V(.046*sin(8*t),1.01+1.214*t,.033*cos(7*t)),.104-.068*t]);
-      if(i<16)limbs.push([3+i,polar(i*spiral+.164,.535-.237*t,1.526+1.061*t+.116*sin(i*5)),.046-.023*t]);
+      if(i<16&&(!compact||i<15&&i%3===0))limbs.push([3+i,polar(i*spiral+.164,.535-.237*t,1.526+1.061*t+.116*sin(i*5)),.046-.023*t]);
     }
     trunk.push([V(0,2.552,0),.021]);
   }

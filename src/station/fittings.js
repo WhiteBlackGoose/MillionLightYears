@@ -49,9 +49,9 @@ class Die {
   turn(N,section,x=0,y=0){
     for(let i=1;i<section.length;i++){
       const [r,z]=section[i-1],[R,Z,c]=section[i];
-      const loop=(r,z)=>Array.from({length:N},(_,j)=>{
+      const loop=(radius,height)=>Array.from({length:N},(_,j)=>{
         const u=cos(j*2*PI/N),v=sin(j*2*PI/N);
-        return [x+r*u,y+r*v,z,u*(Z-z),v*(Z-z),r-R];
+        return [x+radius*u,y+radius*v,height,u*(Z-z),v*(Z-z),r-R];
       });
       const A=loop(r,z),B=loop(R,Z);
       if(!R&&z!==Z){

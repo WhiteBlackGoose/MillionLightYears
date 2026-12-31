@@ -1,8 +1,8 @@
 // Station pressure vessel and running gear. Metres. A fitting's local +Z is
 // the face seen by the mechanic. The glazing itself belongs to the glass pass.
-import { TorusGeometry, Matrix3, Color, ShapeUtils, Vector2, Quaternion } from 'three';
-import { I, V, M, H, TAU, signs, sequence, C, T, pad } from '../station/rooms/instruments.js';
-import { turned, loom } from '../station/rooms/research.js';
+import { Matrix3, Color, ShapeUtils, Vector2, Quaternion } from 'three';
+import { I, V, M, H, TAU, signs, sequence, B, C, T, pad, stud } from '../station/rooms/instruments.js';
+import { turned, rail } from './restraints.js';
 import { of, PAINT, SATIN, METAL, POWDER, RUBBER, CLOTH, CERAMIC } from '../station/surface.js';
 import { TEAM } from '../versus/forge.js';
 import { FIELD, STRIP, EDGE, BOARD } from './rooms.js';
@@ -94,7 +94,8 @@ function band(k,f,r,R,z,Z,c,n = 128,a = 0,b = TAU) {
 // Surface mounted parts have one rolled edge. Stencil paint is cut into
 // small flat strokes, with no back faces buried in the pressure shell.
 function cover(k,f,x,y,z,w,h,d,c,r = .035) {
-  if (min(w,h)<.4) return pad(k,f,x,y,z-d/2,w,h,d,c,r,true);
+  if (min(w,h)<.095) return k.box(f,w,h,d,c,0,x,y,z-d/2);
+  r=min(r,w*.41,h*.41);
   // Large doors have a planar field and a folded bevel with hard normals.
   const a = w/2, b = h/2, t = min(r*.52,d*.53);
   const corners = (q,Z) => [[a-q,b-r],[a-r,b-q],[r-a,b-q],[q-a,b-r],
@@ -132,8 +133,8 @@ function zebra(k,f,x,y,z,w,h,n) {
 }
 function bolt(k,f,x,y,z,r = .019) {
   const g = M(f,x,y,z,0,H);
-  C(k,g,0,.002,0,r*1.65,.012,ink,0,10);
-  C(k,g,0,.014,0,r,.024,silver,0,6);
+  stud(k,f,x,y,z+.002,r*1.59,ink);
+  C(k,g,0,.012,0,r,.024,silver,0,6);
 }
 function lock(k,f,x,y,z,a = .7) {
   const g = M(f,x,y,z);
@@ -149,20 +150,12 @@ function rod(k,f,a,b,r,c,n = 12) {
   m.multiply(I.clone().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(V(0,1),d.normalize())));
   C(k,m,0,0,0,r,length,c,0,n);
 }
-function grip(k,f,w,c = safety,d = .082) {
-  const x = w/2;
-  // Circular elbows keep the inside radius positive on very long rails.
-  const R = min(.05,d*.52);
-  rod(k,f,[R-x,0,d],[x-R,0,d],.018,c);
-  for (const s of signs) {
-    const m = M(f,s*(x-R),0,d-R,0,H);
-    k.put(new TorusGeometry(R,.018,10,9,H),spin(m,s>0 ? 0 : H),c);
-    rod(k,f,[s*x,0,0],[s*x,0,d-R],.018,c);
-  }
-  for (const s of signs) {
-    C(k,M(f,s*x,0,.012,0,H),0,0,0,.041,.039,steel,0,16);
-    C(k,M(f,s*x,0,.032,0,H),0,0,0,.028,.018,ink,0,16);
-  }
+function grip(k,f,w,c=safety,d=.082){
+  rail(k,f,w,c,d);
+}
+function grapple(k,f){
+  roll(k,f,[[0,0],[.117,0],[.117,.043,steel],[.065,.068],[.029,.068],[.029,.138,silver],[.069,.138],[.069,.174,safety],[.048,.195],[0,.195]],gun,16);
+  around(3,a=>mark(k,spin(f,a),.133,0,.006,.066,.032,safety));
 }
 function louvre(k,f,w,h,n) {
   cover(k,f,0,0,.023,w,h,.047,steel);
@@ -174,7 +167,7 @@ function harness(k,f,l,cs = [ink,vermilion,ash,aqua],n = 3) {
   const w = cs.length*.038;
   cs.forEach((c,i) => {
     const y = .038*(i+.5-cs.length/2);
-    loom(k,f,Array.from({length:2*n+1},(_,j) => [l*(j/(2*n)-.5), y-(j%2)*.016, .025+(j%2)*.009]),.014,c);
+    C(k,M(f,0,y,.031,0,0,H),0,0,0,.014,l,c,0,9);
   });
   sequence(n+1,i => {
     const g = M(f,(i/n-.5)*(l-.054));
@@ -196,9 +189,9 @@ function line(k,f,l,r,c,n = 2) {
   C(k,g,0,0,0,r,l,c,0,20);
   sequence(n,i => {
     const y = l*((i+.5)/n-.5), m = M(g,0,y,0);
-    C(k,m,0,0,0,r*1.35,.055,seal);
-    for (const s of signs) C(k,m,0,s*.035,0,r*1.51,.026,steel);
-    around(4,a => C(k,M(m,0,0,0,a+.75),0,0,r*1.24,.009,.124,silver,0,6));
+    C(k,m,0,0,0,r*1.35,.055,seal,0,6);
+    for (const s of signs) C(k,m,0,s*.035,0,r*1.51,.026,steel,0,6);
+    for(const s of signs)B(k,m,0,0,s*r*1.24,.016,.124,.016,silver);
     cover(k,f,y,0,-r*.6,.11,r*2,.09,gun);
   });
 }
@@ -237,13 +230,13 @@ function tunnel(k,f,l,short) {
     const g = M(f,0,0,0,s<0 ? PI : 0);
     roll(k,g,[[1.812,shoulder-.04],[1.934,shoulder-.04,ash],[1.982,shoulder,ivory],
       [2.023,end-.14,gun],[R-.033,end-.14,steel],[R,end-.107],[R,end-.041,ash],
-      [R-.03,end-.018],[1.926,end-.018,seal],[1.913,end],[1.812,end]],lead,short ? 96 : 144);
-    band(k,g,1.971,1.998,shoulder-.005,shoulder+.024,steel);
+      [R-.03,end-.018],[1.926,end-.018,seal],[1.913,end],[1.812,end]],lead,short ? 80 : 82);
+    band(k,g,1.971,1.998,shoulder-.005,shoulder+.024,steel,64);
     if (!short) {
-      band(k,g,2.25,2.272,end-.098,end-.062,seal);
+      band(k,g,2.25,2.272,end-.098,end-.062,seal,64);
       // The proud weld is just inside the drilled pitch circle.
-      T(k,M(g,0,0,end-.016),2.041,.012,steel,0,144);
-      around(32,(a,i) => {
+      band(k,g,2.032,2.05,end-.022,end-.011,steel,64);
+      around(16,(a,i) => {
         const h = face(g,a,2.147,end-.018);
         // Flush front nuts sit down in the flange behind the mating plane.
         C(k,M(h,0,0,.002,0,H),0,0,0,.059,.012,ink,0,16);
@@ -254,7 +247,7 @@ function tunnel(k,f,l,short) {
           mark(k,m,0,.122,.009,.128,.029,ivory);
         }
       },.5);
-      around(32,(a,i) => {
+      around(16,(a,i) => {
         const h = M(face(g,a,2.146,end-.141),0,0,0,PI);
         bolt(k,h,0,0,0,.032);
         if (i%4 === 2) {
@@ -268,7 +261,7 @@ function tunnel(k,f,l,short) {
   for (const [a,t] of [[-H,.794],[H,.455],[.71,.072],[PI-.71,.072],[-.38,.096],[PI+.38,.096]]) {
     const g = spin(f,a), wide = t>.4;
     roll(k,g,[[1.87,-shoulder],[1.954,-shoulder],[1.954,shoulder],[1.87,shoulder]],gun,128,-t,t);
-    const count = wide&&!short ? 3 : 1;
+    const count = wide&&!short ? 2 : 1;
     sequence(count,i => {
       const y = span*(i/count-.5), b = y+span/count-.014;
       roll(k,g,[[1.938,y+.007],[1.965,y+.007],[1.987,y+.024],[1.987,b-.023,ash],[1.967,b],[1.938,b]],i===1 ? ash : ivory,128,.012-t,t-.012);
@@ -276,7 +269,7 @@ function tunnel(k,f,l,short) {
     for (const s of signs) {
       const h = M(face(g,s*(t-.014),1.962),0,0,0,H);
       cover(k,h,0,0,.034,span+.016,.06,.076,steel,.016);
-      if (!short) for (const x of [-.89,0,.89]) bolt(k,h,x,0,.034,.013);
+      if (!short) for (const x of [-.89,.89]) bolt(k,h,x,0,.034,.013);
     }
     const h = M(g,1.982,0,0,H);
     if (wide) {
@@ -293,6 +286,7 @@ function tunnel(k,f,l,short) {
     } else {
       cover(k,h,0,0,.054,span,.126,.069,lead);
       cover(k,h,0,0,.066,span*.66,.078,.024,TEAM);
+      rail(k,M(h,0,0,.063),span*.744,safety,.109);
     }
   }
   if (!short) {
@@ -308,8 +302,8 @@ function passage(k,f,l,short) {
   const end = l/2, length = l-(short ? .24 : .42);
   for (const z of short ? [-end+.066,end-.066] : [-end+.12,0,end-.12]) {
     const g = M(f,0,0,z), w = z ? (short ? .05 : .111) : .061;
-    roll(k,g,[[1.773,-w,ash],[1.903,-w],[1.903,w,steel],[1.773,w],[1.746,w-.023,EDGE],[1.746,.019,seal],[1.754,0,steel],[1.746,-.019,EDGE],[1.746,.023-w]],gun,short ? 96 : 144);
-    if (!short) around(32,(a,i) => {
+    roll(k,g,[[1.773,-w,ash],[1.903,-w],[1.903,w,steel],[1.773,w],[1.746,w-.023,EDGE],[1.746,.019,seal],[1.754,0,steel],[1.746,-.019,EDGE],[1.746,.023-w]],gun,short ? 80 : 82);
+    if (!short) around(16,(a,i) => {
       if (sin(a)<-.75) return;
       const h = inward(g,a,1.756);
       cover(k,h,0,0,.029,.114,.133,.036,i%4 ? lead : ash);
@@ -340,7 +334,7 @@ function passage(k,f,l,short) {
     } else {
       const m = inward(g,0,1.827);
       cover(k,m,0,0,.084,length,t*3.1,.105,sin(a)>0 ? FIELD : STRIP);
-      if (sin(a)>0) harness(k,M(m,0,0,.085),length-.032,[seal,safety,ash],short ? 1 : 4);
+      if (sin(a)>0) grip(k,M(m,0,0,.085),length-.187,steel);
       else {
         for (const s of short?[0]:signs) {
           const h = M(m,s*.654,0,.084);
@@ -360,6 +354,7 @@ function passage(k,f,l,short) {
     cover(k,g,0,0,0,2.14,l/n-.016,.057,BOARD,.033);
     for (const s of signs) {
       lock(k,g,s*1.012,l/n*.379,-.009,s*.55);
+      rail(k,M(g,s*.851,0,.014,0,0,H),.418,safety,.063,.015);
       mark(k,g,s*.99,0,.008,.024,l/n-.214,safety);
       for (let j=0;j<6;j++) mark(k,g,s*.771,(j-2.5)*.084,.006,.094,.028,gun,.021);
     }
@@ -385,7 +380,7 @@ function bulk(k,f,w,y0,y1,r,z,Z,c,door) {
   plate(k,f,[box[0],...arc(0,0,r,-t,PI+t,144).reverse(),...box.slice(1)],z,Z,c);
 }
 function wall(k,door) {
-  const y = door ? -.68 : .15, f = M(I,0,y), r = door ? 1.72 : 1.5, cut = door ? 1.42 : 0;
+  const y = door ? -.68 : .15, f = M(I,0,y), r = door ? 1.721 : 1.501, cut = door ? 1.42 : 0;
   bulk(k,f,6.86,-2.1-y,2.1-y,r,-.029,-.011,gun,door);
   bulk(k,f,4.4,-2.091-y,1.719-y,r+.043,-.021,.028,FIELD,door);
   // Separate bearing race, seal seat and keeper plates.
@@ -443,19 +438,19 @@ export const wallRound = k => wall(k,false);
 // pairs both the teeth and the straight seal on the meeting stile.
 export function leaf(k) {
   const root = I.clone().scale(V(1,1,.525));
-  const t = asin(1.42/1.72), port = arc(.795,.466,.249,0,TAU,64);
-  plate(k,root,[[0,-1.42],...arc(0,0,1.72,-t,H,80)],-.031,.031,gun,[port],steel);
-  const border = [[.048,-1.383],[.83,-1.383],...arc(0,0,1.637,-.984,1.541,61)];
-  plate(k,root,border,-.042,.042,ivory,[arc(.795,.466,.299,0,TAU,64)],lead);
+  const t = asin(1.42/1.72), port = arc(.795,.466,.249,0,TAU,48);
+  plate(k,root,[[0,-1.42],...arc(0,0,1.72,-t,H,64)],-.031,.031,gun,[port],steel);
+  const border = [[.048,-1.383],[.83,-1.383],...arc(0,0,1.637,-.984,1.541,48)];
+  plate(k,root,border,-.042,.042,ivory,[arc(.795,.466,.299,0,TAU,48)],lead);
   const lower = [[.083,-1.332],[.814,-1.332],[1.13,-1.043],[1.341,-.785],[1.341,-.609],[.476,-.609],[.083,-.916]];
   plate(k,root,lower,-.05,.05,ash,[],steel);
   for (const s of signs) {
     const f = M(root,0,0,s*.029,0,s<0 ? PI : 0);
-    band(k,f,1.652,1.699,.003,.022,seal,144,s>0 ? -.95 : -H,s>0 ? H : .95);
+    band(k,f,1.652,1.699,.003,.022,seal,96,s>0 ? -.95 : -H,s>0 ? H : .95);
     const p = M(f,.795,s*.466);
-    roll(k,p,[[.239,-.008],[.336,-.008],[.336,.016,steel],[.323,.031],[.271,.031,silver],[.25,.04,seal],[.239,.028]],gun,64);
+    roll(k,p,[[.239,-.008],[.336,-.008],[.336,.016,steel],[.323,.031],[.271,.031,silver],[.25,.04,seal],[.239,.028]],gun,48);
     around(12,a => bolt(k,p,.298*cos(a),.298*sin(a),.031,.013));
-    roll(k,f,[[0,.01],[.388,.01,lead],[.388,.027,steel],[.356,.036],[.308,.036,bronze],[.295,.046,gun],[.202,.046,silver],[.186,.06],[.09,.06,seal],[.077,.046],[0,.046]],ink,72,-H,H);
+    roll(k,f,[[0,.01],[.388,.01,lead],[.388,.027,steel],[.356,.036],[.308,.036,bronze],[.295,.046,gun],[.202,.046,silver],[.186,.06],[.09,.06,seal],[.077,.046],[0,.046]],ink,48,-H,H);
     sequence(12,i => {
       const g = spin(f,(i-5.5)*PI/12);
       cover(k,g,.264,0,.059,.093,.042,.019,bronze,.006);
@@ -463,7 +458,7 @@ export function leaf(k) {
     });
     for (const q of signs) {
       cover(k,f,.027,q*.904,.023,.052,1.024,.033,seal,.009);
-      for (let j=0;j<5;j++) lock(k,f,.122,q*(.479+j*.192),.016,q*.67);
+      for (let j=0;j<3;j++) lock(k,f,.122,q*(.479+j*.384),.016,q*.67);
     }
     // Piston rods slide into two glands and a common end stop.
     const g = M(f,.928,-s*.253,.021,0,0,-s*.278);
@@ -481,8 +476,8 @@ export function leaf(k) {
     zebra(k,f,.669,-s*.826,.023,.779,.126,9);
     label(k,f,.421,-s*1.151,.022,.344,vermilion);
     label(k,f,.52,s*1.219,.014,.337);
-    for (let i=0;i<8;i++) {
-      const m = spin(f,s*(i*.123+.092));
+    for (let i=0;i<5;i++) {
+      const m = spin(f,s*(i*.213+.092));
       lock(k,m,1.55,0,.014,i*.31);
     }
   }
@@ -665,10 +660,16 @@ function blankets(k) {
     }
   }
 }
-export const skinShut = n => k => { backing(k); [radiators,bottles,services,blankets][n](k); };
+export const skinShut = n => k => { backing(k);
+  for(const s of signs){
+    const g=M(I,s*3.171,0,.054);
+    grapple(k,g);
+    for(const a of signs)grip(k,M(g,0,a*1.146,0,0,0,H),1.736,safety,.157);
+  }
+  [radiators,bottles,services,blankets][n](k); };
 
 function skinBore(k,door,roof = false) {
-  const r = roof ? 1.45 : door ? 1.85 : 1.5, y = roof ? 0 : door ? -.68 : .15;
+  const r = roof ? 1.45 : door ? 1.85 : 1.501, y = roof ? 0 : door ? -.68 : .15;
   const f = M(I,0,y), b = roof ? 3.48 : 2.3, cut = door ? 1.62 : 0;
   bulk(k,f,6.96,-b-y,b-y,r,-.12,.011,ash,door);
   for (const s of signs) {
@@ -842,6 +843,7 @@ export function shaftIn(k) {
       for (let i=0;i<9;i++) mark(k,g,(i-4)*.142,t*.029,.055,.026,.057,t<0 ? ash : safety,t*.021);
     }
   }
+  for(const a of [0,PI])grip(k,inward(lift,a,1.518),1.231,safety,.079);
   illuminate(k,'shaftIn');
 }
 
@@ -853,8 +855,8 @@ function junction(k,inside) {
     const f = M(hub,0,0,0,a);
     if (inside) {
       roll(k,f,[[1.721,1.644,steel],[1.769,1.664],[1.866,2.088],[1.748,2.088,EDGE],
-        [1.721,2.039,gun],[1.721,1.944,silver],[1.734,1.922,seal],[1.734,1.812,EDGE]],lead);
-      around(24,(t,i) => {
+        [1.721,2.039,gun],[1.721,1.944,silver],[1.734,1.922,seal],[1.734,1.812,EDGE]],lead,80);
+      around(16,(t,i) => {
         if (sin(t)<-.72) return;
         const g = inward(f,t,1.721,1.865);
         cover(k,g,0,0,.034,.144,.153,.045,i%3===1 ? STRIP : steel);
@@ -862,9 +864,9 @@ function junction(k,inside) {
       },.5);
     } else {
       roll(k,f,[[1.769,1.613,ash],[1.811,1.611],[1.864,1.884,ivory],[1.985,2.004,steel],
-        [1.985,2.119],[1.845,2.119],[1.802,1.828]],lead);
-      band(k,f,1.96,2.002,2.034,2.082,gun);
-      around(20,(t,i) => {
+        [1.985,2.119],[1.845,2.119],[1.802,1.828]],lead,80);
+      band(k,f,1.96,2.002,2.034,2.082,gun,80);
+      around(12,(t,i) => {
         const g = M(face(f,t,1.913,1.934),0,0,0,H);
         cover(k,g,0,0,.093,.233,.153,.112,i%5 ? ash : TEAM);
         bolt(k,g,0,0,.093,.023);
@@ -888,7 +890,8 @@ function junction(k,inside) {
           rod(k,g,[0,s*.129,.115],[0,s*.486,.022],.072,steel);
           bolt(k,g,0,s*.146,.165,.027);
         });
-        label(k,m,0,0,.165,.193,TEAM);
+        if(s>0)grapple(k,M(m,0,0,.165));
+        else grip(k,M(m,0,0,.165),.364);
       }
     }
   });
@@ -896,8 +899,8 @@ function junction(k,inside) {
     const g = M(hub,0,0,0,0,-s*H), end = s>0 ? 2.379 : 1.877;
     if (inside) {
       roll(k,g,[[1.424,1.425],[1.509,1.425],[1.509,end-.008],[1.445,end-.008,steel],[1.424,end-.034,EDGE],
-        [1.424,1.676,silver],[1.448,1.631,gun],[1.448,1.47]],lead);
-      around(24,(a,i) => {
+        [1.424,1.676,silver],[1.448,1.631,gun],[1.448,1.47]],lead,80);
+      around(16,(a,i) => {
         const f = inward(g,a,1.451,1.551);
         cover(k,f,0,0,.021,.104,.23,.041,i%3 ? steel : ash);
         mark(k,f,0,0,.028,.051,.157,i%3 ? gun : safety);
@@ -905,8 +908,8 @@ function junction(k,inside) {
     } else {
       const h = max(end,1.996);
       roll(k,g,[[1.49,1.803],[1.609,1.803,ivory],[1.627,h-.123,steel],[1.668,h-.088],
-        [1.668,h-.028],[1.623,h],[1.49,h]],gun);
-      around(24,(a,i) => {
+        [1.668,h-.028],[1.623,h],[1.49,h]],gun,80);
+      around(16,(a,i) => {
         const m = face(g,a,1.557,h);
         bolt(k,m,0,0,0,.021);
         if (i%4===0) cover(k,m,0,.121,.037,.113,.166,.066,TEAM);
@@ -932,6 +935,7 @@ export function hubIn(k) {
       for (let i=0;i<5;i++) mark(k,g,1.89-i*.079,s*.961,.016,.024,.094,gun,s*.018);
     }
     const m = spin(g,H/2);
+    grip(k,M(m,1.561,0,.017,0,0,H),.648);
     zebra(k,m,1.694,0,0,.263,.236,4);
   });
   illuminate(k,'hubIn');
@@ -977,7 +981,7 @@ function rafter(k,f,outside,narrow) {
     return section.map(([x,h]) => V(x*d,y+d*h*sin(a),z+d*h*cos(a)));
   }
   let p = loop(0);
-  const steps = narrow ? 17 : 31;
+  const steps = narrow ? 12 : 21;
   sequence(steps,i => {
     const q = loop((i+1)*(narrow ? .965 : 1.425)/steps);
     for (let j=0;j<p.length;j++) {
@@ -1036,12 +1040,13 @@ export function domeOut(k) {
     const p = M(g,0,-1.806,3.443);
     louvre(k,p,.894,.43,7);
     grip(k,M(g,0,.87,3.481),.721,safety,.122);
+    grapple(k,M(g,0,-1.47,3.447));
     // Receiver horns point up and out through the eave.
     const antenna = M(g,0,.931,3.532,0,.326);
     roll(k,up(antenna),[[0,-.091],[.156,-.091],[.132,.136],[.064,.217],[.04,.531],[.031,.54],[.021,.891],[0,.917]],steel,24);
     for (const y of [.264,.334,.404]) C(k,antenna,0,y,0,.112,.024,bronze);
   });
-  around(48,a => {
+  around(24,a => {
     const f = M(face(base,a,3.013,-2.323),0,0,0,PI);
     bolt(k,f,0,0,0,.031);
     mark(k,f,.731,0,.009,1.228,.021,gun);
@@ -1088,6 +1093,8 @@ export function domeIn(k) {
       rod(k,m,[s*.422,.17,.036],[s*.422,.725,.161],.024,silver);
     }
     grip(k,M(m,0,.724,.157),.851,safety,.065);
+    grip(k,M(g,0,.183,3.368,PI,0,H),1.142);
+    rail(k,M(spin(base,a+H/2),1.662,0,-2.085,0,0,H),.812,steel,.072);
     const h = M(g,0,.809,3.333,PI);
     cover(k,h,0,0,.047,.922,.292,.138,FIELD);
     label(k,m,0,-.217,.083,.28);
@@ -1098,14 +1105,14 @@ export function domePortal(k) {
   const f = hub;
   // The door cuts a curved sector out of the drum. Cut the web right
   // through to the sill so the two lower jambs never cross the walkway.
-  bulk(k,f,3.913,-1.42,1.81,1.72,2.881,3.013,lead,true);
+  bulk(k,f,3.913,-1.42,1.81,1.721,2.881,3.013,lead,true);
   for (const s of signs) {
     const g = M(f,s*1.928,.084,2.912);
     pad(k,g,0,0,0,.145,3.004,.253,steel,.052);
     cover(k,M(g,0,0,-.096,PI),0,0,.086,.155,2.846,.116,EDGE);
   }
-  roll(k,f,[[1.72,2.814,ash],[1.801,2.814,EDGE],[1.876,2.849],[1.911,2.955,ivory],[1.911,3.405,steel],
-    [1.954,3.466],[1.954,3.58],[1.72,3.58,lead],[1.72,3.186,ash],[1.726,3.144,seal],[1.726,2.907]],gun,144,0,TAU,1.42);
+  roll(k,f,[[1.721,2.814,ash],[1.801,2.814,EDGE],[1.876,2.849],[1.911,2.955,ivory],[1.911,3.405,steel],
+    [1.954,3.466],[1.954,3.58],[1.721,3.58,lead],[1.721,3.186,ash],[1.726,3.144,seal],[1.726,2.907]],gun,144,0,TAU,1.42);
   around(40,(a,i) => {
     if (sin(a)<-.711) return;
     const g = M(face(f,a,1.794,2.826),0,0,0,PI);
@@ -1123,6 +1130,7 @@ export function domePortal(k) {
     louvre(k,M(h,0,0,.062),.453,.322,6);
     label(k,h,0,-.19,.067,.201);
   }
+  for(let i=-3;i<=3;i++)grip(k,M(spin(f,i*.547),0,1.828,2.822,PI),.76);
   illuminate(k,'domePortal');
 }
 
@@ -1150,6 +1158,8 @@ export function strut(k) {
       rod(k,g,p,q,.039,i ? ivory : gold);
     }
     const h = M(g,.293,0,0,H);
+    for(const s of signs)grip(k,M(g,.508,0,s*.627,H),.974,safety,.047);
+    grapple(k,M(g,.497,0,0,H));
     if (i===0) harness(k,h,2.652,[safety,seal,aqua],3);
     else rod(k,h,[-1.339,0,0],[1.339,0,0],.044,bronze);
     for (const z of [-1.158,1.158]) rod(k,g,[.214,0,z],[.46,0,z],.05,steel);
@@ -1250,6 +1260,8 @@ export function solarHub(k) {
     roll(k,g,[[0,.467],[.229,.467],[.229,2.884,steel],[.353,3.051],[.353,3.427,ash],
       [.294,3.5],[0,3.5]],gun,36);
     band(k,g,.347,.381,3.128,3.251,TEAM,32);
+    if (!(i%2))grapple(k,M(g,0,.224,1.572,0,-H));
+    grip(k,M(g,0,-.214,2.09,0,H,H),1.336);
     if (i%2) {
       roll(k,g,[[.215,.689],[.542,.689,ash],[.542,1.071,steel],[.478,1.272],[.215,1.272]],lead,48);
       around(16,t => bolt(k,face(g,t,.396,1.272),0,0,0,.024));

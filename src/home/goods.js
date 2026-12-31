@@ -2,9 +2,10 @@
 // The same fasteners, radial deck sockets and two-shot mouldings recur at
 // different scales. Colour belongs to the removable part of each assembly.
 import { BufferGeometry, Float32BufferAttribute, Quaternion, CatmullRomCurve3, TubeGeometry, SphereGeometry } from 'three';
-import { I, V, M, H, PI, TAU, signs, sequence, C, O, T, ring, pad, disc, stud, inset, vent,
-  dial, cyan, mint, amber, white, red, blue } from '../station/rooms/instruments.js';
-import { turned, loom, strip } from '../station/rooms/research.js';
+import { I, V, M, H, PI, TAU, signs, sequence, B, C, O, T, ring, pad, disc, stud, inset, vent,
+  cyan, mint, amber, white, red, blue } from '../station/rooms/instruments.js';
+import { turned, rail, brace, net, sleeve, belt } from './restraints.js';
+import { loom, strip } from '../station/rooms/research.js';
 import { of, PAINT, SATIN, METAL, POWDER, RUBBER, SOFT, CLOTH, CERAMIC, GLASSY } from '../station/surface.js';
 import * as Flora from '../station/flora.js';
 import { TEAM } from '../versus/forge.js';
@@ -13,7 +14,8 @@ const { sin, cos, sqrt, min, max, abs } = Math;
 const ice = of(POWDER,0xdbe3e3), pearl = of(CERAMIC,0xf5f4ec), ash = of(SATIN,0x879baa),
   titanium = of(METAL,0xbccbd3), gun = of(SATIN,0x364859), ink = of(POWDER,0x182634),
   rubber = of(RUBBER,0x0d151e), gel = of(SOFT,0x263645), cloth = of(CLOTH,0xc0cdd1),
-  glass = of(GLASSY,0x092033), orange = of(PAINT,0xff682b), weave = of(CLOTH,TEAM), reef = 0x188ca5, warm = 0xffe2b8;
+  glass = of(GLASSY,0x092033), orange = of(PAINT,0xff682b), weave = TEAM, reef = 0x188ca5, warm = 0xffe2b8;
+const strapBlue=of(CLOTH,0x365679), root=I;
 const up = (f,x=0,y=0,z=0) => M(f,x,y,z,0,-H);
 const spin = (f,a) => M(f,0,0,0,0,0,a);
 const scale = (f,x,y=x,z=x) => f.clone().scale(V(x,y,z));
@@ -102,14 +104,15 @@ function tag(k,f,w=.13,c=orange){
   inset(k,f,-w*.31,0,.011,w*.19,w*.19,c);
   sequence(3,i=>inset(k,f,w*.09,(1-i)*w*.065,.011,w*(.5-.09*i),w*.03,ice));
 }
-function grip(k,f,w,c=titanium,d=.059){
-  const x=w/2;
-  for(const s of signs) disc(k,f,s*x,0,0,.028,.019,ink,18);
-  pipe(k,f,[[-x,0,0],[-x,0,d*.64],[-x+.026,0,d],[x-.026,0,d],[x,0,d*.64],[x,0,0]],.013,c,20,10);
+const grip=rail;
+function dial(k,f,a,c){
+  wheel(k,f,.021,.054,.042,gun,16);
+  wheel(k,f,.057,.043,.039,c,18);
+  inset(k,up(M(f,0,0,0,a),0,.078,.024),0,0,0,.009,.028,ice);
 }
 function monitor(k,f,w,h,c=cyan){
   pad(k,f,0,0,-.015,w,h,.044,gun,.024);
-  face(k,f,0,0,.009,w-.018,h-.018,.016,glass,.018);
+  pad(k,f,0,0,.009,w-.018,h-.018,.016,glass,.018);
   const a=M(f,-w*.23,0,.023),r=min(w*.16,h*.34);
   T(k,a,r,.005,reef,0,32); T(k,spin(a,.45),r*.76,.006,c,1.15,20,PI*1.35);
   disc(k,a,0,0,.005,r*.26,.01,c,20,1);
@@ -131,78 +134,139 @@ function dock(k,f,r){
     else inset(k,m,0,0,.005,r*.23,.012,orange);
   });
 }
-function spar(k,f,h,r){
-  dock(k,f,r);
-  const reach=min(r*.65,(h-.054)*.692);
-  const path=rows(9,(i,t)=>[.054+(h-.054)*t,-4*reach*t*(1-t)]);
-  flex(k,f,path,r*.73,.076,ice);
-  for(const s of signs) flex(k,M(f,s*r*.355,.008),path,.018,.048,gun);
-  wheel(k,f,h,r*.7,.056,ink);
-  wheel(k,f,h+.025,r*.8,.027,ash);
-}
-
 export const NAMES = {
-  throne: "Commander's seat", chandelier: 'Light cluster', fireplace: 'Plasma hearth',
+  throne: 'Flight harness', chandelier: 'Light cluster', fireplace: 'Plasma hearth',
   piano: 'Synthesizer console', shelf: 'Data and book rack', chest: 'Cargo case',
-  rug: 'Deck mat', painting: 'Living picture', catbed: 'Cat capsule', fountain: 'Zero-g fountain',
-  statue: 'First spacewalk', jukebox: 'Music station', bath: 'Immersion pod', banner: 'Mission banner',
-  kitchen: 'Galley', bar: 'Refreshment bar', bunk: 'Stacked berths', hammock: 'Sleep sling'
+  rug: 'Deck mat', painting: 'Living picture', catbed: 'Cat capsule', fountain: 'Water loop',
+  statue: 'First spacewalk', jukebox: 'Music station', bath: 'Air bath', banner: 'Mission banner',
+  kitchen: 'Galley', bar: 'Drink and meal station', bunk: 'Stacked berths', hammock: 'Sleep sling'
 };
 
+// The saddle is open at the front. Pull the two cuffs out to release.
 function seat(k,w,h,d,y,places,arms,command=false){
-  const small=!arms, span=(w-(arms ? .31 : .028))/places, z=small?-.151:command?-.257:-.3;
-  const base=y-.142, top=h-y, back=M(I,0,y-.055,z,0,command||small?-.119:-.17);
-  if(places>1) for(const s of signs) spar(k,M(I,s*w*.285),base-.067,.218);
-  else spar(k,I,base-.067,small ? .207:command ? .385 : .306);
-  hull(k,M(I,0,base),[[-.06,w*.78,d*.75,.11],[-.038,w-.055,d-.044,.11],[.005,w,d,.108],[.047,w-.006,d-.01,.11]],ice);
-  flat(k,I,0,base+.048,0,w-.027,.043,d-.037,ink,.11);
-  const width=span*places+.018;
-  pad(k,back,0,top*.47,-.02,width,top+.097,.093,ice,.11);
-  pad(k,back,0,top*.47,.019,width-.029,top+.065,.058,ink,.096);
-  const rear=M(back,0,top*.48,-.076,PI);
-  pad(k,rear,0,0,0,width*.77,top*.62,.04,gun,.069);
-  vent(k,rear,0,top*.096,.021,min(.34,width*.5),.084,4);
-  tag(k,M(rear,0,-top*.16,.023));
-  sequence(places,i=>{
-    const x=(i+.5-places/2)*span;
-    pillow(k,up(I,x,y-.054,(z+d/2)/2),span-.012,d/2-z-.012,.108,weave);
-    const count=command?5:2, step=(top-.028)/count;
-    sequence(count,j=>{
-      const head=command&&j===4;
-      pillow(k,M(back,x,.066+(j+.5)*step,head ? .133 : .092),span*(head ? .72 : .957),step-.013,head ? .197 : .12,weave,.077);
-    });
+  const gap=w/places;
+  flat(k,I,0,.03,0,w-.025,.06,d-.02,gun,.075);
+  flat(k,I,0,.061,0,w-.069,.013,d-.063,ink,.044);
+  for(const s of signs)for(const t of signs)lock(k,up(I,s*(w/2-.063),.067,t*(d/2-.059)),.012);
+  for(let i=0;i<places;i++){
+    const f=M(I,(i+.5-places/2)*gap),a=min(.64,gap-.075),z=-d*.34;
+    pad(k,f,0,y/2,z,a*.48,y,.087,ice,.052);
+    vent(k,f,0,y*.46,z+.047,a*.33,.103,5);
+    flat(k,f,0,y-.09,0,a,.068,d*.4,gun);
     for(const s of signs){
-      const a=x+s*(span/2-.055);
-      // Two stitched channels parallel to the foam edges.
-      const seam=up(I,x+s*(span/2-.087),y+.0045,d*.235);
-      inset(k,seam,0,0,0,.005,d*.331,gel);
-      sequence(10,j=>inset(k,seam,-s*.01,(j-4.5)*d*.031,0,.004,.007,cloth));
-      face(k,back,a,.044,.14,.05,.106,.032,gel,.015);
-      face(k,back,a,.072,.16,.038,.03,.013,orange,.007);
-      if(command){
-        pad(k,back,s*.354,.595,.115,.111,1.034,.23,gel,.054);
-        pad(k,M(back,s*.242,.59,.197,0,0,-s*.057),0,0,0,.058,.98,.024,gun);
-        face(k,back,s*.254,.81,.218,.076,.085,.025,titanium);
-        inset(k,back,s*.254,.81,.236,.045,.02,rubber);
-        pad(k,M(back,s*.345,1.193,.117,-s*.32),0,0,0,.127,.258,.25,ice,.056);
+      const x=s*(a*.5-.034);
+      rod(k,f,[x,.065,z],[x,y-.071,0],.025,titanium);
+      rod(k,f,[x,.054,z],[x,.104,z+.014],.042,gun);
+      rod(k,f,[x,y-.086,0],[x,y-.087,d*.193],.027,gun);
+      if(places>1)disc(k,f,x,y-.085,.019,.043,.042,gun,14);
+      else hinge(k,M(f,x,y-.085,.009),.043);
+      pillow(k,up(f,s*a*.23,y-.041,.014),a*.426,d*.396,.082,weave,.064);
+      pipe(k,f,[[x,y-.08,.012],[x,y+.025,.012],[x*.69,min(h-.045,y+.111),.023],[x*.21,min(h-.045,y+.096),.046]],.02,orange);
+      if(h-y>.09)rod(k,f,[x*.72,min(y+.098,h-.039),.023],[x*.2,min(y+.091,h-.039),.046],.036,gel);
+      rail(k,up(f,s*a*.23,.065,d*.298),a*.29,orange,.079,.012);
+    }
+    if(h-y>.18){
+      pad(k,f,0,(y+h)/2,z,a,h-y,.096,ice,.067);
+      pillow(k,M(f,0,(y+h)/2,z+.065),a*.88,h-y-.04,.088,weave);
+      belt(k,M(f,0,y+.151,z+.123),a*.88);
+      for(const s of signs){
+        B(k,f,s*a*.366,(y+h)/2,z+.112,.019,h-y-.111,.012,gel);
+        B(k,f,s*a*.366,h-.093,z+.122,.041,.067,.018,ash);
       }
     }
-  });
-  for(const s of signs){
-    const x=s*(w/2-(arms ? .078 : .027));
-    flex(k,M(I,s*(width/2-.039)),[[base+.01,z+.15],[base+.035,z],[y+.033,z-.039],[y+top*.56,z-(small ? .057 : .077)]],.057,.069,gun);
-    if(arms) rod(k,I,[s*(width/2-.03),y-.047,z+.017],[s*(w/2-.035),y-.047,z+.017],.048,gun);
-    hinge(k,M(I,s*(w/2-.043),y-.047,z+.017,s*H),small ? .042 : .069);
-    if(!arms) continue;
-    const a=M(I,x,y,0);
-    flex(k,a,[[-.093,-.24],[.035,-.228],[.147,-.126],[.18,.106],[.18,.32]],.119,.09,ice);
-    flat(k,a,0,.196,.044,.153,.057,.653,ink);
-    pillow(k,up(a,0,.239,command?-.047 : .021),.146,command ? .437 : .562,.079,gel,.071);
-    if(command) {
-      monitor(k,scale(M(a,0,.272,.289,0,-1.06),.63),.219,.277,s>0?mint:cyan);
-      strip(k,M(a,0,.195,.37),.132,cyan,1);
-    } else tag(k,up(a,0,.229,.327),.089);
+    if(arms)for(const s of signs){
+      if(i!==(s<0?0:places-1))continue;
+      const x=s*(gap/2-.055);
+      rod(k,f,[s*a*.37,y-.083,0],[x,y+.183,z],.032,gun);
+      pad(k,f,x,y+.168,z,.08,.297,.082,gun);
+      rail(k,M(f,x,y+.165,z,0,0,H),.204,titanium,d*.53);
+      rod(k,f,[x,y+.267,z+d*.144],[x,y+.267,z+d*.442],.033,gel);
+    }
+    if(command){
+      for(const s of signs){
+        pad(k,M(f,s*.165,y+.794,z+.13,0,0,-s*.105),0,0,0,.076,1.022,.035,strapBlue);
+        hinge(k,M(f,s*.215,h-.067,z+.135),.045);
+        const g=M(f,s*.406,1.063,z,-s*.48,-.3);
+        pad(k,g,0,0,0,.253,.367,.117,gun,.062);
+        monitor(k,M(g,0,0,.081),.22,.291);
+      }
+      belt(k,M(f,0,y+.41,z+.164),.57);
+      pillow(k,M(f,0,h-.136,z+.142),.364,.217,.132,gel);
+    }
   }
+}
+
+function drink(k,f,c){
+  // The bottle snaps into a spring collar. The tube ends in a bite valve.
+  C(k,f,0,.134,0,.073,.221,c);
+  for(const y of [.041,.229,.256])C(k,f,0,y,0,.078,.024,gun);
+  C(k,f,0,.273,0,.048,.024,ice);
+  pipe(k,f,[[0,.274,0],[0,.331,.008],[.013,.35,.069],[.018,.35,.115]],.009,titanium);
+  rod(k,f,[.018,.35,.095],[.018,.35,.141],.014,orange);
+  for(const y of [.057,.191]){
+    C(k,f,0,y,0,.079,.026,titanium);
+    flat(k,f,0,y,-.09,.092,.026,.13,gun);
+  }
+  tag(k,M(f,0,.128,.074),.084);
+}
+export function service(k,f,w){
+  pad(k,f,0,0,-.013,w,.567,.172,ink,.06);
+  for(const s of signs){
+    const g=M(f,s*w*.264);
+    pad(k,g,0,0,.061,w*.444,.475,.062,ash,.043);
+    if(s<0){
+      pad(k,g,0,.023,.104,w*.394,.321,.05,glass,.042);
+      for(let j=-1;j<2;j++)inset(k,g,0,.02+.075*j,.131,w*.3,.013,amber,.75);
+      latch(k,scale(M(g,w*.177,0,.13),.71));
+      vent(k,g,0,-.182,.096,w*.291,.05,3);
+    }else{
+      for(const a of signs)drink(k,M(g,a*w*.098,-.215,.214),a>0?reef:ice);
+      strip(k,M(g,0,.201,.111),w*.308,warm,1);
+    }
+  }
+}
+function meal(k,w,h,d,round=false){
+  const y=h-.049;
+  if(round)rotary(k,.582,y);
+  else{
+    top(k,I,w,y,d);
+    casing(k,I,w*.48,y-.09,d*.43,gun);
+    for(const s of signs){
+      const m=M(I,0,0,0,s===1?0:PI);
+      rail(k,M(m,0,.123,d*.198),w*.431,titanium,d*.22,.022);
+      rail(k,M(m,0,y-.081,d*.43),w*.544,orange,d*.046,.013);
+      vent(k,m,0,y*.47,d*.22,w*.215,h*.116);
+    }
+  }
+  around(round?4:2,a=>{
+    const f=M(I,0,y,0,a),z=d*.263,b=round?.38:w*.474;
+    flat(k,f,0,.005,z,b,.01,d*.226,gel,.044);
+    for(const s of signs){
+      const g=up(f,s*b*.41,.011,z);
+      disc(k,g,0,0,0,.035,.01,gun,20);
+      disc(k,g,0,0,.007,.024,.01,ash,20);
+      face(k,g,-s*.031,0,.02,.094,.035,.014,orange);
+    }
+  });
+}
+function terminals(k){
+  casing(k,M(I,0,0,-.193),1.338,.589,.321,TEAM);
+  brace(k,M(I,0,0,-.05),.78,.498,.318);
+  const g=M(I,0,.696,.084,0,.289);
+  flat(k,g,0,0,0,1.58,.096,.48,ice);
+  keyboard(k,M(g,0,.044,.032));
+  for(const s of signs){
+    const m=M(I,s*.49);
+    rod(k,m,[0,.443,-.231],[0,1.002,-.279],.049,gun);
+    hinge(k,M(m,0,.845,-.26));
+    loom(k,m,[[.049,.5,-.211],[.09,.788,-.274],[.057,1.025,-.333],[0,1.022,-.266]],.012,orange);
+    rail(k,M(g,s*.649,.045,0,0,-H,H),.25,orange,.066);
+    belt(k,scale(M(g,s*.292,.099,.026,0,-H,H),.67),.343);
+    monitor(k,M(m,s*.03,.986,-.179,-s*.41,-.193),.443,.332,s<0?cyan:mint);
+    vent(k,g,s*.48,0,.244,.234,.056,3);
+  }
+  monitor(k,M(I,0,.985,-.259,0,-.193),.689,.399);
+  pad(k,I,0,.948,-.322,1.029,.183,.098,gun);
 }
 
 // Feedstock travels from the two side cassettes through flexible returns
@@ -269,17 +333,11 @@ function top(k,f,w,y,d,c=TEAM){
     for(let i=0;i<4;i++)inset(k,g,.043+i*.032,0,.025,.02,.009,i?ash:mint,i?0:1);
   }
 }
-function trestle(k,f,w,y,d){
-  for(const s of signs){
-    const m=M(f,s*w*.31);
-    spar(k,m,y-.124,min(.225,d*.31));
-    flat(k,m,0,y-.103,0,.26,.055,d*.71,ink);
-    for(const t of signs) hinge(k,M(m,0,y-.143,t*d*.235,0,H),.039);
-  }
-  flat(k,f,0,y-.119,0,w*.71,.081,.167,ash);
-}
+
 function rotary(k,r,y){
   dock(k,I,r*.59);
+  loop(k,I,.18,r*.739,.021,titanium);
+  around(4,a=>rod(k,M(I,0,0,0,a),[0,.168,.104],[0,.18,r*.739],.017,gun));
   turned(k,I,[[0,.056],[.16,.056],[.157,.092],[.108,.164],[.098,y-.202],[.206,y-.115],[0,y-.115]],ice,48);
   wheel(k,I,.296,.107,.213,gun);
   for(const h of [.185,.406])loop(k,I,h,.107,.012,titanium);
@@ -296,69 +354,86 @@ function rotary(k,r,y){
 function keyboard(k,f){
   flat(k,f,0,.017,0,.586,.045,.182,ink);
   sequence(4,j=>sequence(14,i=>{
-    flat(k,f,(i-6.5)*.039,.044,(j-1.5)*.038,.035,.019,.032,i===13?orange:j===0?ash:gun,.005);
+    B(k,f,(i-6.5)*.039,.044,(j-1.5)*.038,.035,.019,.032,i===13?orange:j===0?ash:gun);
     inset(k,up(f,(i-6.5)*.039,.059,(j-1.5)*.038),0,0,0,.013,.005,white);
   }));
 }
 
-// Berths. The restraint bands pass over the duvet and end in cam buckles
-// on the tray. A second tray clips to the same head and foot bulkheads.
-function berth(k,double=false,bunk=false){
-  const w=double?1.9:1.1,d=double?2.15:2.1,h=double?1.1:bunk?1.9 : .9, y=bunk ? .45 : .55;
-  flat(k,I,0,.044,0,w-.166,.088,d-.237,rubber,.145);
-  flat(k,I,0,y/2-.076,0,w-.21,y-.194,d-.278,gun,.148);
+// Horizontal units attach to the head bulkhead and to a pair of deck tracks.
+function berth(k,double=false,bunk=false,sling=false){
+  const w=double?1.9:sling?.9:1.1,h=double?1.1:bunk?1.9:sling?1.3:.9,d=sling?2.6:double?2.15:2.1;
+  pad(k,I,0,h/2,.058-d/2,w,h,.116,ice,.091);
   for(const s of signs){
-    const g=M(I,s*(w/2-.107),y/2-.034,0,s*H);
-    pad(k,g,0,0,0,1.446,y-.319,.064,ash,.06);
-    vent(k,g,-.422,0,.034,.331,.089,4);
-    tag(k,M(g,.496,0,.035));
-    grip(k,M(g,0,0,.033),.245);
+    const x=s*(w/2-.059);
+    flat(k,I,x,.031,0,.11,.062,d-.022,gun);
+    pad(k,I,x,h/2,d/2-.062,.105,h,.114,ice);
+    rail(k,M(I,x,h*.55,d/2-.038,0,0,H),h*.58,orange,.026,.011);
+    for(const a of signs)disc(k,I,x,h*(.5+a*.404),d/2-.007,.034,.012,gun,14);
   }
-  const m=M(I,0,0,.067-d/2);
-  pad(k,m,0,h/2+.028,0,w,h-.056,.134,ice,.12);
-  for(const Y of bunk?[y,1.47]:[y]){
-    const f=M(I,0,Y);
-    flat(k,f,0,-.183,.006,w,.158,d-.012,ice,.12);
-    flat(k,f,0,-.134,0,w+.011,.029,d+.011,ink,.12);
-    flat(k,f,0,-.085,.06,w-.1,.108,d-.222,cloth,.09);
-    pillow(k,up(f,0,-.049,.276),w-.102,1.418,.098,weave);
-    flat(k,f,0,-.009,-.358,w-.139,.044,.127,ice);
-    for(const z of [-.173,.079,.328,.578]) inset(k,up(f,0,.005,z),0,0,0,w-.216,.006,gel);
-    flat(k,f,0,-.048,.784,w-.068,.122,.079,gun,.018);
-    for(const s of signs){
-      const a=M(f,s*(w/2-.039),-.043,.784,s*H);
-      pad(k,a,0,0,0,.096,.178,.028,ink);
-      face(k,a,0,0,.021,.077,.057,.024,orange);
-      lock(k,M(a,0,-.053,.014));
-    }
-    const b=M(m,0,Y);
-    pad(k,b,0,.082,.068,w-.121,.407,.084,gel,.083);
+  for(const y of bunk?[.208,1.148]:[sling?.35:.295]){
+    B(k,I,0,y,d/2-.106,w-.11,.072,.089,gun);
     for(const x of double?[-.444,.444]:[0]){
-      pillow(k,M(f,x,.025,-.659,0,-H-.127),.775,.432,.172,cloth,.12);
-      strip(k,M(b,x,.237,.108),.488,warm,1.12);
+      const f=M(I,x,y,.026);
+      sleeve(k,up(f),weave);
+      const g=M(f,0,.196,d/2-.152);
+      pad(k,g,0,0,0,.785,.42,.109,ice,.074);
+      pad(k,g,0,0,.049,.714,.337,.044,gun,.067);
+      vent(k,g,-.111,0,.075,.36,.176,6);
+      tag(k,M(g,.196,.035,.073),.185);
+      rail(k,M(g,.171,-.069,.068),.162,orange,.037,.012);
+      for(const s of signs){
+        const m=M(f,s*.395);
+        rod(k,m,[0,0,-d*.47],[0,0,d*.46],.028,titanium);
+        for(const z of [-.742,.73])rod(k,m,[0,0,z],[0,-y+.035,z],.024,gun);
+      }
     }
-    strip(k,M(f,0,-.198,d/2),w*.56,mint,1);
-  }
-  if(!bunk) for(const s of signs){
-    const g=M(m,s*(w/2-.072),y+.033,.104);
-    hinge(k,g,.049);
-    flex(k,g,[[-.13,-.04],[-.045,.011],[.11,.025],[.209,.09]],.068,.046,ash);
-    const lamp=M(g,0,.204,.102,0,H);
-    wheel(k,lamp,0,.053,.08,gun);
-    loop(k,lamp,.03,.051,.006,titanium);
-    C(k,lamp,0,.041,0,.037,.009,warm,1.3,36);
-  }
-  if(bunk){
     for(const s of signs){
-      pad(k,I,s*.469,.993,.974,.124,1.806,.136,ice,.05);
-      rod(k,I,[s*.484,1.699,-.964],[s*.484,1.699,s>0 ? .258 : .961],.027,titanium);
-      if(s>0) for(const z of [.261,.893]) rod(k,I,[.503,.076,z],[.503,1.735,z],.029,gun);
-      for(const Y of [.264,1.286,1.695])hinge(k,M(I,s*.511,Y,.973,s*H));
+      const x=s*(w/2-.075);
+      rod(k,I,[x,y,-d/2+.065],[x,y,d/2-.061],.029,gun);
+      rail(k,M(I,x,y,-.118,s*H,0,0),1.203,orange,.051);
     }
-    sequence(6,i=>rod(k,I,[.502,.172+i*.24,.25],[.502,.172+i*.24,.897],.024,ash));
-    grip(k,M(I,0,1.703,.973),.89);
-    rod(k,I,[-.467,1.703,.97],[.467,1.703,.97],.036,gun);
-    for(const s of signs)pad(k,I,s*.47,1.596,-.334,.046,.23,1.207,gun);
+  }
+  if(!sling){
+    flat(k,I,0,h-.045,.324-d/2,w-.012,.088,.631,ice,.103);
+    for(const s of signs)pad(k,I,s*(w/2-.049),h/2,.288-d/2,.086,h-.027,.561,gun);
+    for(const x of double?[-.444,.444]:[0])strip(k,M(I,x,h-.091,.487-d/2,0,H),.573,warm,1.19);
+  }
+  if(sling){
+    for(const s of signs)for(const t of signs)
+      rod(k,I,[s*.359,.418,t*.929],[s*.382,1.168,t*1.231],.024,orange);
+    net(k,M(I,0,.926,-1.207),.657,.369);
+  }
+}
+function cocoon(k,f,w,h,d){
+  const a=w*.477;
+  hull(k,f,[[0,w*.84,d*.84,a*.88],[.078,w,d,a],[h-.092,w,d,a],[h,w*.84,d*.84,a*.88]],ice,false,10);
+  for(const s of signs){
+    const g=M(f,0,h/2+s*(h*.5-.124),0);
+    flat(k,g,0,0,0,w+.019,.085,d+.019,gun,a);
+    flat(k,g,0,0,0,w+.023,.041,d+.023,TEAM,a);
+    for(let i=-3;i<=3;i++){
+      const m=M(g,0,-s*.108,0,i*.264);
+      pad(k,m,0,0,d*.495,.144,.082,.026,ink);
+      for(let j=-1;j<=1;j++)inset(k,m,0,j*.018,d*.495+.014,.102,.008,cyan,j?0:.8);
+    }
+  }
+  const g=M(f,0,h/2,d/2-.036);
+  pad(k,g,0,0,0,w*.634,h-.573,.101,gun,.138);
+  pad(k,g,0,0,.033,w*.576,h-.614,.072,TEAM,.116);
+  pad(k,g,0,h*.127,.069,w*.45,h*.231,.035,glass,.108);
+  for(let i=-2;i<=2;i++){
+    const x=i*.067;
+    inset(k,g,x,h*.124,.088,.008,h*(.12-.018*abs(i)),reef);
+    for(const s of signs)inset(k,spin(M(g,x+s*.009,h*.068+.009*h*abs(i),.089),-s*.54),0,0,0,.007,.038,cyan);
+  }
+  rail(k,M(g,w*.212,-.158,.071,0,0,H),.242,orange,.052);
+  vent(k,g,0,-h*.222,.071,w*.32,.113);
+  tag(k,M(g,-.062,-.117,.071));
+  for(const s of signs){
+    const m=M(f,s*w*.414,h*.5,d*.263,s*.55);
+    pad(k,m,0,0,0,.122,h*.68,.066,gun);
+    rail(k,M(m,0,0,.031,0,0,H),h*.54,orange,.069);
+    hinge(k,M(g,-w*.273,h*.184*s,.044),.042);
   }
 }
 
@@ -394,6 +469,7 @@ function door(k,f,w,h,c,s=1){
   if(h>.56)vent(k,f,0,-h*.31,.078,w*.58,min(.124,h*.18));
 }
 function locker(k,food){
+  const I=scale(root,.951,1,food?.898:.877);
   const [w,h,d]=food?[.75,1.85,.7]:[.9,1.95,.5],z=d/2-.146;
   casing(k,M(I,0,0,-.043),w,h,d-.141,ice);
   for(const s of signs){
@@ -416,12 +492,6 @@ function locker(k,food){
     sequence(3,i=>inset(k,m,s*.077,.322-i*.042,.081,.164,.021,i===0?ice:gun));
     for(const t of signs) hinge(k,M(I,s*.41,1+t*.611,-.091,s*H),.043);
   }
-}
-function faucet(k,f){
-  wheel(k,f,.019,.055,.052,gun);
-  pipe(k,f,[[0,.03,0],[0,.263,0],[0,.312,.046],[0,.311,.172],[0,.243,.207]],.022,titanium,24,16);
-  C(k,f,0,.251,.207,.027,.049,gun);
-  for(const s of signs) dial(k,scale(M(f,s*.123,.014,0),.74),s,s<0?blue:red);
 }
 
 // Closed inner and outer walls, with a continuous rolled rim.
@@ -446,6 +516,7 @@ function lens(k,f,r){
   loop(k,f,.077,r*.871,.006,titanium);
 }
 function taskLamp(k,tall){
+  const I=scale(root,1,1,tall?1:.974);
   const r=tall ? .224 : .136;
   wheel(k,I,.019,r,.038,gun);
   wheel(k,I,.041,r*.88,.023,TEAM);
@@ -471,7 +542,8 @@ function planter(k,f,r,h){
   wheel(k,f,h*.086,.795*r,h*.172,rubber,n);
   turned(k,f,[[r*.758,h*.124],[r*.88,h*.23],[r,h*.795],[r*.993,h*.872],[r*.94,h*.95],[r*.88,h*.95]],TEAM,n);
   wheel(k,f,h*.951,r*.905,.039,ink,n);
-  Flora.substrate(k,M(f,0,h*.951+.019),r*.833,22);
+  wheel(k,f,h*.951+.017,r*.819,.018,rubber);
+  around(4,a=>rail(k,up(M(f,0,0,0,a),0,h*.951+.019,r*.626),r*.402,ash,.022,.007));
   loop(k,f,h*.974,r*.875,.013,titanium);
   loop(k,f,h*.29,r*.896,.009,gun);
   around(3,a=>{
@@ -487,7 +559,7 @@ function oval(k,f,x,y,z,w,h,d,c,n=12,e=0){
   k.put(new SphereGeometry(1,n,Math.ceil(n*.54)),scale(M(f,x,y,z),w,h,d),c,e);
 }
 function fish(k,f,c){
-  oval(k,f,0,0,0,.131,.078,.042,c,16);
+  oval(k,f,0,0,0,.131,.078,.042,c,12);
   oval(k,f,-.049,0,0,.018,.076,.044,ice);
   for(const s of signs){
     oval(k,f,.066,.016,s*.032,.017,.017,.01,ink,8);
@@ -497,6 +569,7 @@ function fish(k,f,c){
   }
 }
 function reefTank(k,big){
+  const I=scale(root,1,1,.936);
   const [w,h,d]=big?[3,2.4,.8]:[1.8,1.5,.6], base=big ? .423 : .314;
   casing(k,I,w-.026,base,d-.04,TEAM);
   monitor(k,M(I,0,base*.591,d/2-.021),.384,.139);
@@ -513,7 +586,7 @@ function reefTank(k,big){
     for(const y of [base+.121,h-.298])lock(k,M(I,x,y,d/2-.033),.021);
     vent(k,I,s*w*.31,base*.603,d/2-.031,.316,.09,4);
   }
-  const n=big?15:9;
+  const n=big?10:8;
   sequence(n,i=>{
     const f=M(I,(i-(n-1)/2)*(w-.55)/(n-1),base+.048,.044*sin(i*7));
     oval(k,f,0,.002,0,.14,.071+.04*sin(i),.138,i%2?ash:cloth,10);
@@ -526,7 +599,7 @@ function reefTank(k,big){
       }
     }else Flora.grass(k,M(f,0,0,-.021),i,big);
   });
-  const shoal=big?12:5;
+  const shoal=big?6:5;
   sequence(shoal,i=>{
     const x=((i*7%shoal+.5)/shoal-.5)*(w-.674);
     const y=base+(h-base)*(big?(i%2 ? .485 : .699)+.047*cos(i*4):.534+.111*sin(i*8));
@@ -552,9 +625,9 @@ function projector(k){
 // Sound and games
 function speaker(k,f,r,c=cyan){
   const g=scale(M(f,0,0,0,0,H),r);
-  turned(k,g,[[0,-.116],[.93,-.116],[1,-.016],[1,.104],[.932,.161],[.81,.161],[.761,.085],[0,.085]],ink,48);
+  turned(k,g,[[0,-.116],[.93,-.116],[1,-.016],[1,.104],[.932,.161],[.81,.161],[.761,.085],[0,.085]],ink,24);
   loop(k,g,.137,.881,.028,c,1.19);
-  turned(k,g,[[0,.106],[.791,.106],[.773,.172],[.668,.208],[.56,.199],[.21,.133],[0,.133]],gel,42);
+  turned(k,g,[[0,.106],[.791,.106],[.773,.172],[.668,.208],[.56,.199],[.21,.133],[0,.133]],gel,24);
   oval(k,g,0,.158,0,.237,.108,.237,titanium,18);
 }
 function spectrum(k,f,w,h,c,n=17){
@@ -581,7 +654,7 @@ function starfield(k,f,w,h){
   const a=spin(M(f,-w*.086,h*.081,.011),.392), r=min(w*.2,h*.278);
   disc(k,a,0,0,0,r,.007,0x337aca,64);
   disc(k,a,-r*.179,r*.091,.008,r*.921,.006,0x204271,64);
-  T(k,scale(M(a,0,0,.017),1,.164,1),r*1.48,.008,cyan,1.14,72);
+  k.put(new TubeGeometry(new CatmullRomCurve3(rows(40,(i,t)=>V(r*1.48*cos(i*TAU/40),r*.286*sin(i*TAU/40),.017)),true),96,.005,6,true),a,cyan,1.14);
   disc(k,f,w*.272,h*.189,.008,r*.24,.009,amber,32,1);
   for(const s of signs)inset(k,f,s*w*.363,-h*.382,.011,w*.191,.009,cyan,1);
 }
@@ -597,7 +670,7 @@ function limb(k,f,a,b,r,c){
 
 // Wall displays. Artwork is relief in the display frame, so thumbnails,
 // ghosts and the light bake see exactly the same geometry.
-function frame(k,w,h){
+function frame(k,w,h,I){
   pad(k,I,0,0,.03,w,h,.046,TEAM,.091);
   pad(k,I,0,0,.044,w-.116,h-.113,.028,ink,.047);
   for(const s of signs){
@@ -642,125 +715,36 @@ function delta(k,f,c){
 
 export const ITEM = {
   chair(k){seat(k,.55,.95,.55,.47,1,false);},
-  stool(k){
-    dock(k,I,.19);
-    turned(k,I,[[0,.064],[.096,.064],[.092,.1],[.066,.133],[.057,.425],[0,.425]],ice,44);
-    wheel(k,I,.465,.044,.216,titanium);
-    for(const y of [.14,.224,.4,.55]) wheel(k,I,y,.071,.032,ink);
-    loop(k,I,.219,.171,.016,titanium);
-    around(3,a=>flex(k,M(I,0,0,0,a),[[.224,.04],[.218,.108],[.219,.176]],.04,.023,gun,5));
-    hinge(k,M(I,0,.396,.059),.034);
-    turned(k,I,[[0,.529],[.065,.529],[.105,.565],[.182,.581],[.2,.613],[0,.613]],gun,48);
-    loop(k,I,.596,.188,.009,ash);
-    turned(k,I,[[0,.604],[.177,.604],[.192,.617],[.197,.651],[.19,.686],[.163,.7],[0,.7]],weave,56);
-    loop(k,I,.64,.195,.005,gel);
-    loop(k,I,.701,.133,.004,cloth);
-  },
+  stool(k){seat(k,.4,.7,.4,.592,1,false);},
   armchair(k){seat(k,.95,.95,.9,.43,1,true);},
   sofa(k){seat(k,2.1,.85,.95,.43,3,true);},
-  bench(k){
-    for(const s of signs){
-      const m=M(I,s*.558);
-      spar(k,m,.311,.183);
-      hinge(k,M(m,0,.316,.125),.042);
-      pad(k,m,0,.303,0,.104,.079,.267,gun);
-    }
-    flat(k,I,0,.353,0,1.6,.089,.45,ice,.11);
-    flat(k,I,0,.388,0,1.565,.047,.439,gun);
-    sequence(3,i=>pillow(k,up(I,(i-1)*.52,.433),.508,.426,.074,weave));
-    for(const s of signs) tag(k,M(I,s*.574,.345,.224));
-  },
+  bench(k){seat(k,1.6,.5,.45,.389,3,false);},
   throne(k){seat(k,1.1,1.9,1,.55,1,true,true);},
 
-  table(k){
-    trestle(k,I,1.6,.75,.9);
-    top(k,I,1.6,.75,.9);
-    // Flush magnetic tie-downs leave the centre clear for objects.
-    for(const s of signs)for(const t of signs){
-      const f=up(I,s*.641,.75,t*.297);
-      disc(k,f,0,0,0,.064,.012,ink,40);
-      T(k,M(f,0,0,.007),.048,.006,titanium,0,32);
-      stud(k,f,0,0,.011,.029,ash);
-      inset(k,spin(f,s*t*.61),0,0,.016,.034,.007,ink);
-    }
-  },
-  roundtable(k){
-    rotary(k,.6,.75);
-    loop(k,I,.75,.53,.006,ash);
-    wheel(k,I,.75,.124,.012,ink);
-    wheel(k,I,.758,.109,.012,ash);
-    around(6,a=>stud(k,up(M(I,0,0,0,a),0,.769,.077),0,0,0,.012,ink));
-  },
-  coffee(k){
-    top(k,I,1.1,.42,.6);
-    for(const s of signs){
-      const f=M(I,s*.346);
-      flat(k,f,0,.025,0,.155,.05,.488,rubber);
-      flex(k,f,[[.043,.171],[.064,-.094],[.096,-.167],[.23,-.182],[.305,-.097],[.33,.142]],.141,.053,ice);
-      for(const t of signs)lock(k,up(f,t*.046,.073,.114));
-      hinge(k,M(f,s*.073,.158,-.176,s*H),.042);
-    }
-    for(const s of signs){
-      const f=up(I,s*.373,.42,-.125);
-      disc(k,f,0,0,0,.096,.011,gun,48);
-      T(k,M(f,0,0,.006),.079,.007,titanium,0,44);
-      T(k,M(f,0,0,.006),.06,.005,rubber,0,42);
-      disc(k,f,0,0,.008,.043,.009,gel,36);
-    }
-    flat(k,I,0,.119,0,.827,.045,.361,gun);
-    for(const s of signs)hinge(k,M(I,s*.341,.112,.174),.031);
-    flat(k,I,0,.14,0,.765,.018,.296,gel);
-  },
-  desk(k){
-    trestle(k,I,1.6,.75,.8);top(k,I,1.6,.75,.8);
-    keyboard(k,M(I,-.097,.75,.208));
-    for(const s of signs){
-      const m=M(I,s*.302,.746,-.23);
-      flat(k,m,0,.021,0,.21,.057,.172,ink);
-      rod(k,m,[-.09,.06,0],[.09,.06,0],.039,titanium);
-      hinge(k,M(m,s*.09,.06,0,s*H),.04);
-      loom(k,m,[[0,.018,-.066],[0,.118,-.119],[0,.212,-.098],[0,.211,-.045]],.013,0xff682b);
-    }
-    const g=M(I,0,.999,-.226,0,-.17);
-    monitor(k,g,1.14,.4);
-    pad(k,g,0,0,-.051,.91,.298,.05,ice,.057);
-    vent(k,M(g,0,0,-.079,PI),0,.04,0,.407,.104);
-    flat(k,I,.373,.758,.198,.238,.024,.214,gun);
-    O(k,I,.388,.79,.184,.044,.031,.072,ice);
-  },
+  table(k){meal(k,1.6,.75,.9);},
+  roundtable(k){meal(k,1.2,.75,1.2,true);},
+  coffee(k){meal(k,1.1,.42,.6);},
+  desk(k){terminals(k);},
   bar(k){
-    top(k,I,2.2,1.12,.7,ice);
-    flat(k,I,0,.051,-.038,1.898,.102,.473,ink,.111);
-    hull(k,I,[[.074,1.826,.39,.09,-.041],[.16,1.89,.407,.108,-.052],[.936,2.08,.46,.138,-.036],[1.046,2.1,.499,.145,-.038]],TEAM);
-    for(const s of signs){
-      const f=M(I,s*.845);
-      flex(k,f,[[.08,.061],[.188,.141],[.791,.168],[1.019,.222]],.094,.083,gun);
-      rod(k,f,[0,.246,.13],[0,.246,.297],.033,ash);
-      hinge(k,M(f,0,.246,.305));
-      grip(k,M(f,0,.598,.203,0,0,H),.34);
-    }
-    rod(k,I,[-.936,.246,.292],[.936,.246,.292],.025,titanium);
-    pad(k,I,0,.713,.172,1.405,.304,.081,ink,.087);
-    strip(k,M(I,0,.753,.212),1.26,cyan,1.4);
-    sequence(13,i=>inset(k,I,(i-6)*.079,.65,.219,.046,.021,i===6?orange:ash));
-    for(const s of signs){
-      const m=M(I,s*.471,.55,-.242,PI);
-      pad(k,m,0,0,0,.903,.772,.103,ice,.051);
-      grip(k,M(m,0,.251,.051),.33);
-      for(const t of signs)hinge(k,M(m,t*.357,.242,.051),.041);
-      vent(k,m,0,-.189,.054,.53,.181);
-    }
+    const I=scale(root,1,1,.641);
+    casing(k,M(I,0,0,-.063),2.2,1.12,.484,TEAM);
+    for(const s of signs)service(k,M(I,s*.529,.746,.187),1.021);
+    rail(k,M(I,0,.191,.164),1.908,titanium,.139,.026);
+    rail(k,M(I,0,.397,.164),1.882);
   },
   poker(k){
-    rotary(k,.75,.77);
-    loop(k,I,.761,.707,.036,gel);
-    loop(k,I,.771,.534,.006,cloth);
+    rotary(k,.735,.718);
+    loop(k,I,.726,.707,.036,gel);
+    loop(k,I,.724,.534,.006,cloth);
     around(6,(a,i)=>{
-      const f=M(I,0,.77,0,a);
+      const f=M(I,0,.718,0,a);
       flat(k,f,0,.006,.617,.292,.022,.081,ink);
       for(const s of signs){
         const g=M(f,s*.044,.006,.399,s*.125);
-        flat(k,g,0,0,0,.077,.009,.112,ice,.009);
+        flat(k,g,0,-.001,0,.083,.012,.124,ink,.01);
+        flat(k,g,0,.006,0,.077,.005,.112,ice,.009);
+        B(k,g,0,.011,0,.087,.007,.015,titanium);
+        C(k,g,0,.017,0,.013,.012,orange);
         for(const t of signs) stud(k,up(g,t*.019,.01,t*.029),0,0,0,.009,i%2?red:ink);
         const n=1+(i+s+2)%3;
         sequence(n,j=>C(k,f,s*.049,.018+j*.008,.613,.027,.007,s<0?red:blue,0,16));
@@ -772,29 +756,9 @@ export const ITEM = {
   bed(k){berth(k);},
   doublebed(k){berth(k,true);},
   bunk(k){berth(k,false,true);},
-  hammock(k){
-    flat(k,I,0,.065,0,.137,.095,2.139,gun);
-    for(const s of signs){
-      const f=M(I,0,0,0,s<0?PI:0);
-      flat(k,f,0,.039,.885,.9,.078,.199,ink);
-      flex(k,f,[[.066,.797],[.13,.983],[.493,1.14],[1.235,1.254]],.113,.088,ice);
-      for(const t of signs){
-        hinge(k,M(f,.049*t,1.222,1.247,t*H),.053);
-        lock(k,up(f,t*.357,.079,.881));
-        for(let i=1;i<=3;i++)rod(k,f,[t*.126*i,.879,.948],[t*.04,1.215,1.247],.009,gun);
-      }
-      rod(k,f,[-.407,.877,.947],[.407,.877,.947],.024,titanium);
-    }
-    const path=rows(13,(i,t)=>[.577+.301*(2*t-1)**2,(2*t-1)*.95]);
-    flex(k,I,path,.767,.046,weave,36);
-    for(const s of signs){
-      flex(k,M(I,s*.372,.012),path,.049,.062,gel,31);
-      flex(k,M(I,s*.331,.006),path,.015,.057,cloth,29);
-    }
-    pillow(k,M(I,0,.76,-.616,0,-H-.36),.564,.363,.102,cloth);
-  },
-
+  hammock(k){berth(k,false,false,true);},
   shelf(k){
+    const I=scale(root,1,1,.889);
     flat(k,I,0,.063,0,1.2,.126,.38,ink);
     pad(k,I,0,1.086,-.152,1.15,1.983,.075,gun,.06);
     for(const s of signs)pad(k,I,s*.549,1.069,0,.088,2.035,.371,TEAM);
@@ -815,11 +779,13 @@ export const ITEM = {
       face(k,b,j%2 ? .28:-.3,0,.012,.102,.069,.024,titanium);
       face(k,b,j%2 ? .28:-.3,0,.029,.064,.03,.021,orange);
     });
+    for(const s of signs)rail(k,M(I,s*.549,1,.137,0,0,H),1.441,orange,.053);
     for(const s of signs) for(const t of signs)lock(k,M(I,s*.554,1.076+t*.933,.184));
     for(const s of signs)vent(k,M(I,0,1+s*.63,-.185,PI),0,0,0,.626,.165);
   },
   locker(k){locker(k,false);},
   chest(k){
+    const I=scale(root,.96,.936,.926);
     casing(k,I,.916,.421,.486,TEAM);
     flat(k,I,0,.407,0,.944,.058,.521,ink,.071);
     flat(k,I,0,.481,0,.937,.117,.527,ice,.07);
@@ -832,84 +798,36 @@ export const ITEM = {
         pad(k,M(I,s*.406,.231,t*.209,s*t*.68),0,0,0,.139,.387,.096,gun);
         lock(k,M(I,s*.405,.138,t*.258,t<0?PI:0));
       }
-      grip(k,M(I,s*.444,.236,0,s*H),.213,ash,.031);
+      grip(k,M(I,s*.444,.236,0,s*H),.213,ash,.031,.011);
       flat(k,I,s*.267,.551,0,.046,.017,.336,ash);
     }
     pad(k,I,0,.264,.236,.433,.15,.035,ink);
-    grip(k,M(I,0,.269,.255),.286,orange,.021);
+    grip(k,M(I,0,.269,.255),.286,orange,.021,.009);
     for(const s of signs)hinge(k,up(I,s*.265,.531,0),.04);
     tag(k,up(I,0,.553,0),.215);
   },
   kitchen(k){
-    casing(k,M(I,0,0,-.039),2.394,.877,.58,gun);
-    top(k,I,2.4,.953,.7,ice);
-    pad(k,I,0,1.397,-.296,2.362,1.396,.096,gun,.078);
-    pad(k,I,0,1.308,-.254,2.212,.64,.041,ash);
-    sequence(4,i=>{
-      const x=(i-1.5)*.567;
-      door(k,M(I,x,.471,.231),.553,.692,TEAM,i%2?1:-1);
-      door(k,M(I,x,1.849,-.036),.556,.44,ice,i%2?-1:1);
-    });
-    flat(k,I,0,1.851,-.155,2.35,.49,.341,gun);
-    strip(k,M(I,0,1.589,-.074,0,H),2.16,warm,1.24);
+    const I=scale(root,1,1,.75);
+    casing(k,M(I,0,0,-.087),2.4,2.1,.47,gun);
     for(const s of signs){
-      const g=M(I,.624+s*.231,.954,.04);
-      wheel(k,g,.005,.207,.018,glass,56);
-      loop(k,g,.014,.161,.008,titanium);
-      loop(k,g,.014,.134,.005,orange);
-      dial(k,scale(M(I,.624+s*.113,.958,.269),.77),s,gun);
+      const x=s*.566;
+      service(k,M(I,x,1.291,.105),1.09);
+      door(k,M(I,x,1.837,.14),1.087,.408,ice,s);
+      for(const t of signs)door(k,M(I,x+t*.267,.656,.137),.513,.51,TEAM,t);
+      rail(k,M(I,x,.257,.142),.916,titanium,.143,.025);
+      rail(k,M(I,x,.947,.141),.913);
     }
-    const b=M(I,-.594,.949,.051);
-    flat(k,b,0,.018,0,.823,.041,.417,titanium);
-    flat(k,b,0,.037,0,.74,.02,.356,gun);
-    C(k,b,0,.047,0,.056,.014,ink);
-    faucet(k,M(I,-.594,.954,-.17));
-    monitor(k,M(I,.457,1.344,-.215),.584,.245);
-    for(const s of signs)grip(k,M(I,s*1.049,1.289,-.232,0,0,H),.332,orange);
+    strip(k,M(I,0,1.601,.159),2.08,warm,1.1);
   },
   fridge(k){locker(k,true);},
 
-  bath(k){
-    basin(k,I,.85,1.75,.574,.3,pearl);
-    hull(k,I,[[.115,.715,1.529,.317],[.262,.791,1.643,.347],[.485,.864,1.762,.38],
-      [.485,.808,1.72,.359],[.115,.651,1.456,.277]],TEAM,true,18);
-    pillow(k,M(I,0,.547,-.695,0,-.741),.467,.226,.139,gel);
-    for(const s of signs){
-      const f=M(I,s*.391,.568,.063,s*H, -H);
-      grip(k,f,.449,titanium);
-      for(const z of [-.372,.366])hinge(k,M(I,s*.388,.417,z,s*H));
-    }
-    monitor(k,up(I,0,.573,.797),.274,.13);
-  },
-  shower(k){
-    dock(k,I,.475);
-    wheel(k,I,.095,.433,.076,ice,72);
-    wheel(k,I,.128,.371,.025,gun,72);
-    for(let i=-6;i<=6;i++)inset(k,up(I,0,.145,.05*i),0,0,0,2*sqrt(.34**2-(.05*i)**2),.016,rubber);
-    pad(k,I,0,1.154,-.389,.438,2.079,.152,TEAM,.086);
-    for(const s of signs){
-      const x=s*.367;
-      rod(k,I,[x,.096,-.202],[x,2.117,-.202],.029,titanium);
-      rod(k,I,[x,.905,-.21],[x,1.318,-.21],.036,gel);
-      for(const y of [.271,1.971])rod(k,I,[x,y,-.202],[0,y,-.414],.021,ash);
-      dial(k,M(I,s*.099,1.073,-.303,0,H),s,s<0?blue:red);
-    }
-    monitor(k,M(I,0,1.343,-.299),.346,.159);
-    loom(k,I,[[-.111,.968,-.318],[-.188,.574,-.174],[-.288,.811,-.122],[-.277,1.463,-.246]],.016,0x30445a);
-    rod(k,I,[-.278,1.434,-.248],[-.278,1.737,-.213],.028,ice);
-    disc(k,I,-.278,1.727,-.211,.069,.074,gun,26);
-    rod(k,I,[-.284,1.561,-.236],[0,1.561,-.394],.024,ash);
-    wheel(k,I,2.133,.466,.086,TEAM,72);
-    wheel(k,I,2.177,.361,.032,gun,72);
-    loop(k,I,2.193,.276,.009,titanium);
-    vent(k,up(I,0,2.196,0),0,0,0,.248,.135);
-    wheel(k,I,2.094,.409,.043,ice,72);
-    loop(k,I,2.073,.369,.012,warm,1.42);
-    wheel(k,I,2.062,.236,.053,titanium,48);
-    for(let i=1;i<=3;i++)around(i*8,a=>C(k,M(I,0,0,0,a),0,2.033,.064*i,.011,.014,gun,0,8));
-  },
+  bath(k){cocoon(k,M(I,0,.267,.868,0,-H),.819,1.736,.51);},
+  shower(k){cocoon(k,M(I,0,0,-.052),.834,2.2,.806);},
   toilet(k){
+    const I=scale(root,.919,.97,.931);
     const f=M(I,0,0,.063);
+    belt(k,M(I,0,.491,.091),.391);
+    for(const s of signs)rail(k,M(I,s*.177,.437,.028,s*H,-H),.252,orange,.13,.014);
     basin(k,f,.41,.536,.413,.163,ice);
     hull(k,f,[[.398,.394,.508,.192],[.426,.42,.55,.207],[.45,.403,.529,.19],
       [.45,.263,.383,.13],[.427,.252,.369,.125],[.398,.276,.391,.131]],TEAM,true,12);
@@ -937,17 +855,20 @@ export const ITEM = {
   floorlamp(k){taskLamp(k,true);},
   desklamp(k){taskLamp(k,false);},
   lantern(k){
+    const I=scale(root,1,.981,.932);
     wheel(k,I,.031,.146,.062,ink);
     wheel(k,I,.076,.143,.05,TEAM);
     C(k,I,0,.196,0,.112,.206,warm,1.41,40);
     around(4,a=>rod(k,M(I,0,0,0,a),[0,.088,.123],[0,.313,.123],.009,titanium));
     wheel(k,I,.308,.134,.042,gun);
     wheel(k,I,.333,.113,.029,TEAM);
+    for(const y of [.11,.134,.268,.292])loop(k,I,y,.123,.007,titanium);
     grip(k,up(I,0,.344,0),.142,ash,.044);
     loop(k,I,.088,.133,.012,gun);
     for(const s of signs)lock(k,M(I,0,.065,s*.141,s<0?PI:0));
   },
   strip(k){
+    const I=scale(root,1,.761,.978);
     flat(k,I,0,-.025,0,2,.05,.14,TEAM);
     flat(k,I,0,-.051,0,1.946,.042,.131,ink);
     const m=M(I,0,-.073,0,0,H);
@@ -960,12 +881,14 @@ export const ITEM = {
         lock(k,M(m,s*.958,t*.026,.012),.013);
       }
     }
+    for(const s of signs)for(const t of signs)rail(k,M(m,s*.426,t*.05,.004),.463,titanium,.014,.006);
     for(let i=-3;i<=3;i++){
       pad(k,m,i*.282,0,.004,.023,.139,.019,gun,.006);
       for(const t of signs)stud(k,m,i*.282,t*.056,.019,.007);
     }
   },
   chandelier(k){
+    const I=scale(root,1,.993,1);
     const m=M(I,0,0,0,0,PI);
     dock(k,m,.254);
     rod(k,m,[0,.05,0],[0,.356,0],.051,ash);
@@ -982,6 +905,7 @@ export const ITEM = {
     lens(k,M(m,0,.916),.169);
   },
   neon(k){
+    const I=scale(root,1,1,.708);
     turned(k,M(I,0,0,0,0,H),[[.381,0],[.483,0],[.5,.015],[.5,.049],[.481,.071],[.382,.071],[.36,.048],[.36,.01],[.381,0]],TEAM,80);
     T(k,M(I,0,0,.067),.428,.039,ink,0,72);
     T(k,M(I,0,0,.085),.428,.031,warm,1.41,80);
@@ -993,10 +917,12 @@ export const ITEM = {
   },
 
   plant(k){
+    const I=scale(root,.98,1,.977);
     planter(k,I,.245,.384);
     Flora.houseplant(k,M(I,0,.386));
   },
   palm(k){
+    const I=scale(root,1,1,.932);
     planter(k,I,.412,.514);
     Flora.palm(k,I);
   },
@@ -1005,6 +931,7 @@ export const ITEM = {
     Flora.tree(k,I,'bonsai');
   },
   planter(k){
+    const I=scale(root,1,.969,.909);
     casing(k,I,1.581,.276,.47,TEAM);
     flat(k,I,0,.266,0,1.6,.049,.491,ice,.101);
     flat(k,I,0,.287,0,1.514,.032,.399,rubber,.085);
@@ -1013,6 +940,11 @@ export const ITEM = {
   },
   ivy(k){
     pad(k,I,0,0,.037,1.6,2,.074,TEAM,.127);
+    for(const s of signs){
+      const f=spin(M(I,s*.748,0,.087),H);
+      strip(k,f,1.78,warm,1.16);
+      rail(k,f,1.534,titanium,.117);
+    }
     for(let i=0;i<6;i++){
       const g=M(I,0,.819-i*.31,.094);
       pad(k,g,0,0,0,1.473,.151,.093,gun,.044);
@@ -1021,6 +953,7 @@ export const ITEM = {
     }
   },
   tree(k){
+    const I=scale(root,1,1,.97);
     planter(k,I,.567,.639);
     Flora.tree(k,I,'tree');
   },
@@ -1028,6 +961,7 @@ export const ITEM = {
   aquarium(k){reefTank(k,false);},
   fishwall(k){reefTank(k,true);},
   fireplace(k){
+    const I=scale(root,1,1,.893);
     flat(k,I,0,.086,0,1.6,.172,.5,gun);
     pad(k,I,0,.744,-.184,1.583,1.309,.119,ink,.153);
     pad(k,I,0,.747,-.119,1.437,1.149,.074,glass,.144);
@@ -1056,39 +990,29 @@ export const ITEM = {
     wheel(k,I,.225,.572,.043,glass,72);
     loop(k,I,.346,.772,.015,titanium);
     loop(k,I,.263,.604,.012,cyan,1.32);
-    const f=M(I,0,.851,0,0,0,-.346);
-    T(k,f,.587,.058,gun,0,80);
-    T(k,M(f,0,0,.057),.587,.012,titanium,0,80);
-    around(6,a=>{
-      const g=spin(f,a);
-      C(k,g,0,.541,0,.074,.112,ice);
-      C(k,g,0,.482,0,.051,.021,cyan,1.4);
-      oval(k,g,0,.423,0,.024,.029,.026,0x3fc7ed,12);
+    // Three closed water circuits interleave round a common manifold.
+    C(k,I,0,.371,0,.282,.259,gun);
+    around(3,(a,i)=>{
+      const f=M(I,0,.898,0,a,0,(i-1)*.31);
+      T(k,f,.52,.056,titanium,0,60);
+      T(k,M(f,0,0,.035),.52,.038,of(GLASSY,0x1792bb),0,60);
+      T(k,M(f,0,0,.071),.52,.005,cyan,.72,60);
+      around(6,b=>rod(k,spin(f,b),[-.027,.52,.014],[.027,.52,.014],.077,gun));
     });
-    const water=of(GLASSY,0x27a4d5);
-    O(k,f,0,0,0,.356,.356,.356,water,0,64);
-    for(let i=0;i<3;i++){
-      const g=spin(f,i*.173);
-      k.put(new TubeGeometry(new CatmullRomCurve3(rows(14,(j,t)=>{
-        const x=(t-.5)*.484,y=.197+.034*i+.026*sin(t*5);
-        return V(x,y,sqrt(max(.002,.356**2-x*x-y*y)));
-      })),20,.006,6),g,0x9fe9ff);
-    }
-    around(6,(a,i)=>oval(k,spin(f,a),.118,.347,.129,.024,.024,.024,water));
   },
   hologlobe(k){
     projector(k);
-    const f=spin(M(I,0,1.225),-.384);
-    O(k,f,0,0,0,.452,.452,.452,0x124b83,1,64);
-    for(let i=-4;i<=4;i++)loop(k,f,i*.091,sqrt(.455**2-(i*.091)**2),.004,0x4abde8,1);
-    sequence(6,i=>T(k,M(f,0,0,0,i*PI/6),.455,.005,cyan,1,64));
+    const f=scale(spin(M(I,0,1.225),-.384),.951);
+    oval(k,f,0,0,0,.452,.452,.452,0x124b83,24,1);
+    for(let i=-3;i<=3;i++)loop(k,f,i*.091,sqrt(.455**2-(i*.091)**2),.004,0x4abde8,1);
+    sequence(4,i=>T(k,M(f,0,0,0,i*PI/4),.455,.005,cyan,1,64));
     rod(k,f,[0,-.565,0],[0,.566,0],.014,titanium);
     T(k,f,.549,.021,ice,0,72);
     for(const s of signs)C(k,f,0,s*.533,0,.047,.067,gun);
   },
   holoship(k){
     projector(k);
-    const f=M(I,0,1.178,0,-.507,.324,-.337);
+    const f=scale(M(I,0,1.178,0,-.507,.324,-.337),.926);
     const line=of(GLASSY,0x329dce);
     hull(k,M(f,0,0,0,0,H),[[-.482,.253,.223,.071],[-.211,.357,.272,.091],[.258,.217,.166,.064],[.537,.046,.039,.018]],line);
     oval(k,f,0,.109,.115,.098,.079,.218,cyan,20,1.23);
@@ -1105,44 +1029,39 @@ export const ITEM = {
   },
 
   piano(k){
-    // Two powered speaker pods linked by an inclined bank of patch leads.
+    const I=scale(root,1,1,.972);
+    casing(k,M(I,0,0,-.363),1.422,1.443,.764,TEAM);
+    brace(k,M(I,0,0,.129),.88,.528,.574);
     for(const s of signs){
-      const f=M(I,s*.537);
-      flat(k,f,0,.054,0,.347,.108,1.592,gun,.127);
-      flex(k,f,[[.069,.309],[.139,.058],[.503,-.016],[.694,.063],[.756,.432]],.18,.13,ice);
-      hinge(k,M(f,s*.091,.501,-.02,s*H),.101);
-      const g=M(f,0,.063,-.567,-s*.218);
-      casing(k,g,.339,1.382,.479,TEAM);
-      for(const y of [.387,.723,1.196])speaker(k,M(g,0,y,.238),.141);
-      strip(k,M(g,0,.975,.24),.277,cyan,1.22);
-      for(let j=0;j<3;j++)loom(k,f,[[0,.934,-.454],[-s*.144,.974,-.427+j*.07],[-s*.196,.793,-.109+j*.039],[-s*.203,.864,.064+j*.05]],.011,[0x141d2a,0xff682b,0x4981a9][j]);
+      speaker(k,M(I,s*.477,.416,.035),.201);
+      rail(k,M(I,s*.529,.697,.098),.298,orange,.463);
     }
     flat(k,I,0,.772,.388,1.5,.161,.917,ink,.137);
     flat(k,I,0,.836,.346,1.477,.084,.884,ice);
     pad(k,I,0,.948,.112,1.393,.236,.361,gun);
-    const m=M(I,0,1.148,.082,0,-.335);
+    const m=M(I,0,1.222,.244,0,-.335);
     spectrum(k,m,.82,.313,mint,36);
     for(const s of signs){
       monitor(k,M(m,s*.54,0,0),.224,.273);
       for(let i=0;i<5;i++){
-        const f=M(I,s*(.213+i*.094),1.071,.211);
+        const f=M(I,s*(.213+i*.094),1.071,.321);
         dial(k,scale(f,.738),s*.598,i===2?orange:ash);
       }
     }
     flat(k,I,0,.886,.541,1.346,.065,.492,rubber);
     sequence(42,i=>{
       const x=(i-20.5)*.031;
-      flat(k,I,x,.918,.557,.029,.045,.425,pearl,.005);
+      B(k,I,x,.918,.557,.029,.045,.425,pearl);
       if(![2,6].includes(i%7)){
-        flat(k,I,x+.0155,.963,.462,.02,.057,.243,ink,.005);
+        B(k,I,x+.0155,.963,.462,.02,.057,.243,ink);
         inset(k,up(I,x+.0155,.996,.372),0,0,0,.012,.026,ash);
       }
     });
-    flat(k,I,0,.107,.232,.547,.084,.296,ink);
-    for(let i=-1;i<=1;i++)flat(k,M(I,i*.132,.164,.292,0,.18),0,0,0,.081,.044,.241,titanium);
-    for(const s of signs)rod(k,I,[s*.207,.11,.203],[s*.484,.061,.118],.029,gun);
+    for(const s of signs)rail(k,M(I,s*.491,.8,.788),.358,titanium,.036,.012);
   },
   jukebox(k){
+    const I=scale(root,.96,1,.936);
+    rail(k,M(I,0,.333,.286),.626,orange,.041);
     casing(k,M(I,0,0,-.026),.883,1.598,.544,TEAM);
     pad(k,I,0,.888,.239,.77,1.286,.094,gun,.145);
     speaker(k,M(I,0,.589,.26),.291,0xff72ce);
@@ -1157,6 +1076,7 @@ export const ITEM = {
     tag(k,M(I,0,.184,.246));
   },
   arcade(k){
+    const I=scale(root,.943,1,.955);
     flat(k,I,0,.062,0,.726,.124,.87,gun,.111);
     hull(k,I,[[.079,.695,.794,.091],[.207,.723,.832,.101],[.838,.629,.672,.067,-.084],[.976,.711,.782,.083,-.018]],TEAM);
     pad(k,I,0,.546,.309,.489,.432,.143,ink,.074);
@@ -1164,6 +1084,8 @@ export const ITEM = {
     tag(k,M(I,0,.659,.384));
     flat(k,I,0,.986,.032,.75,.112,.824,ice);
     flat(k,I,0,1.042,.206,.693,.041,.356,gun);
+    rail(k,M(I,0,.219,.364),.547,orange,.083);
+    for(const s of signs)rail(k,M(I,s*.319,1.42,.022,0,0,H),.612,orange,.084);
     joystick(k,M(I,-.167,1.06,.217),orange);
     for(let i=0;i<3;i++)dial(k,scale(M(I,.061+i*.074,1.068,.22-i*.03),.671),.341,[red,mint,amber][i]);
     pad(k,I,0,1.405,-.361,.705,.848,.163,gun);
@@ -1184,29 +1106,33 @@ export const ITEM = {
     vent(k,M(I,0,1.581,-.439,PI),0,0,0,.453,.145);
   },
   billiard(k){
+    casing(k,I,.72,.496,1.984,gun);
+    top(k,I,1.5,.563,2.6,ice);
+    flat(k,I,0,.577,0,1.411,.042,2.49,weave,.086);
     for(const s of signs){
-      const f=M(I,0,0,s*.784,0);
-      trestle(k,f,1.337,.77,.731);
-    }
-    top(k,I,1.5,.772,2.6,gun);
-    flat(k,I,0,.787,0,1.402,.059,2.515,weave,.116);
-    for(const s of signs){
-      flat(k,I,0,.836,s*1.231,1.271,.105,.134,ink);
-      for(const t of signs)flat(k,I,s*.687,.835,t*.61,.123,.107,1.096,ink);
-      for(const z of [-1.195,0,1.195]){
-        const f=M(I,s*.649,.819,z);
-        wheel(k,f,.017,.087,.052,rubber);
-        loop(k,f,.048,.077,.014,titanium);
+      rail(k,M(I,s*.357,.146,0,s*H),1.66,orange,.265,.025);
+      rail(k,M(I,0,.146,s*.963,s<0?PI:0),.61,titanium,.215,.024);
+      flat(k,I,0,.629,s*1.243,1.324,.099,.108,ink);
+      flat(k,I,0,.856,s*1.243,1.429,.043,.057,ash);
+      flat(k,I,s*.69,.856,0,.048,.045,2.474,titanium);
+      for(const t of signs)flat(k,I,s*.69,.638,t*.61,.113,.087,1.072,gun);
+      for(const z of [-1.188,0,1.188]){
+        const f=M(I,s*.654,.595,z);
+        wheel(k,f,.017,.077,.047,rubber);
+        loop(k,f,.044,.069,.009,titanium);
+        C(k,f,0,.156,0,.021,.229,ash);
+        C(k,f,0,.264,0,.039,.037,orange);
       }
-      for(let i=-4;i<=4;i++)if(i)stud(k,up(I,s*.681,.894,i*.241),0,0,0,.012,white);
+      for(let i=-4;i<=4;i++)if(i)stud(k,up(I,s*.685,.879,i*.24),0,0,0,.009,ink);
+      const g=M(I,0,.734,s*1.196,s<0?PI:0);
+      disc(k,g,0,0,0,.062,.083,gun,24);
+      disc(k,g,0,0,.061,.035,.057,orange,20);
+      disc(k,g,0,0,-.14,.021,.236,titanium);
     }
     for(let i=0;i<5;i++)for(let j=0;j<=i;j++)
-      oval(k,I,(j-i*.5)*.075,.851,-.391-i*.066,.036,.036,.036,[red,blue,amber,ice,orange,ink][(i+2*j)%6]);
-    O(k,I,.291,.851,.509,.036,.036,.036,pearl);
-    rod(k,I,[-.521,.838,-.038],[.564,.854,1.037],.009,ash,.023);
-    rod(k,I,[.324,.852,.798],[.564,.854,1.037],.024,gel);
+      oval(k,I,(j-i*.5)*.093,.658+.023*((i+j)%3),-.374-i*.083,.044,.044,.044,[red,blue,amber,ice,orange,ink][(i+2*j)%6],16);
+    oval(k,I,.061,.73,.697,.044,.044,.044,pearl,16);
   },
-
   telescope(k){
     dock(k,I,.431);
     wheel(k,I,.516,.083,.948,gun);
@@ -1219,6 +1145,11 @@ export const ITEM = {
     }
     rod(k,I,[-.27,.91,0],[.27,.91,0],.073,ash);
     rod(k,I,[-.241,1.227,0],[.241,1.227,0],.073,gun);
+    rail(k,M(I,0,.178,.073),.52,titanium,.24,.021);
+    for(const s of signs){
+      rod(k,I,[s*.255,.052,.147],[s*.255,.177,.147],.022,gun);
+      rail(k,M(I,s*.226,1.014,.045,0,0,H),.258,orange,.134);
+    }
     const f=M(I,0,1.227,0,0,-H+.472);
     turned(k,f,[[0,-.483],[.133,-.483],[.173,-.406],[.19,.412],[.216,.513],[.216,.617],[.182,.617],[.182,.491],[0,.491]],TEAM,64);
     for(const y of [-.357,.333,.547])wheel(k,f,y,y>.5 ? .223 : .192,.063,gun,48);
@@ -1231,6 +1162,7 @@ export const ITEM = {
     monitor(k,M(I,0,.481,.105),.199,.186);
   },
   treadmill(k){
+    const I=scale(root,.962,1,1);
     flat(k,I,0,.093,0,.85,.186,1.798,ink,.12);
     flat(k,I,0,.18,0,.619,.049,1.651,rubber);
     for(let i=-16;i<=16;i++)inset(k,up(I,0,.21,i*.047),0,0,0,.548,.008,i%7?gun:ash);
@@ -1243,18 +1175,27 @@ export const ITEM = {
       hinge(k,M(f,s*.014,.931,-.339,s*H),.059);
       tag(k,up(f,0,.226,.615),.084);
     }
+    for(const t of signs)belt(k,M(I,0,.933,.03+t*.107),.421);
+    for(const s of signs)rod(k,I,[s*.19,.932,-.082],[s*.19,.932,.147],.022,gun);
     rod(k,I,[-.371,1.183,-.518],[.371,1.183,-.518],.048,gun);
     monitor(k,M(I,0,1.218,-.451,0,-.496),.575,.289);
     flat(k,I,0,1.083,-.392,.263,.057,.167,ink);
     C(k,I,0,1.124,-.343,.032,.05,red);
     for(const s of signs){
       const f=M(I,s*.369);
+      for(const t of signs){
+        const g=M(I,s*.35,.214,.03+t*.383);
+        hinge(k,up(g),.042);
+        rod(k,g,[0,0,0],[-s*.144,.721,-t*.266],.014,orange);
+        rod(k,g,[-s*.144,.721,-t*.266],[-s*.163,.783,-t*.276],.022,gun);
+      }
       rod(k,f,[0,.972,.012],[0,.973,.246],.039,rubber);
       for(const z of [.026,.233])disc(k,f,0,.973,z,.041,.018,ash,28);
       hinge(k,M(f,s*.016,.154,.737,s*H),.057);
     }
   },
   bag(k){
+    const I=scale(root,.945,1,.945);
     dock(k,M(I,0,0,0,0,PI),.185);
     wheel(k,I,-.111,.05,.097,titanium);
     T(k,M(I,0,-.182),.058,.014,gun);
@@ -1273,8 +1214,10 @@ export const ITEM = {
   },
   // The slide follows the ride curve in home/index.
   slide(k){
+    const I=scale(root,.966,.981,.988);
     const path=rows(26,(i,t)=>[.073+2*(1-t*.913)**1.5,-1.512+3.26*t]);
     flex(k,I,path,.945,.108,TEAM,48);
+    for(const s of signs)for(let i=2;i<24;i+=5){const [y,z]=path[i];rail(k,M(I,s*.451,y+.073,z,0,-H+.537,H),.38,orange,.105);}
     flat(k,I,0,2.053,-1.642,.964,.128,.344,ice);
     flat(k,I,0,.06,1.55,.876,.12,.366,ink);
     for(const s of signs){
@@ -1293,6 +1236,7 @@ export const ITEM = {
     });
   },
   stairs(k){
+    const I=scale(root,.969,.932,.98);
     for(const s of signs){
       const f=M(I,s*.496);
       flat(k,f,0,.044,0,.179,.088,1.541,gun);
@@ -1302,6 +1246,7 @@ export const ITEM = {
     }
     sequence(6,i=>{
       const f=M(I,0,.2*(i+1),.665-i*.266);
+      for(const s of signs)rail(k,up(f,s*.367,-.009,0),.177,orange,.079,.014);
       flat(k,f,0,-.063,0,1.198,.116,.287,TEAM,.052);
       flat(k,f,0,-.014,0,1.134,.028,.226,gel);
       for(const s of signs){
@@ -1312,6 +1257,7 @@ export const ITEM = {
   },
 
   statue(k){
+    const I=scale(root,.994,.998,.933);
     dock(k,I,.4);
     wheel(k,I,.127,.319,.136,gun,72);
     tag(k,M(I,0,.129,.322),.206);
@@ -1342,7 +1288,7 @@ export const ITEM = {
       oval(k,f,...d,.077,.102,.069,gel,16);
       oval(k,f,s*.218,d[1]-.02,.34,.042,.063,.041,ice,12);
       hinge(k,M(f,s*.318,.478,0,s*H),.059);
-      loom(k,f,[[s*.116,.022,.142],[s*.23,-.074,.133],[s*.25,.026,-.197],[s*.162,.142,-.251]],.022,0xff682b);
+      pipe(k,f,[[s*.116,.022,.142],[s*.23,-.074,.133],[s*.25,.026,-.197],[s*.162,.142,-.251]],.012,0xff682b,24);
     }
     wheel(k,f,.602,.192,.102,ink);
     loop(k,f,.643,.183,.021,titanium);
@@ -1373,6 +1319,7 @@ export const ITEM = {
   },
 
   rug(k){
+    const I=scale(root,1,.518,1);
     flat(k,I,0,.009,0,2.4,.018,1.6,rubber,.194);
     flat(k,I,0,.02,0,2.371,.02,1.571,weave,.178);
     const f=up(I,0,.031);
@@ -1397,7 +1344,8 @@ export const ITEM = {
     delta(k,f,ice);
   },
   painting(k){
-    const f=frame(k,1.4,.95);
+    const I=scale(root,1,1,.656);
+    const f=frame(k,1.4,.95,I);
     // Dawn above a frozen ocean, a moon and its reflection in the ice.
     sequence(11,i=>inset(k,f,0,.339-.048*i,0,1.231,.048,
       [0x152853,0x243b73,0x39508b,0x566299,0x826b9b,0xab759c,0xcc8090,0xed8579,0xff9673,0xffab77,0xffbd76][i]));
@@ -1420,7 +1368,8 @@ export const ITEM = {
     });
   },
   mapwall(k){
-    const f=frame(k,2,1.2);
+    const I=scale(root,1,1,.71);
+    const f=frame(k,2,1.2,I);
     inset(k,f,0,0,0,1.818,1.039,glass,1);
     sequence(181,i=>stud(k,f,1.752*((i*.75487766)%1-.5),.953*((i*.56984029)%1-.5),.005,i%11 ? .004 : .01,i%3?ash:white));
     orbitChart(k,M(f,-.137,0,.009),.431);
@@ -1433,6 +1382,7 @@ export const ITEM = {
     spectrum(k,M(f,.64,.294,.009),.41,.2,cyan);
   },
   clock(k){
+    const I=scale(root,1,1,.679);
     const m=M(I,0,0,0,0,H);
     turned(k,m,[[0,0],[.277,0],[.299,.022],[.3,.064],[.282,.087],[.257,.087],[.241,.047],[0,.047]],TEAM,72);
     wheel(k,m,.05,.252,.024,glass,72);
@@ -1464,7 +1414,8 @@ export const ITEM = {
     loop(k,m,.052,.245,.008,gun);
   },
   tv(k){
-    const f=frame(k,1.8,1.05);
+    const I=scale(root,1,1,.855);
+    const f=frame(k,1.8,1.05,I);
     starfield(k,f,1.637,.898);
     for(const s of signs){
       const g=M(f,s*.614,.235,.009);
@@ -1475,6 +1426,7 @@ export const ITEM = {
     tag(k,M(I,0,-.485,.057));
   },
   banner(k){
+    const I=scale(root,1,1,.576);
     pad(k,I,0,0,.017,.814,1.914,.033,weave,.029);
     for(const s of signs){
       const f=M(I,0,s*.944,.039);
@@ -1504,6 +1456,7 @@ export const ITEM = {
   },
 
   robot(k){
+    const I=scale(root,.95,1,.993);
     // Drive drums, exposed suspension pivots and two small parallel jaws.
     for(const s of signs){
       const f=M(I,s*.181,.144,0,s*H);
@@ -1534,6 +1487,8 @@ export const ITEM = {
     vent(k,M(I,0,.394,-.274,PI),0,0,0,.181,.137);
   },
   catbed(k){
+    const I=scale(root,.947,1,.97);
+    net(k,M(I,0,.166,.226),.429,.112);
     // Open-front pressure hood with a curled tabby on the thermal pad.
     flat(k,I,0,.041,0,.522,.082,.438,ink,.17);
     hull(k,I,[[.049,.498,.393,.176],[.086,.599,.488,.217],[.142,.594,.482,.207],[.158,.546,.433,.196]],TEAM,false,10);
