@@ -1003,10 +1003,8 @@ export const ITEM = {
   hologlobe(k){
     projector(k);
     const f=scale(spin(M(I,0,1.225),-.384),.951);
-    oval(k,f,0,0,0,.452,.452,.452,0x124b83,24,1);
-    for(let i=-3;i<=3;i++)loop(k,f,i*.091,sqrt(.455**2-(i*.091)**2),.004,0x4abde8,1);
-    sequence(4,i=>T(k,M(f,0,0,0,i*PI/4),.455,.005,cyan,1,64));
-    rod(k,f,[0,-.565,0],[0,.566,0],.014,titanium);
+    // The planet itself is light (view.js, holoLook).
+    for(const s of signs)rod(k,f,[0,s*.455,0],[0,s*.566,0],.014,titanium);
     T(k,f,.549,.021,ice,0,72);
     for(const s of signs)C(k,f,0,s*.533,0,.047,.067,gun);
   },

@@ -20,7 +20,7 @@ export const make = id => { const [n, ...a] = JSON.parse(id); if (n === 'item') 
 const taken = b => ({ p: b.p.take(), n: b.n.take(), c: b.c.take(), k: b.k.take() });
 const known = new Map(), parts = id => { let q = known.get(id); if (!q) { const s = R.still(make(id)), t = taken(s.bin); for (let i = 0; i < t.p.length / 3; i++) if (isLamp(t.c[i * 3], t.c[i * 3 + 1], t.c[i * 3 + 2], t.k[i * 4])) { t.c[i * 3] = LAMP.r; t.c[i * 3 + 1] = LAMP.g; t.c[i * 3 + 2] = LAMP.b; } q = probe(t, MARKS5); if (STRONG.test(id)) for (const l of q.lamps) for (let i = 7; i < 10; i++) l[i] *= 3.2; if (s.screens) { const p = s.screens.attributes.position.array; for (let i = 0; i < p.length; i += 18) { let x = 0, y = 0, z = 0; for (let j = 0; j < 18; j += 3) { x += p[i + j] / 6; y += p[i + j + 1] / 6; z += p[i + j + 2] / 6; } const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], v = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; q.lamps.push([x, y, z, n[0] / l, n[1] / l, n[2] / l, l, .07, .2, .24, 0]); } } known.set(id, q); } return q; };
 // The few small lamps of glass passages are strong ones: there is little there to throw their light back.
-const STRONG = /^\["frame","(tube|arm|shaft|hub|dome)/;
+const STRONG = /hologlobe|^\["frame","(tube|arm|shaft|hub|dome)/;
 const LAMP = new Color(0xff8001), MARKS5 = [...MARKS, LAMP];
 // What a part is to the light, for all workers: { surf, lamps }.
 export const looked = id => { const q = parts(id); known.delete(id); return { probe: id, surf: q.surf, lamps: q.lamps }; };

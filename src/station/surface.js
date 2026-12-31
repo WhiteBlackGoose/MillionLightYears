@@ -204,6 +204,7 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
    N-=g*(1.-smoothstep(0.,w,d))*.95*on;float ch=(1.-smoothstep(0.,.004+.016*smud*smud,d))*smoothstep(.42,.62,grit*.6+smud*.4)*wear*near;al=mix(al,vec3(.42,.43,.44),ch*.8);metal=mix(metal,1.,ch*.8);rough=mix(rough,.34,ch);}}
  N=normalize(N);
  float k=length(vD);vec3 L=vD/(k+1e-4);float nv=max(dot(N,E),0.),fr=1.-nv,f2=fr*fr;
+ {vec3 a=dFdx(N),b=dFdy(N);rough=min(1.,sqrt(rough*rough+min(.22,.7*(dot(a,a)+dot(b,b)))));}
  vec3 F0=mix(vec3(.04),al,metal),F=F0+(max(vec3(1.-rough),F0)-F0)*(f2*f2*fr);
  vec3 c=al*(1.-metal)*vL*max(.25,1.+(dot(N,L)-dot(N0,L))*k*1.35);
  vec3 H=normalize(L+E);float a2=rough*rough;a2=a2*a2+1e-4;float nh=max(dot(N,H),0.),D=nh*nh*(a2-1.)+1.;
