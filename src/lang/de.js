@@ -1810,4 +1810,9 @@ export default {
   "Middle: workshops, laboratory and garden": "Mittel: Werkstätten, Labor und Garten",
   "Large: a ring round a tower": "Groß: ein Ring um einen Turm",
   "Former station": "Vorige Station",
+  "Truss": "Gitterträger",
+  "An open girder: carries solar panels and weapons far out. Nobody can walk through it": "Ein offener Träger: hält Solarflügel und Waffen weit draußen. Hindurchgehen kann man nicht",
+  "The station is back in open space": "Die Station ist wieder im freien Raum",
+  "Meridian": "Meridian",
+  "Large: long and open, with a girder of solar wings": "Groß: lang und offen, mit einem Träger voller Solarflügel",
 };

@@ -6,7 +6,7 @@ import { MOST_LIGHT } from './lights.js';
 import { HOLD } from '../game/goods.js';
 const int = Number.isInteger;
 export const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], W = 10, H = 6.4, SIZE = 7, FLOOR = -2.1; // rooms are SIZE wide and stand W (and H) apart; tubes join them
-export const KINDS = { space: { x: 5, y: 3, z: 5 }, ground: { x: 5, y: 3, z: 5 } }, MOST = 90, MOST_ITEMS = 400;
+export const KINDS = { space: { x: 60, y: 60, z: 60 }, ground: { x: 20, y: 12, z: 20 } }, MOST = 300, MOST_ITEMS = 1200; // so far that nobody comes to the edge
 // Parts with a front, and which way it is: r[8], quarters to the left from +z (none: 0).
 export const FACING = new Set(['pulse', 'rail', 'missile', 'flak', 'bay']), WAYS = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]], wayOf = n => Math.max(0, WAYS.findIndex(w => w[0] === n[0] && w[2] === n[2] && !n[1])); // Behind it the light of the room (lights.js): r[9].
 const extra = (r, d, l) => { d = FACING.has(r[0]) && int(d) && d > 0 && d < 4 ? d : 0; l = int(l) && l > 0 && l < MOST_LIGHT ? l : 0; r.length = 8; if (d || l) r.push(d); if (l) r.push(l); };
@@ -29,7 +29,7 @@ export function whyNot(s, t, x, y, z) {
   if (t === 'dome' && at(s, x, y + 1, z) || at(s, x, y - 1, z)?.[0] === 'dome') return 'Not on top of the glass'; if (q.ground && (s.kind !== 'ground' || y !== 0)) return 'Only on the ground'; if (!DIRS.some(([a, b, c]) => at(s, x + a, y + b, z + c))) return 'Has to touch another part'; return null; }
 export const inRoom = (it, r) => { const c = cellOf(it[1], it[2] + .05, it[3]); return c[0] === r[1] && c[1] === r[2] && c[2] === r[3]; };
 const off = (v, k) => Math.abs(v - Math.round(v / W) * W);
-export function whyNotItem(s, k, x, y, z) { if (!own(ITEMS, k) || ![x, y, z].every(v => near(v, 60))) return 'Not here'; if (s.items.length >= MOST_ITEMS) return 'Enough furniture'; const r = at(s, ...cellOf(x, y + .05, z)); return r && isRoom(r[0]) && off(x) <= 3.5 && off(z) <= 3.5 ? null : 'Not here'; }
+export function whyNotItem(s, k, x, y, z) { if (!own(ITEMS, k) || ![x, y, z].every(v => near(v, 650))) return 'Not here'; if (s.items.length >= MOST_ITEMS) return 'Enough furniture'; const r = at(s, ...cellOf(x, y + .05, z)); return r && isRoom(r[0]) && off(x) <= 3.5 && off(z) <= 3.5 ? null : 'Not here'; }
 // How it goes: power, air, and what works. A station without air for a room or without power works slower.
 export function state(s) {
   const o = { give: 4, use: 0, air: 3, rooms: 0, beds: 0, store: 0, craft: false, lab: false, spy: false, capsule: 0, mend: 0, guns: 0, makes: {} }, way = joined(s, true); // the dock itself: a little power and air
@@ -44,7 +44,6 @@ export function change(s, o, hold) {
   // Moves a part with all that is in it, or lays a whole plan (only where building is free).
   if (o.k === 'shift') { const r = at(s, o.x, o.y, o.z), q = Array.isArray(o.to) ? o.to : []; if (!r) return 'Not here'; if (r[0] === 'core') return 'The dock stays'; const t = { ...s, rooms: s.rooms.filter(p => p !== r) }; if (joined(t).size < t.rooms.length) return 'Other parts hang on it'; const w = whyNot(t, r[0], ...q); if (w) return w; const d = [(q[0] - r[1]) * W, (q[1] - r[2]) * H, (q[2] - r[3]) * W]; s.items = s.items.map(i => inRoom(i, r) ? [i[0], cm(i[1] + d[0]), cm(i[2] + d[1]), cm(i[3] + d[2]), ...i.slice(4)] : i); s.rooms = s.rooms.map(p => p === r ? [r[0], ...q, ...r.slice(4)] : p); return null; }
   if (o.k === 'plan') { if (hold) return 'Not here'; const c = clean({ v: 2, kind: s.kind, rooms: o.rooms, items: o.items }); s.rooms = c.rooms; s.items = c.items; return null; }
-  if (o.k === 'grav') { s.grav = !!o.on; return null; } // plates in the floors that pull even in free fall
   if (o.k === 'cut') { const r = at(s, o.x, o.y, o.z); if (!r) return 'Not here'; if (r[0] === 'core') return 'The dock stays'; const t = { ...s, rooms: s.rooms.filter(q => q !== r) }; if (joined(t).size < t.rooms.length) return 'Other parts hang on it';
     for (const i of s.items.filter(i => inRoom(i, r))) if (hold) back(hold, ITEMS[i[0]].of); s.items = s.items.filter(i => !inRoom(i, r)); s.rooms = t.rooms; if (hold) back(hold, ROOMS[r[0]].of); return null; }
   if (o.k === 'look') { const r = at(s, o.x, o.y, o.z); if (!r) return 'Not here'; if (o.d !== undefined || o.l !== undefined) extra(r, o.d ?? r[8], o.l ?? r[9]); if (!isRoom(r[0])) return FACING.has(r[0]) ? null : 'Not here'; if (of(WALLS, o.a)) r[4] = o.a; if (of(FLOORS, o.b)) r[5] = o.b; if (int(o.w) && o.w >= 0 && o.w < 64) r[6] = o.w; if (int(o.o) && o.o >= 0 && o.o < 64) r[7] = o.o; return null; } // w: a bit per side that has a window
@@ -60,7 +59,7 @@ export function clean(o) {
   if (!o || typeof o !== 'object') return null; const s = fresh(o.kind), rest = (Array.isArray(o.rooms) ? o.rooms : []).slice(0, MOST * 2).filter(r => Array.isArray(r)), look = r => change(s, { k: 'look', x: r[1], y: r[2], z: r[3], a: r[4], b: r[5], w: r[6], o: r[7], ...(r[8] ? { d: r[8] } : {}), ...(r[9] ? { l: r[9] } : {}) }); const old = o.v !== 2; const c = rest.find(r => r[0] === 'core'); if (c) look(['core', 0, 0, 0, c[4], c[5], c[6], c[7]]);
   const over = (r, d) => rest.some(q => q[1] === r[1] && q[2] === r[2] + d && q[3] === r[3]); let left = rest.filter(r => r[0] !== 'core').map(r => old && r[0] === 'dome' && over(r, 1) ? ['hall', ...r.slice(1, 6), 63] : r), n; do { n = left.length; left = left.filter(r => { if (change(s, { k: 'room', t: r[0], x: r[1], y: r[2], z: r[3] })) return true; look(r); return false; }); } while (left.length && left.length < n);
   for (const i of (Array.isArray(o.items) ? o.items : []).slice(0, MOST_ITEMS)) if (Array.isArray(i)) change(s, { k: 'item', t: i[0], x: i[1] + (old ? 3 * Math.round(i[1] / 7) : 0), y: i[2] + (old ? 1.8 * Math.floor((i[2] + 2.101) / 4.6) : 0), z: i[3] + (old ? 3 * Math.round(i[3] / 7) : 0), r: i[4], c: i[5], l: i[6] });
-  for (const [k, v] of Object.entries(o.due && typeof o.due === 'object' ? o.due : {})) if (own(ALL, k) && v > 0 && v < 1) s.due[k] = v; if (typeof o.body === 'string' && o.body.length < 61) s.body = o.body; if (typeof o.type === 'string' && o.type.length < 25) s.type = o.type; if (o.grav === true) s.grav = true; return s; }
+  for (const [k, v] of Object.entries(o.due && typeof o.due === 'object' ? o.due : {})) if (own(ALL, k) && v > 0 && v < 1) s.due[k] = v; if (typeof o.body === 'string' && o.body.length < 61) s.body = o.body; if (typeof o.type === 'string' && o.type.length < 25) s.type = o.type; return s; }
 const ALL = Object.assign(Object.create(null), ...Object.values(ROOMS).map(r => r.makes || {}));
 export const holdSize = sites => HOLD + Object.values(sites).reduce((a, s) => a + (s ? state(s).store : 0), 0);
 // Works for dt seconds: goods into the hold. True when something was made.

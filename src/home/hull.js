@@ -8,7 +8,7 @@ import { FIT_SOLIDS } from './fit-solids.js';
 import { SHAFT, DOOR, TURN, inShaft } from './walk.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), { max, min, abs, hypot } = Math, Y = V(0, 1, 0);
 export const TOP = FLOOR + 4.17, IN = 3.36, LOCKER = { floor: FLOOR, in: -2.3, out: -3.55, w: 1.15, h: 2.85, dw: 1.05, dh: 2.75, far: -7.2, deep: 1.1, mid: V(0, FLOOR + 1.32, -3), hook: V(.95, FLOOR + 1.2, -3.75), front: V(0, FLOOR + 1.35, -8), apron: -4.1 };
-export const HELM = [2.35, FLOOR, -2.25], SWITCH = [-2.6, FLOOR + 1.2, -2.75];
+export const HELM = [2.35, FLOOR, -2.25];
 const box = (x, y, z, a, b, c) => max(abs(x) - a, abs(y) - b, abs(z) - c), tube = (u, v, w, r, l) => max(hypot(u, v) - r, abs(w) - l);
 export class Hull {
   constructor(site) { this.lock = LOCKER; this.build(site); }
@@ -32,7 +32,7 @@ export class Hull {
   // From the middle of a room through the door and the tube beyond, along u.
   pass(u, v, w) { const low = FLOOR - v, side = 1.2 - u; return min(max(abs(w) - DOOR.w / 2, low, v - FLOOR - DOOR.h, side, u - W + 1.2), max(hypot(w, v + .68) - 1.76, low, 3.75 - u, u - W + 3.75)); }
   // Outside: positive while there is room.
-  out(x, y, z) { let d = this.site.kind === 'ground' ? y - FLOOR + .2 : 1e9; for (const g of this.near(x, y, z)) { const a = x - g.x, b = y - g.y, c = z - g.z; d = min(d, g.rd > 3 ? max(hypot(a, b > .6 ? (b - .6) / .75 : 0, c) - g.rd - .12, -2.45 - b) : g.rd ? hypot(a, b + .68, c) - 2.55 : box(a, b, c, 3.78, 2.45, 3.78));
+  out(x, y, z) { let d = this.site.kind === 'ground' ? y - FLOOR + .2 : 1e9; for (const g of this.near(x, y, z)) { const a = x - g.x, b = y - g.y, c = z - g.z; if (g.r[0] === 'truss') { const q = [abs(a), abs(b), abs(c)]; for (const i of [0, 1, 2]) if (!i || g.next[i * 2] || g.next[i * 2 + 1]) d = min(d, max(q[i] - 3.5, q[(i + 1) % 3] - .7, q[(i + 2) % 3] - .7)); } else d = min(d, g.rd > 3 ? max(hypot(a, b > .6 ? (b - .6) / .75 : 0, c) - g.rd - .12, -2.45 - b) : g.rd ? hypot(a, b + .68, c) - 2.55 : box(a, b, c, 3.78, 2.45, 3.78));
       for (const i of [0, 1, 4, 5]) if (g.next[i]) { const s = i % 2 ? -1 : 1, u = (i < 2 ? a : c) * s, w = i < 2 ? c : a; d = min(d, g.way[i] ? tube(w, b + .68, u - W / 2, 2.3, W / 2 - 2) : max(abs(w) - .7, abs(b) - .7, abs(u - W / 2) - W / 2 + 2)); } for (const i of [2, 3]) if (g.next[i]) d = min(d, tube(a, c, abs(b) - H / 2 + (i === 2 ? (b < 0 ? 99 : 0) : b > 0 ? 99 : 0), 1.7, H / 2)); }
     return d; }
   room(p) { const c = cellOf(p.x, p.y, p.z), g = this.grid.get(c.join(' ')); return g?.room ? g : null; }

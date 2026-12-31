@@ -602,12 +602,3 @@ export function helm(k) {
   k.cyl(at(0,.945,.03,.3),.09,.1,.03,steel,0,40); k.torus(at(0,.965,.03,1.87),.088,.006,lit,2); for(const r of [[0,0],[1.57,0],[1.57,1.57]]) k.torus(at(0,1.075,.0,r[0],r[1]),.075,.0022,lit,1.6); k.ball(at(0,1.075,0),.018,warm,2);
   for(let i=0;i<5;i++) k.box(at(-.16+i*.08,.915,.16,.3),.045,.02,.03,i===1?orange:steel,i===1?1.2:.15);
 }
-// The switch of the plates in the floors, on the wall: a lever that points up or down.
-function plates(k,on) {
-  const c=on?0x7dffd0:0xff9b55; k.soft(at(0,0,.02),.34,.52,.05,graphite,.04); k.soft(at(0,.02,.048),.28,.42,.02,black,.02); k.box(at(0,.21,.062),.2,.022,.006,c,2);
-  for(const s of [-1,1]) { k.box(at(s*.055,.01,.062),.018,.25,.02,steel); k.cyl(at(s*.13,.22,.05,Math.PI/2),.011,.011,.02,steel,0,6); k.cyl(at(s*.13,-.22,.05,Math.PI/2),.011,.011,.02,steel,0,6); }
-  const a=on?.75:-.75; k.pipe([new Vector3(0,.01,.06),new Vector3(0,.01-Math.sin(a)*.13,.06+Math.cos(a)*.13)],.014,steel,0,14); k.soft(at(0,.01-Math.sin(a)*.15,.06+Math.cos(a)*.15),.15,.04,.04,orange,.018);
-  for(let i=0;i<3;i++) { const y=-.135-i*.028+(on?0:.0); k.box(at(-.022,y,.062,0,0,-.6),.055,.009,.005,c,on?1.7:.35); k.box(at(.022,y,.062,0,0,.6),.055,.009,.005,c,on?1.7:.35); }
-}
-export function gravOn(k) { plates(k,true); }
-export function gravOff(k) { plates(k,false); }

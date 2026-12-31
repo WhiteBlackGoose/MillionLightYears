@@ -106,8 +106,20 @@ export function makeAstronaut() {
     add(p,m,new RoundedBoxGeometry(w,h,d,1,r),x,y,z,0,0,angle);
   const oval=(p,m,x,y,z,w,h,d)=>add(p,m,new THREE.SphereGeometry(1,24,16).scale(w,h,d),x,y,z);
   const wrap=(p,m,rows,mid=0,arc=Math.PI,fold=0)=>add(p,m,pattern(rows,mid-arc,mid+arc,fold));
-  const line=(p,m,r,...points)=>add(p,m,new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(points.map(a=>V(...a))),points.length*3,r,7,false));
+  // A pipe or a cable, with round ends: a tube by itself is open there.
+  const line=(p,m,r,...points)=>{
+    add(p,m,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(a=>V(...a))),points.length*4,r,r>.007?12:7,false));
+    for(const e of [points[0],points[points.length-1]])add(p,m,new THREE.SphereGeometry(r,r>.007?12:7,6),...e);
+  };
+  // A finger of the glove: tapered, a little thicker at its knuckles, and closed by a round tip.
+  function finger(p,m,pad,r,tip,points) {
+    const path=new THREE.CatmullRomCurve3(points.map(a=>V(...a))), N=22, K=14, g=new THREE.TubeGeometry(path,N,1,K,false);
+    const P=g.attributes.position, c=V(), v=V(), size=u=>(r+(tip-r)*u)*(1+.09*Math.exp(-(((u-.36)/.06)**2))+.07*Math.exp(-(((u-.7)/.05)**2)));
+    for(let i=0;i<=N;i++) { path.getPointAt(i/N,c); for(let j=0;j<=K;j++) { const n=i*(K+1)+j; v.fromBufferAttribute(P,n).sub(c).multiplyScalar(size(i/N)).add(c); P.setXYZ(n,v.x,v.y,v.z); } }
+    add(p,m,g);
+    const end=path.getPointAt(1), t=path.getTangentAt(1), R=size(1), ball=(m,k,o)=>add(p,m,new THREE.SphereGeometry(R*k,16,12),end.x+t.x*o,end.y+t.y*o,end.z+t.z*o);
+    ball(m,1,0); ball(pad,.96,R*.24);
+  }
   const band=(p,m,y,w,d,h,z=0)=>wrap(p,m,[[y-h/2,w,d,z],[y+h/2,w,d,z]]);
   const drum=(p,m,x,y,z,top,bottom,h,side=false)=>
     add(p,m,new THREE.CylinderGeometry(top,bottom,h,24),x,y,z,0,0,side?Math.PI/2:0);
@@ -289,11 +301,13 @@ export function makeAstronaut() {
     band(elbow,trim,-.299,.054,.056,.014);
     oval(elbow,fabric,0,-.348,0,.049,.078,.062);
     oval(elbow,trim,s*.032,-.343,.006,.023,.052,.054);
+    // Index to little finger, each of its own length, and the thumb.
     for(let i=0;i<4;i++) {
-      const z=(i-1.5)*.026, y=-.443+.006*Math.abs(i-1);
-      line(elbow,rubber,.013,[s*.015,-.366,z],[s*.018,-.409,z],[-s*.004,y,z],[-s*.023,y+.006,z]);
+      const z=(i-1.5)*.0255, y=-.445+[.004,-.003,.001,.011][i], w=[1,1.03,1,.88][i];
+      finger(elbow,rubber,trim,.0136*w,.0104*w,[[s*.013,-.36,z*.94],[s*.0185,-.407,z],[s*.004,y+.004,z],[-s*.018,y+.005,z*.98],[-s*.031,y+.017,z*.96]]);
+      oval(elbow,trim,s*.027,-.384,z*.97,.0075,.0125,.0098);
     }
-    line(elbow,fabric,.021,[-s*.014,-.334,-.034],[-s*.046,-.37,-.061],[-s*.054,-.394,-.044]);
+    finger(elbow,rubber,trim,.0185,.0128,[[-s*.01,-.334,-.03],[-s*.034,-.358,-.054],[-s*.049,-.385,-.056],[-s*.055,-.407,-.045]]);
 
     const thigh=joint(hips,s*.099,0,0);
     wrap(thigh,fabric,[[ -.468,.075,.08],[-.34,.086,.092],[-.22,.103,.119],

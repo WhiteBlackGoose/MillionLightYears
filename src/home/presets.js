@@ -45,28 +45,35 @@ const harbour = () => new Plan()
   .room('dome', 0, 0, 5, { b: 9 }, p => { p('telescope', 0, 2.2, N, 2); p('sofa', -2.2, .3, E, 8); p('sofa', 2.2, .3, X, 8); p('palm', -1.6, 2.1, N, 0); p('palm', 1.6, 2.1, N, 0); p('lantern', -2.2, -1.4, N, 5); p('lantern', 2.2, -1.4, N, 5); })
   .room('solar', 3, 0, 3).room('solar', -3, 0, 3).room('pulse', 2, 0, 1, { d: 1 }).room('flak', -2, 0, 1, { d: 3 }).room('shield', 0, 2, 2);
 
-// A small town: a ring of rooms with glass houses at its corners, spokes, and a tower in the middle.
-const crown = () => { const P = new Plan(), cabin = c => (p, h) => { p('desk', -2.45, -2.75, N, c); p('chair', -2.45, -1.95, S, c); }, corner = (sx, sz) => p => { p('sofa', sx * 2.15, sz * .75, sx > 0 ? X : E, 8); p('palm', sx * .1, sz * 2.45, N, 0); p('bonsai', sx * 1.55, sz * 2.05, N, 0); };
-  P.room('core', 0, 0, 0, { a: 1, b: 1, win: { [UP]: 'wide' } }, (p, h) => { p('locker', -2.85, 2.95, S, 5); p('locker', -1.9, 2.95, S, 5); p('locker', 2.85, 2.95, S, 5); p('locker', 1.9, 2.95, S, 5); p('plant', -2.9, 1.7, N, 0); })
-    .room('hangar', 1, 0, 0, { a: 3, b: 5, win: { [BACK]: 'wide', [FRONT]: 'wide' } }, p => { p('chest', -2.7, -2.85, N, 5); p('chest', -1.7, -2.85, N, 6); })
-    .room('medbay', -1, 0, 0, { a: 1, b: 3, l: 6, win: { [BACK]: 'wide', [FRONT]: 'wide' } }, p => { p('bath', -2.8, -2.35, N, 0); })
-    .room('dome', 2, 0, 0, { b: 9 }, corner(1, -1)).room('dome', -2, 0, 0, { b: 9 }, corner(-1, -1)).room('dome', 2, 0, 4, { b: 9 }, corner(1, 1)).room('dome', -2, 0, 4, { b: 9 }, corner(-1, 1));
-  for (const s of [1, -1]) { P.room('tube', s * 2, 0, 1).room('tube', s * 2, 0, 3).room('tube', s, 0, 2).room('solar', s * 3, 0, 0).room('solar', s * 3, 0, 4).room('solar', s * 3, 0, 2); P.room('garden', s * 2, 0, 2, { a: 1, b: 9 }, p => { p('bench', -2.6, -2.9, N, 0); }); }
-  P.room('tube', 0, 0, 1).room('tube', 0, 0, 3)
-    .room('lab', 1, 0, 4, { a: 1, b: 3, l: 6, win: { [BACK]: 'wide', [FRONT]: 'wide' } }, p => { p('desk', -2.45, -2.8, N, 0); })
-    .room('workshop', -1, 0, 4, { a: 0, b: 5, win: { [BACK]: 'wide', [FRONT]: 'wide' } }, p => { p('robot', -2.6, -2.7, N, 5); p('chest', -1.75, -2.8, N, 5); })
-    .room('hall', 0, 0, 4, { a: 1, b: 3, l: 3, win: { [BACK]: 'wide', [UP]: 'wide' } }, (p, h) => { p('sofa', 0, 2.8, S, 8); p('coffee', 0, 1.75, N, 1); p('armchair', -2.6, 2.6, 9, 5); p('armchair', 2.6, 2.6, 15, 5); p('aquarium', -2.35, -2.95, N, 8); p('piano', 2.35, -2.4, N, 1); p('floorlamp', -1.55, 2.95, S, 1); p('floorlamp', 1.55, 2.95, S, 1); })
-    // the tower, from the top of the ring's middle down
-    .room('hall', 0, 0, 2, { a: 6, b: 8 }, (p, h) => { p('statue', 2.5, 2.5, 15, 0); p('holoship', -2.5, 2.5, 9, 0); p('hologlobe', 2.5, -2.5, 21, 0); p('tree', -2.4, -2.4, N, 0); })
-    .room('hall', 0, 1, 2, { a: 1, b: 1, l: 3 }, (p, h) => { for (const s of [1, -1]) { p('roundtable', 2.5, s * 2.5, N, 5); p('chair', 1.5, s * 2.5, E, 5); p('chair', 2.5, s * 1.5, s > 0 ? N : S, 5); p('chandelier', 2.5, s * 2.5, N, 0); } p('bar', -2.31, -2.9, N, 5); p('stool', -2.8, -2.2, S, 5); p('stool', -1.8, -2.2, S, 5); p('jukebox', -2.7, 2.9, S, 10); p('plant', -1.75, 2.9, N, 0); })
-    .room('quarters', 1, 1, 2, { a: 1, b: 7, l: 3, win: { [RIGHT]: 'wide' } }, cabin(8)).room('quarters', -1, 1, 2, { a: 1, b: 6, l: 3, win: { [LEFT]: 'wide' } }, cabin(5)).room('quarters', 0, 1, 1, { a: 1, b: 9, l: 3, win: { [FRONT]: 'wide', [UP]: 'wide' } }, cabin(7)).room('hall', 0, 1, 3, { a: 1, b: 1, l: 3, win: { [BACK]: 'wide', [UP]: 'wide' } }, p => { p('kitchen', -2.98, .3, E, 0); p('fridge', -2.98, 2.1, E, 2); p('aquarium', 3, -.2, X, 8); p('table', 1.9, 2.5, N, 5); p('chair', .75, 2.5, E, 5); p('chair', 3.05, 2.5, X, 5); p('floorlamp', -1.9, 2.95, S, 1); })
-    .room('hall', 0, 2, 2, { a: 8, b: 2, l: 3, win: { [FRONT]: 'wide', [BACK]: 'wide' } }, (p, h) => { p('throne', 0, 2.55, S, 1); p('desk', -2.2, 2.75, S, 1); p('desk', 2.2, 2.75, S, 1); p('chair', -2.2, 1.95, N, 1); p('chair', 2.2, 1.95, N, 1); p('desk', -2.35, -2.75, N, 1); p('chair', -2.35, -1.95, S, 1); p('desk', 2.35, -2.75, N, 1); p('chair', 2.35, -1.95, S, 1); h('tv', LEFT, -2.38, 2.8, 0); h('tv', RIGHT, -2.38, 2.8, 0); })
-    .room('spy', 1, 2, 2, { a: 4, b: 4, l: 9, win: { [RIGHT]: 'round' } })
-    .room('hall', -1, 2, 2, { a: 11, b: 2, l: 12, win: { [LEFT]: 'wide', [UP]: 'wide' } }, (p, h) => { p('billiard', -2.5, 1.9, N, 8); p('arcade', 2.05, -2.75, N, 10); p('arcade', 2.9, -2.75, N, 4); p('jukebox', -2.7, -2.9, N, 10); p('poker', 2.5, 2.5, N, 7); p('stool', 1.55, 2.5, E, 4); p('stool', 2.5, 1.5, N, 4); h('neon', FRONT, 0, 2.7, 10); h('neon', BACK, 2.2, 3, 8); })
-    .room('dome', 0, 3, 2, { b: 8 }, p => { p('telescope', 0, 2.3, N, 2); p('sofa', -2.15, .8, E, 8); p('sofa', 2.15, .8, X, 8); p('fireplace', 0, -2.55, N, 1); p('plant', -1.8, -1.9, N, 0); p('plant', 1.8, -1.9, N, 0); })
-    .room('life', 0, -1, 2, { a: 3, b: 5 }).room('life', 0, -1, 1, { a: 3, b: 5, win: { [FRONT]: 'round' } }).room('life', 0, -1, 3, { a: 3, b: 5, win: { [BACK]: 'round' } }).room('refinery', 1, -1, 2, { a: 0, b: 5, win: { [RIGHT]: 'round' } }).room('store', -1, -1, 2, { a: 0, b: 5, win: { [LEFT]: 'round' } })
-    .room('reactor', 0, -2, 2, { a: 7, b: 5, l: 9 }).room('reactor', 0, -3, 2, { a: 7, b: 5, l: 9 })
-    .room('shield', 1, 1, 0).room('shield', -1, 1, 0).room('pulse', 1, -1, 0, { d: 2 }).room('pulse', -1, -1, 0, { d: 2 }).room('rail', 1, 1, 4).room('missile', -1, 1, 4).room('flak', 1, -1, 4).room('mender', -1, -1, 4);
+// Long and open, like the stations of old: one line of rooms with tubes between them, arms to both sides, and across it all a
+// girder that holds the solar wings and the guns far out.
+const meridian = () => { const P = new Plan(), cabin = c => (p, h) => { p('desk', -2.45, -2.75, N, c); p('chair', -2.45, -1.95, S, c); }, wide = (...s) => Object.fromEntries(s.map(i => [i, 'wide'])), tubes = (...l) => l.forEach(q => P.room('tube', ...q));
+  P.room('core', 0, 0, 0, { a: 1, b: 1, win: { [DOWN]: 'wide' } }, p => { p('locker', -2.85, 2.95, S, 5); p('locker', -1.9, 2.95, S, 5); p('locker', 2.85, 2.95, S, 5); p('locker', 1.9, 2.95, S, 5); p('plant', -2.9, 1.7, N, 0); });
+  tubes([1, 0, 0], [-1, 0, 0], [3, 0, 0], [4, 0, 0], [6, 0, 0], [-3, 0, 0], [2, 0, 1], [2, 0, -1], [-2, 0, 1], [-2, 0, -1], [5, 0, 1], [5, 0, -1], [2, -1, 0], [-2, -1, 0], [5, -1, 0], [-2, 1, 0]);
+  // The square, with laboratory, workshop and refinery on its arms.
+  P.room('hall', 2, 0, 0, { a: 6, b: 8, win: wide(UP) }, p => { p('statue', 2.5, 2.5, 15, 0); p('holoship', -2.5, 2.5, 9, 0); p('hologlobe', 2.5, -2.5, 21, 0); p('tree', -2.4, -2.4, N, 0); })
+    .room('lab', 2, 0, -2, { a: 1, b: 3, l: 6, win: wide(LEFT, FRONT) }, p => { p('desk', -2.45, -2.8, N, 0); })
+    .room('workshop', 2, 0, 2, { a: 0, b: 5, win: wide(LEFT) }, p => { p('robot', -2.6, -2.7, N, 5); p('chest', -1.75, -2.8, N, 5); })
+    .room('refinery', 2, 0, 3, { a: 0, b: 5, win: { [BACK]: 'round' } })
+    .room('life', 2, -2, 0, { a: 3, b: 5, win: { [FRONT]: 'round', [BACK]: 'round' } })
+  // The crew: where one eats, four cabins, and the bridge above.
+    .room('hall', -2, 0, 0, { a: 1, b: 1, l: 3 }, p => { for (const s of [1, -1]) { p('roundtable', 2.5, s * 2.5, N, 5); p('chair', 1.5, s * 2.5, E, 5); p('chair', 2.5, s * 1.5, s > 0 ? N : S, 5); p('chandelier', 2.5, s * 2.5, N, 0); } p('bar', -2.31, -2.9, N, 5); p('stool', -2.8, -2.2, S, 5); p('stool', -1.8, -2.2, S, 5); p('jukebox', -2.7, 2.9, S, 10); p('plant', -1.75, 2.9, N, 0); })
+    .room('quarters', -2, 0, -2, { a: 1, b: 7, l: 3, win: wide(RIGHT) }, cabin(8)).room('quarters', -2, 0, -3, { a: 1, b: 6, l: 3, win: wide(FRONT) }, cabin(5))
+    .room('quarters', -2, 0, 2, { a: 1, b: 9, l: 3, win: wide(RIGHT) }, cabin(7)).room('quarters', -2, 0, 3, { a: 1, b: 7, l: 3, win: wide(BACK) }, cabin(2))
+    .room('life', -2, -2, 0, { a: 3, b: 5, win: { [FRONT]: 'round', [BACK]: 'round' } })
+    .room('hall', -2, 2, 0, { a: 8, b: 2, l: 3, win: wide(FRONT, BACK, UP) }, (p, h) => { p('throne', 0, 2.55, S, 1); p('desk', -2.2, 2.75, S, 1); p('desk', 2.2, 2.75, S, 1); p('chair', -2.2, 1.95, N, 1); p('chair', 2.2, 1.95, N, 1); p('desk', -2.35, -2.75, N, 1); p('chair', -2.35, -1.95, S, 1); p('desk', 2.35, -2.75, N, 1); p('chair', 2.35, -1.95, S, 1); h('tv', RIGHT, -2.38, 2.8, 0); h('tv', RIGHT, 2.38, 2.8, 0); })
+    .room('spy', -3, 2, 0, { a: 4, b: 4, l: 9, win: { [LEFT]: 'round' } })
+    .room('hangar', -4, 0, 0, { a: 3, b: 5, win: wide(BACK, FRONT) }, p => { p('chest', -2.7, -2.85, N, 5); p('chest', -1.7, -2.85, N, 6); })
+    .room('store', -5, 0, 0, { a: 0, b: 5, win: { [LEFT]: 'round' } })
+  // The far end: garden, medical bay, the common room and the glass one. The reactor hangs below, away from the cabins.
+    .room('garden', 5, 0, 0, { a: 1, b: 9 }, p => { p('bench', -2.6, -2.9, N, 0); })
+    .room('medbay', 5, 0, 2, { a: 1, b: 3, l: 6, win: wide(LEFT, BACK) }, p => { p('bath', -2.8, -2.35, N, 0); })
+    .room('hall', 5, 0, -2, { a: 1, b: 1, l: 3, win: wide(FRONT, RIGHT, UP) }, p => { p('kitchen', -2.98, .3, E, 0); p('fridge', -2.98, 2.1, E, 2); p('aquarium', 3, 2, X, 8); p('sofa', 0, -2.8, N, 8); p('coffee', 0, -1.7, N, 1); p('billiard', 2, -.2, N, 8); p('floorlamp', -1.9, -2.95, N, 1); })
+    .room('dome', 7, 0, 0, { b: 9 }, p => { p('telescope', 1.6, 1.6, 3, 2); p('sofa', 2.15, -.75, X, 8); p('palm', -.1, 2.45, N, 0); p('bonsai', 1.55, -2.05, N, 0); })
+    .room('reactor', 5, -2, 0, { a: 7, b: 5, l: 9 });
+  // The girder.
+  P.room('truss', 0, 1, 0).room('truss', 0, 2, 0).room('shield', 0, 3, 0); for (const s of [1, -1]) { for (const z of [1, 2, 3, 5, 7]) P.room('truss', 0, 2, s * z); for (const z of [4, 6, 8]) P.room('solar', 0, 2, s * z); }
+  P.room('rail', 0, 3, -2).room('missile', 0, 3, 2).room('pulse', 0, 1, -3, { d: 2 }).room('flak', 0, 1, 3);
   return P; };
-const all = { lighthouse: ['Lighthouse', 'Small: a tower for two', lighthouse], harbour: ['Harbour', 'Middle: workshops, laboratory and garden', harbour], crown: ['Crown', 'Large: a ring round a tower', crown] };
+const all = { lighthouse: ['Lighthouse', 'Small: a tower for two', lighthouse], harbour: ['Harbour', 'Middle: workshops, laboratory and garden', harbour], meridian: ['Meridian', 'Large: long and open, with a girder of solar wings', meridian] };
 export const PRESETS = Object.entries(all).map(([id, [name, note, f]]) => { let p; return { id, name, note, get plan() { p ||= f(); return p; } }; });

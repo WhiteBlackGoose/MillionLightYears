@@ -1810,4 +1810,9 @@ export default {
   "Middle: workshops, laboratory and garden": "Средняя: мастерские, лаборатория и сад",
   "Large: a ring round a tower": "Большая: кольцо вокруг башни",
   "Former station": "Прежняя станция",
+  "Truss": "Ферма",
+  "An open girder: carries solar panels and weapons far out. Nobody can walk through it": "Открытая балка: держит солнечные панели и оружие далеко снаружи. Пройти сквозь неё нельзя",
+  "The station is back in open space": "Станция снова в открытом космосе",
+  "Meridian": "Меридиан",
+  "Large: long and open, with a girder of solar wings": "Большая: длинная и открытая, с фермой солнечных крыльев",
 };

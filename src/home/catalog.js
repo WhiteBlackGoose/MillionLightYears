@@ -7,6 +7,7 @@ export const ROOMS = list({
   dome: { name: 'Observatory', of: { glass: 8, plate: 2 }, room: true, view: true, note: 'Glass all round and above' },
   quarters: { name: 'Quarters', of: { plate: 4, fibre: 2 }, use: 1, room: true, beds: 2, note: 'Room for two of the crew' },
   life: { name: 'Life support', of: { plate: 3, wire: 3 }, use: 2, room: true, air: 8, note: 'Air for eight rooms' },
+  truss: { name: 'Truss', of: { iron: 2 }, note: 'An open girder: carries solar panels and weapons far out. Nobody can walk through it' },
   solar: { name: 'Solar panels', of: { silicon: 6, wire: 1 }, give: 3, note: 'Power from the star' },
   reactor: { name: 'Reactor', of: { plate: 4, circuit: 2, uranium: 2 }, give: 9, room: true, blast: 90, note: 'Much power' },
   workshop: { name: 'Workshop', of: { plate: 4, circuit: 1 }, use: 1, room: true, craft: true, note: 'Makes everything the ship can make' },
@@ -22,7 +23,7 @@ export const ROOMS = list({
   medbay: { name: 'Medical bay', of: { plate: 3, glass: 2, circuit: 1 }, use: 1, room: true, mend: 3, note: 'Heals, and thaws the crew' },
   armor: { name: 'Armour', of: { plate: 6 } }, shield: { name: 'Shield', of: { alloy: 2, circuit: 3, cell: 1 } }, pulse: { name: 'Pulse gun', of: { plate: 3, circuit: 2 } }, rail: { name: 'Railgun', of: { alloy: 3, circuit: 2, wire: 6 } }, missile: { name: 'Missiles', of: { plate: 4, sulfur: 6, circuit: 1 } }, flak: { name: 'Flak', of: { plate: 3, wire: 3 } }, bay: { name: 'Drone bay', of: { plate: 4, circuit: 3 } }, mender: { name: 'Repair bay', of: { plate: 4, circuit: 2 } },
 });
-export const ROOM_GROUPS = [['Living', ['tube', 'hall', 'dome', 'quarters', 'life', 'medbay']], ['Work', ['workshop', 'refinery', 'garden', 'store', 'lab', 'hangar', 'spy']], ['Power and goods', ['solar', 'reactor', 'collector', 'prism', 'drill']], ['Defence', ['armor', 'shield', 'pulse', 'rail', 'missile', 'flak', 'bay', 'mender']]];
+export const ROOM_GROUPS = [['Living', ['tube', 'hall', 'dome', 'quarters', 'life', 'medbay']], ['Work', ['workshop', 'refinery', 'garden', 'store', 'lab', 'hangar', 'spy']], ['Power and goods', ['truss', 'solar', 'reactor', 'collector', 'prism', 'drill']], ['Defence', ['armor', 'shield', 'pulse', 'rail', 'missile', 'flak', 'bay', 'mender']]];
 // Finishes: colours of the wall's field, its lower strip and its edges; floors: colour, and how it is laid.
 // What the walls and the ceiling, and the floors, are made of: name, field, lower strip, frames, pattern (view.js), material (surface.js).
 export const WALLS = [['Station grey', 0xc6cbd0, 0x7f8790, 0x3a4049, 0, 13], ['White ceramic', 0xf2f3f1, 0xd3d6d6, 0x9aa1a6, 0, 21], ['Carbon weave', 0x343a43, 0x20242a, 0x101317, 1, 15], ['Titanium hexagons', 0x9ea7b0, 0x5d666f, 0x343b43, 2, 22], ['Circuit', 0x1b2a38, 0x121c26, 0x35c9e6, 3, 18], ['Fluted alloy', 0x8c96a2, 0x59626d, 0x2b3139, 4, 22], ['Iridium', 0x7d86a8, 0x4a4f6d, 0x2a2d40, 5, 15], ['Reactor green', 0x2d6f63, 0x1b4740, 0x7ff0c8, 6, 22], ['Deep blue', 0x263f74, 0x182848, 0x7fb4ff, 4, 13], ['Mars red', 0x9a3a2a, 0x5f2218, 0x26282d, 6, 15], ['Copper scales', 0xb8764a, 0x7e4a2c, 0x33241d, 2, 11], ['Obsidian', 0x1a1c22, 0x0e0f13, 0xd0a24a, 7, 17]];
