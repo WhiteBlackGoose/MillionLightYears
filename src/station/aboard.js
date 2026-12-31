@@ -67,7 +67,7 @@ export function shipPath() {
 }
 export class TransitHolo {
   constructor() {
-    const el = this.el = document.createElement('div'); el.id = 'transit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Transit'); document.body.append(el);
+    const el = this.el = document.createElement('div'); el.id = el.className = 'transit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Transit'); document.body.append(el);
     el.innerHTML = `<svg viewBox="-122 -152 244 212" aria-hidden="true"><path class="ship" d="${shipPath()}"/><path class="way"/>${STOPS.map(id => { const [x, y] = flat(NODES[id].p); return `<circle class="stop" data-id="${id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9"/>`; }).join('')}<circle class="here" r="2.6"/><circle class="pick" r="4.4"/><path class="cur" d="M-3 0H3M0-3V3"/></svg><p></p>`;
     this.svg = el.querySelector('svg'); this.way = el.querySelector('.way'); this.here = el.querySelector('.here'); this.pickC = el.querySelector('.pick'); this.cur = el.querySelector('.cur'); this.name = el.querySelector('p'); this.at = Object.fromEntries(STOPS.map(id => [id, flat(NODES[id].p)])); this.isOpen = false;
   }
