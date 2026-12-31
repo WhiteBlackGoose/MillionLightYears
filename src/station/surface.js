@@ -22,8 +22,8 @@ export const LAYER = 9; // what shows in the reflections
 // METAL bare and brushed; WOOD; POWDER coat; RUBBER hard, black; PAINT glossy;
 // CLOTH; GLASSY polished, dark; PLASTIC moulded: buttons, housings, handles;
 // SOFT silicone: gloves, grips, soft keys, seals; LEATHER; CERAMIC glazed;
-// SATIN anodised or painted metal: frames, racks, most machinery.
-export const METAL = 11, WOOD = 12, POWDER = 13, RUBBER = 14, PAINT = 15, CLOTH = 16, GLASSY = 17, PLASTIC = 18, SOFT = 19, LEATHER = 20, CERAMIC = 21, SATIN = 22;
+// SATIN anodised or painted metal: frames, racks, most machinery. LEAF waxy foliage.
+export const METAL = 11, WOOD = 12, POWDER = 13, RUBBER = 14, PAINT = 15, CLOTH = 16, GLASSY = 17, PLASTIC = 18, SOFT = 19, LEATHER = 20, CERAMIC = 21, SATIN = 22, LEAF = 23;
 
 // A colour says what it is. of(SOFT, 0x3366aa): that colour, to the eye, but
 // known as silicone; use it wherever a colour is asked for.
@@ -188,10 +188,13 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  else if(kind<19.5){rough=.74+.1*smud;bump=.03;}
  else if(kind<20.5){rough=.46+.2*smud;bump=.42;al*=.9+.2*smud;}
  else if(kind<21.5)rough=.10+.08*smud;
+ else if(kind>22.5){
+  rough=.34+.12*smud;bump=.075;
+ }
  else{rough=.40+.18*smud;metal=.35;wear=.7;bump=.05;}
  al*=1.-SMUDGE*smoothstep(.52,.8,smud)*(1.-metal*.5);
  // hard edges: d to the nearest, rounded and worn; dirt in the inner corners
- vec3 e=abs(vE);float d=e.x,sg=vE.x;vec2 g2=vec2(ex.x,ey.x);if(e.y<d){d=e.y;sg=vE.y;g2=vec2(ex.y,ey.y);}if(e.z<d){d=e.z;sg=vE.z;g2=vec2(ex.z,ey.z);}
+ vec3 e=abs(vE);float d=e.x,sg=vE.x;vec2 g2=vec2(ex.x,ey.x);if(e.y<d){d=e.y;sg=vE.y;g2=vec2(ex.y,ey.y);}if(e.z<d){d=e.z;sg=vE.z;g2=vec2(ex.z,ey.z);}if(kind>22.5)d=100.;
  float w=max(.007,px*1.2),grit=.5;
  if(near>0.){vec4 T=textureLod(uGrain,q*1.9,ld+.9);vec2 B=cloth?textureLod(uSlope,q*5.,ld+2.3).ba:textureLod(uSlope,q*3.1,ld+1.6).rg;B=B*2.-1.;grit=T.r;
   float cut=T.g*near;rough+=.22*cut;al=mix(al,al*1.25+.02,cut*.35*(1.-metal));N-=(B.x*U+B.y*W)*bump*near;}
@@ -209,6 +212,7 @@ vec3 surface(vec3 al,vec3 N0,vec3 E,float kind,float gl){
  vec3 env=vL*.42;float mi=uEnvK<.5?0.:max(smoothstep(.4,.6,metal),max(1.-smoothstep(.36,.48,rough),smoothstep(.7,.88,fr)));
  if(mi>0.){vec3 r=TO(reflect(-E,N)),p=AT(vP),m=textureLod(uEnv,meet(p,r,uEnvP,uEnvC,uEnvH,uEnvA),rough*5.6).rgb;if(uEnvF<1.)m=mix(textureLod(uEnvO,meet(p,r,uEnvPO,uEnvCO,uEnvHO,uEnvAO),rough*5.6).rgb,m,uEnvF);env=mix(env,m,mi);}
  c+=(env+vL*.3*metal)*F*clamp(dot(vL,vec3(.4))*2.2,.2,1.)*(1.+metal*.5)*(kind<3.5&&kind>.5?.8:1.);
+ if(kind>22.5)c+=al*vL*mix(vec3(.9),vec3(.76,.92,.44),step(al.r,al.g))*max(-dot(N,L),0.)*k;
  if(cloth||kind>18.5&&kind<19.5)c+=al*vL*f2*fr*.35;
  return c;}
 `;

@@ -6,6 +6,7 @@ import { I, V, M, H, PI, TAU, signs, sequence, C, O, T, ring, pad, disc, stud, i
   dial, cyan, mint, amber, white, red, blue } from '../station/rooms/instruments.js';
 import { turned, loom, strip } from '../station/rooms/research.js';
 import { of, PAINT, SATIN, METAL, POWDER, RUBBER, SOFT, CLOTH, CERAMIC, GLASSY } from '../station/surface.js';
+import * as Flora from '../station/flora.js';
 import { TEAM } from '../versus/forge.js';
 
 const { sin, cos, sqrt, min, max, abs } = Math;
@@ -464,25 +465,13 @@ function taskLamp(k,tall){
   }
 }
 
-// Hydroponics. A leaf has a raised midrib, two folded faces and a
-// returning skin. The stem enters along +Z and curves up by 'rise'.
-const foliage=[0x28745c,0x399965,0x73be63,0x97d665,0x246e59];
-function leaf(k,f,length,rise,width,arch,c,n=6){
-  skin(k,f,rows(n+1,(i,t)=>{
-    const y=rise*t+arch*sin(PI*t),z=length*t;
-    const w=width*(.036+sin(PI*t)**.73*(.69+.51*t)), x=.19*width*sin(TAU*t);
-    return [[1,0],[.4,.167],[0,.24],[-.4,.167],[-1,0],[0,-.068]].map(([u,v])=>V(x+u*w,y+v*w,z));
-  }),c);
-}
+// Hydroponics.
 function planter(k,f,r,h){
   const n=r>.3?72:40;
   wheel(k,f,h*.086,.795*r,h*.172,rubber,n);
-  turned(k,f,[[0,h*.124],[r*.758,h*.124],[r*.88,h*.23],[r,h*.795],[r*.993,h*.872],[r*.94,h*.95],[0,h*.95]],TEAM,n);
+  turned(k,f,[[r*.758,h*.124],[r*.88,h*.23],[r,h*.795],[r*.993,h*.872],[r*.94,h*.95],[r*.88,h*.95]],TEAM,n);
   wheel(k,f,h*.951,r*.905,.039,ink,n);
-  around(10,(a,i)=>{
-    const g=M(f,0,h*.95+.018,0,a);
-    k.put(new SphereGeometry(1,8,5),scale(M(g,0,0,r*.58),r*.087,r*.054,r*.102),i%3?gun:ash);
-  });
+  Flora.substrate(k,M(f,0,h*.951+.019),r*.833,22);
   loop(k,f,h*.974,r*.875,.013,titanium);
   loop(k,f,h*.29,r*.896,.009,gun);
   around(3,a=>{
@@ -492,16 +481,6 @@ function planter(k,f,r,h){
     lock(k,M(g,0,-h*.092,.016),.012);
   });
 }
-function rosette(k,f,r,h,n){
-  sequence(n,i=>{
-    const t=i/n,m=M(f,0,0,0,i*2.39996);
-    leaf(k,m,r*(1-.79*t),h*(.165+.835*t),r*(.18+.081*sin(i*3)),h*.227,foliage[i%5],8);
-  });
-}
-function canopy(k,f,r,n){
-  sequence(n,i=>leaf(k,M(f,0,0,0,i*2.4),r*(1-.55*i/n),r*(.06+i/n*.71),r*.295,r*.203,foliage[(i+2)%5],4));
-}
-
 // Reef displays. The frame is open between the pillars. The blue depth
 // comes from the ceramic light panel behind the fish and the kelp.
 function oval(k,f,x,y,z,w,h,d,c,n=12,e=0){
@@ -545,9 +524,7 @@ function reefTank(k,big){
         rod(k,f,a,b,.018,0xff8364,.008,8);
         rod(k,f,b,[b[0]+s*.054,b[1]+.025,.054],.009,0xffc7a6,.004,7);
       }
-    }else sequence(6,j=>{
-      leaf(k,M(f,0,0,-.062,j*2.4,0,.167*(j-2.5)),.084,.228+(big ? .47 : .218)*abs(sin(i+j)),.052,.116,foliage[(i+j)%5]);
-    });
+    }else Flora.grass(k,M(f,0,0,-.021),i,big);
   });
   const shoal=big?12:5;
   sequence(shoal,i=>{
@@ -1017,52 +994,22 @@ export const ITEM = {
 
   plant(k){
     planter(k,I,.245,.384);
-    rosette(k,M(I,0,.359),.314,.862,36);
-    for(const s of signs){
-      const f=M(I,s*.071,.36,0);
-      rod(k,f,[0,0,0],[0,.619,.026],.007,foliage[0]);
-      leaf(k,M(f,0,.587,.026),.089,.154,.038,.054,s<0?orange:0xff9a5c);
-    }
+    Flora.houseplant(k,M(I,0,.386));
   },
   palm(k){
     planter(k,I,.412,.514);
-    const path=rows(14,(i,t)=>[0,.448+1.521*t,.096*sin(PI*t)]);
-    pipe(k,I,path,.066,foliage[0],26,14);
-    for(const [x,y,z] of path)C(k,I,x,y,z,.074,.052,0x6d9959,0,16);
-    sequence(11,i=>{
-      const g=M(I,0,1.878+.014*i,0,i*TAU/6+.19);
-      const h=i<6?-.489 : .114,r=i<6 ? .619 : .513,a=i<6 ? .418 : .367;
-      const pts=rows(9,(j,t)=>[0,h*t+a*sin(t*PI),r*t]);
-      pipe(k,g,pts,.009,foliage[3],12,6);
-      for(const s of signs)for(let j=1;j<=7;j++){
-        const [x,y,z]=pts[j], w=sin(j*PI/8);
-        leaf(k,M(g,x,y,z,s*1.194), .207*w,-.042-j*.014,.051,.045,foliage[(i+j)%3],4);
-      }
-    });
-    rosette(k,M(I,0,1.997),.219,.538,9);
+    Flora.palm(k,I);
   },
   bonsai(k){
-    const g=scale(I,1,.75,.783);
-    planter(k,g,.229,.158);
-    pipe(k,I,[[0,.106,0],[-.039,.185,0],[.029,.27,0],[.017,.322,0],[.075,.405,0]],.026,0x457568);
-    for(const [x,y,z,r] of [[-.132,.221,.014,.111],[.13,.263,.057,.105],[-.08,.334,-.057,.115],[.054,.398,-.011,.121]]){
-      rod(k,I,[0,y-.067,0],[x,y,z],.017,0x477660,.009);
-      canopy(k,M(I,x,y,z),r,17);
-    }
+    planter(k,scale(I,1,.75,.783),.229,.158);
+    Flora.tree(k,I,'bonsai');
   },
   planter(k){
     casing(k,I,1.581,.276,.47,TEAM);
     flat(k,I,0,.266,0,1.6,.049,.491,ice,.101);
     flat(k,I,0,.287,0,1.514,.032,.399,rubber,.085);
     strip(k,M(I,0,.183,.235),.587,mint,1);
-    sequence(9,i=>{
-      const f=M(I,(i-4)*.161,.292,.061*sin(i*2));
-      rosette(k,f,.157,.215,9);
-      const h=.294+.071*cos(i*4);
-      rod(k,f,[0,0,0],[0,h,0],.007,foliage[1]);
-      around(6,a=>leaf(k,M(f,0,h,0,a),.08,.027,.039,.025,[0xff6047,0xffcb49,0xe586cf,ice][i%4],4));
-      O(k,f,0,h+.029,0,.025,.02,.025,amber);
-    });
+    sequence(9,i=>Flora.windowBox(k,M(I,(i-4)*.161,.303,.061*sin(i*2)),i));
   },
   ivy(k){
     pad(k,I,0,0,.037,1.6,2,.074,TEAM,.127);
@@ -1070,35 +1017,12 @@ export const ITEM = {
       const g=M(I,0,.819-i*.31,.094);
       pad(k,g,0,0,0,1.473,.151,.093,gun,.044);
       for(const s of signs)lock(k,M(g,s*.726,0,.039));
-      sequence(10,j=>{
-        const f=M(g,(j-4.5)*.136,.055,.054,0,0,sin(j+i)*.37);
-        for(const s of signs) leaf(k,M(f,0,0,0,s*.627,0,s*.424),.104,-.219,.078,.099,foliage[(j+i+s+5)%5],5);
-        leaf(k,f,.087,-.246,.061,.129,foliage[(i+j*3)%5],4);
-      });
+      sequence(10,j=>Flora.runner(k,M(g,(j-4.5)*.136,.055,.046),.246,j+i*3,4));
     }
   },
   tree(k){
     planter(k,I,.567,.639);
-    const bark=0x516b58;
-    rod(k,I,[0,.57,0],[0,2.38,0],.119,bark,.036,24);
-    sequence(16,i=>{
-      const f=M(I,.043,1.077+.074*i,-.038,i*2.4+.164),r=.559-i*.014;
-      rod(k,f,[0,0,0],[0,.213,r*.63],.062,bark,.034);
-      rod(k,f,[0,.207,r*.607],[0,.477,r],.037,bark,.014);
-      const m=M(f,0,.463,r);
-      canopy(k,m,.348,22);
-      for(const s of signs){
-        const g=M(m,s*.128,.028,.064);
-        rod(k,m,[0,0,0],[s*.128,.017,.064],.011,foliage[0]);
-        rod(k,g,[0,0,0],[0,-.116,0],.005,foliage[0]);
-        if(i%2||s>0)k.put(new SphereGeometry(.067,12,8),M(g,0,-.13),orange);
-      }
-    });
-    canopy(k,M(I,0,2.36),.511,34);
-    for(const s of signs){
-      rod(k,I,[0,1.63,0],[s*.541,1.888,0],.042,bark,.022);
-      canopy(k,M(I,s*.551,1.881,0),.341,18);
-    }
+    Flora.tree(k,I,'tree');
   },
 
   aquarium(k){reefTank(k,false);},

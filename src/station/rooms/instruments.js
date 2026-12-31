@@ -1,3 +1,4 @@
+import * as Flora from '../flora.js';
 import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { of, LEATHER, PLASTIC } from '../surface.js';
@@ -155,9 +156,7 @@ export function item(k,type,f,c=amber) {
     const mesh = merged(k,b=>{
       switch(type) {
         case 'tomato':
-          radius=.083; O(b,I,0,0,0,.085,.078,.085,0xfa3822,0,10);
-          sequence(5,i=>B(b,radial(I,i,5,.021,.074),0,0,0,.019,.012,.053,0x568b23));
-          C(b,I,0,.086,0,.008,.03,0x83a522,0,6); break;
+          radius=.083; Flora.fruit(b,I,'tomato',.085,0xfa3822,2); break;
         case 'reel':
           for (const s of signs) T(b,M(I,0,0,s*.029),.083,.022,white,0,12);
           T(b,I,.08,.031,c,0,12); break;

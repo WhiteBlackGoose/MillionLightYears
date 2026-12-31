@@ -1,3 +1,4 @@
+import * as Flora from '../flora.js';
 import * as F from '../fittings.js';
 import * as THREE from 'three';
 import { PI, H, TAU, signs, ink, caseBlue, steel, white, cream, brass, fire, red, cyan, blue,
@@ -687,27 +688,6 @@ export function data(k) {
 
 
 const pink=0xff4cba, green=0x75d651;
-// Fold a leaf along its midrib. Six triangles on each face give a
-// crisp silhouette even when viewed edge-on or from underneath.
-const leafGeo=(()=>{
-  const g=new THREE.BufferGeometry(),p=[];
-  const base=[0,0,0], ridge=[0,.21,.53],tip=[0,.025,1];
-  for(const s of signs){
-    const l=[s*.459,.071,.326], r=[s*.383,.019,.725];
-    for(const [a,b,c] of [[base,l,ridge],[l,r,ridge],[r,tip,ridge]])p.push(...a,...b,...c,...a,...c,...b);
-  }
-  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  g.computeVertexNormals();return g;
-})();
-export function leaf(k,f,len,w,col) {
-  k.put(leafGeo.clone(),f.clone().scale(V(w,len,len)),col,.052);
-}
-export function rosette(k,f,seed,col) {
-  for(let i=0;i<9;i++){
-    const g=M(f,0,.027,0,i*2.39+seed,-.121-i*.152);
-    leaf(k,g,.311+.065*Math.sin(i*31+seed),.224,i%3?col:0xa9d846);
-  }
-}
 export function growRack(k,s,n,accent) {
   const f=k.at(s,-2.083,0);
   for(const x of [-1.416,1.416]){
@@ -728,12 +708,9 @@ export function growRack(k,s,n,accent) {
     for(let i=0;i<5;i++){
       const g=M(f,(i-2)*.487,y+.167,Math.sin(i*9+j)*.142);
       C(k,g,0,.038,0,.155,.091,of(CERAMIC,0x936643),0,20);
-      rosette(k,M(g,0,.066),i+j*7+s,[0x57ad35,0x87e156,0x459865,0x6bb92f][(i+j)%4]);
-      if(n===3 && i%2===0) {
-        C(k,g,0,.337,0,.015,.648,green,0,5);
-        for(let l=0;l<4;l++)leaf(k,M(g,0,.271+l*.078,0,l*2,-.282),.202,.124,green);
-        O(k,g,0,.656,0,.088,.071,.088,accent,.294,6);
-      }
+      const root=M(g,0,.084),seed=i+j*7+s;
+      Flora.lettuce(k,root,seed,[0x57ad35,0x87e156,0x459865,0x6bb92f][(i+j)%4]);
+      if(n===3 && i%2===0)Flora.pepper(k,root,i+j);
     }
   }
   k.light(M(f,0,2.889,.557),pink,1.768,3.27);
@@ -751,29 +728,8 @@ export function hydro(k) {
     const x=(i-2.5)*.608;
     C(k,f,x,1.137,0,.197,.224,graphite,0,24);
     B(k,f,x,2.464,-.167,.022,2.684,.03,white);
-    const stem=j=>[x+.092*Math.sin(j+i),1.198+j*(.201+.014*Math.cos(i*13)),.059+.079*Math.cos(j+i)];
-    const points=Array.from({length:13},(_,j)=>stem(j));
-    cable(k,f,points,.021,green);
-    for(let j=1;j<12;j++){
-      const g=M(f,...stem(j));
-      for(const s of signs){
-        const p=M(g,0,0,0,s*(1.331+.747*Math.sin(j+2*i)),-.742*Math.cos(i+j));
-        leaf(k,p,.361,.17,s===1?0x479c37:0x9bd944);
-        leaf(k,M(p,0,0,.119,s*.89,-.29),.222,.124,0x6ac74a);
-        leaf(k,M(p,0,0,.151,-s*.887,.26),.201,.117,0x358636);
-        leaf(k,M(p,0,0,.258,s*.714,.29),.169,.087,0xb5c533);
-      }
-      if((j+[1,3,2,1,0,2][i])%4===1) {
-        beam(k,g,[0,0,0],[.102,-.059,.234],.016,.016,green);
-        for(let l=0;l<2+(i+j)%2;l++){
-          const a=[0,.137,.256][l], b=-.087-l*.048, z=.146+l%2*.111;
-          beam(k,g,[.102,-.059,.234],[a,b+.049,z],.014,.016,green);
-          const h=M(g,a,b,z),r=.082+.011*Math.sin(i+j*6+l*3);
-          O(k,h,0,0,0,r,r*.97,r,[0xff260b,0xed451f,0xff9219,0x8cbe2f,0xe93126][(j+i*3+l)%5],.135,8);
-          B(k,h,0,r,0,.098,.018,.052,green);
-        }
-      }
-    }
+    Flora.substrate(k,M(f,x,1.249,0),.18);
+    Flora.vine(k,f,i);
   }
   k.solid(M(f,0,2.399,.025),1.843,1.373,.351);
   B(k,f,0,3.867,0,3.789,.176,.813,caseBlue);
@@ -782,8 +738,7 @@ export function hydro(k) {
   k.light(M(f,0,1.773,1.337),cream,.926,3.74);
   let ripen=0;
   const fruit=k.live(merged(k,b=>{
-    O(b,I,0,0,0,.105,.099,.105,0xff3011,0,12);
-    for(let i=0;i<5;i++)B(b,radial(I,i,5,.026,.097),0,0,0,.031,.011,.061,green);
+    Flora.fruit(b,I,'tomato',.105,0xff3011,2);
   }),M(f,.382,1.731,.472));
   cable(k,f,[[.306,1.92,.1],[.359,1.978,.314],[.382,1.824,.472]],.017,green);
   k.tick(dt=>{ripen=Math.max(0,ripen-dt);fruit.scale.setScalar(1-ripen/3);});
@@ -817,12 +772,12 @@ export function hydro(k) {
     screen(k,M(p,0,1.337,.068,0,-.441),1.394,.521,s<0?3:1,green);
     for(const x of [-1.11,1.11]){
       C(k,p,x,1.109,0,.164,.18,of(CERAMIC,white),0,20);
-      rosette(k,M(p,x,1.17),x,green);
+      Flora.lettuce(k,M(p,x,1.199),x,green);
     }
     const q=k.at(s*11.231,2.072,0,PI);
     block(k,q,0,.379,0,3.896,.758,.782,white);
     B(k,q,0,.779,0,3.759,.093,.691,ink);
-    for(let j=0;j<7;j++)rosette(k,M(q,(j-3)*.517,.81,Math.sin(j)*.093),j,0x4abc59);
+    for(let j=0;j<7;j++)Flora.lettuce(k,M(q,(j-3)*.517,.826,Math.sin(j)*.093),j,0x4abc59);
     k.rail(M(q,-1.784,.529,.49,PI),M(q,1.784,.529,.49,PI),green);
   }
   item(k,'tomato',M(f,-.525,1.446,.728));item(k,'sample',k.at(3.986,1.728,1.262),green);

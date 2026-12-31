@@ -1,10 +1,11 @@
+import * as Flora from '../flora.js';
 import * as F from '../fittings.js';
 // Habitat deck. Local fixtures face +Z, heights are measured from their sill.
 import * as T from 'three';
 import { HUBS, LOCK } from '../plan.js';
 import { Bin, round, ballSides, ringSides, tubeSides } from '../kit.js';
 import { moving, movingMesh, Moving } from '../moving.js';
-import { GLASSY, RUBBER, CLOTH, LEATHER, of } from '../surface.js';
+import { GLASSY, RUBBER, CLOTH, LEATHER, CERAMIC, POWDER, of } from '../surface.js';
 import { extractor } from './research.js';
 import { suits, helmets } from '../../outfits.js';
 
@@ -211,9 +212,7 @@ function mug(c){return named('cup',(b,m)=>{
   F.bow(b,at(m,.092,0,0,H,0,H),.111,.029,.062,c);
 });}
 function fruit(c){return named('fruit',(b,m)=>{
-  orb(b,m,0,0,0,.086,.078,.086,c,0,10);
-  cyl(b,m,0,.078,0,.012,.05,wood,0,6);
-  orb(b,at(m,.036,.087,0,0,0,.32),0,0,0,.046,.014,.026,0x77ae42);
+  Flora.fruit(b,m,c===red?'tomato':'orange',.086,c,2);
 });}
 function cross(k,m,x,y,z,r,c){
   for(const a of [0,H])box(k,at(m,x,y,z+a*.012,0,0,a),0,0,0,r,.31*r,.04,c,.6);
@@ -1025,13 +1024,11 @@ function books(k,m,n){
     box(k,m,i*.103,h*.72,.124,.072,.036,.03,warm);
   }
 }
+const ceramic=of(CERAMIC,0xe3ebe5),composite=of(POWDER,0x356475);
 function sprout(k,m,c=0x70b448){
-  cyl(k,m,0,.127,0,.134,.251,wood,0,10,1.32);
-  cyl(k,m,0,.232,0,.192,.076,maple);
-  for(let i=0;i<8;i++){
-    const a=at(m,0,.25,0,i*2.4,0,.48+sin(i)*.45);
-    orb(k,a,0,.181,0,.068,.207,.037,i%2?c:0x28684c,0,6);
-  }
+  cyl(k,m,0,.127,0,.134,.251,ceramic,0,10,1.32);
+  cyl(k,m,0,.232,0,.192,.076,composite);
+  Flora.seedling(k,at(m,0,.27,0),c%31);
 }
 function keepsake(k,m,i){
   if(i===0){
@@ -1304,7 +1301,7 @@ habitat.wardrobe=k=>{
   });
 };
 
-// Folded, double-sided blades. The lighter rib catches the grow lights.
+// The brass birds still use folded sheet for their wings.
 function leaf(k,m,w,l,c,e=.035){
   const g=unit('leaf',()=>{
     const b=new T.BufferGeometry(),p=[];
@@ -1314,39 +1311,8 @@ function leaf(k,m,w,l,c,e=.035){
   });
   stamp(k,m,g,0,0,0,w,l,w,c,e);
 }
-const greens=[0x235940,0x679a33,0x479845,0x9aca49,0x38855d,0xc0df63];
-function bush(k,m,rnd,r,n,colors=greens){
-  for(let i=0;i<n;i++){
-    const u=at(m,0,0,0,2.4*i,rnd()*1.97-.171,rnd()-.5);
-    leaf(k,u,(.22+rnd()*.259)*r,r*(.571+rnd()*.598),colors[i%colors.length]);
-  }
-}
-function tree(k,m,rnd){
-  const bark=0x6a3728;
-  const branch=(a,b,r,t)=>rod(k,m,a,b,r,bark,0,8,t/r);
-  orb(k,m,-.253,1.614,.076,.259,.297,.264,bark);
-  orb(k,m,.174,2.61,.034,.176,.187,.178,bark);
-  branch([0,.41,0],[-.263,1.653,.076],.325,.221);
-  branch([-.263,1.563,.076],[.195,2.651,.034],.245,.164);
-  branch([.134,2.554,.034],[-.41,3.54,.34],.172,.108);
-  for(let j=0;j<7;j++)branch([0,1.111,0],[.626*sin(j*.91),.625,.627*cos(j*.91)],.171,.087);
-  for(let i=0;i<14;i++){
-    const d=i%2?1:-1,h=i/14,x=d*(2.762-1.6*h)*(.624+.36*rnd()),z=rnd()*.654-.515;
-    const a=h<.43?[-.236,1.606,.076]:h<.77?[.18,2.6,.034]:[-.391,3.42,.34];
-    const b=[.59*x,a[1]+.602,z*.6],end=[x,2.69+1.556*h,z];
-    branch(a,b,.129,.074);branch(b,end,.081,.043);
-    for(let j=0;j<5;j++){
-      const p=[end[0]+rnd()*.942-.478,end[1]+rnd()*.589-.319,end[2]+rnd()*.531-.276];
-      branch(end,p,.034,.013);
-      const u=at(m,...p);
-      orb(k,u,0,.048,0,.408,.298,.386,greens[(i+j)%3],.019,6);
-      bush(k,u,rnd,.632,20);
-      if(j%2){
-        orb(k,u,.186,-.247,.247,.089,.092,.092,i%3?orange:honey,.123,7);
-        rod(k,u,[.186,-.212,.247],[.164,0,.161],.012,wood);
-      }
-    }
-  }
+function tree(k,m){
+  Flora.tree(k,m,'garden');
   k.solid(at(m,-.126,1.562,.04),.334,1.076,.318);
   k.solid(at(m,0,3.514,.071),1.92,.887,.883);
 }
@@ -1363,39 +1329,35 @@ function swarm(k,frames,c,r){
 }
 habitat.garden=k=>{
   services(k,0x9ee764,6);
-  const rnd=random(776),pink=0xfb6584;
+  const pink=0xfb6584;
   const m=k.at(-2.358,-2.253,0);
-  cyl(k,m,0,.342,0,.843,.684,wood,0,24,1.109);
-  cyl(k,m,0,.68,0,.982,.122,maple,0,24);
-  cyl(k,m,0,.754,0,.884,.091,0x462e1c,0,24);
+  cyl(k,m,0,.342,0,.843,.684,composite,0,24,1.109);
+  cyl(k,m,0,.68,0,.982,.122,ceramic,0,24);
+  cyl(k,m,0,.754,0,.884,.091,0x455729,0,24);
   k.post(at(m,0,.396,0),.94,.398);
-  tree(k,m,rnd);
+  Flora.substrate(k,at(m,0,.799,0),.863,54);
+  tree(k,m);
   for(let i=-5;i<=5;i++){
     const u=k.at(-1.949+i*.536,-3.182,2.63);
     box(k,u,0,0,0,.371,4.353,.278,0x684730);
     F.bar(k,at(u,0,0,.16,0,0,H),3.951,.054,.057,warm,.53);
   }
-  for(let i=0;i<13;i++)bush(k,at(m,.651*sin(i*.486),.781,.651*cos(i*.486)),rnd,.327,11);
+  for(let i=0;i<13;i++)Flora.fern(k,at(m,.651*sin(i*.486),.825,.651*cos(i*.486)),i,true);
   k.light(at(m,0,4.612,1.237),0xfffac3,1.075,4.337);
   // Vertical felt beds fed by drip lines. Recessed grow lights.
   for(const s of [-12.29,-7.77,3.676,7.991,12.284]){
     const f=k.at(s,-2.913,0);
     block(k,f,0,2.565,-.127,3.843,4.811,.832,0x20463a,true);
     for(const d of signs){
-      cyl(k,f,d*1.894,2.619,.356,.072,4.367,maple,0,8);
+      cyl(k,f,d*1.894,2.619,.356,.072,4.367,ceramic,0,8);
       rail(k,f,d*1.893,2.129,.525,2.972,honey,true);
     }
     for(let j=0;j<6;j++){
       const y=.516+j*.654;
-      box(k,f,0,y,.392,3.699,.137,.437,wood);
+      box(k,f,0,y,.392,3.699,.137,.437,composite);
       for(let i=-4;i<=4;i++){
-        const a=at(f,i*.398,y+.114,.512,0,.27);
-        orb(k,a,0,.081,0,.285,.261,.304,greens[(j+i+6)%3],.02,5);
-        bush(k,a,rnd,.49+rnd()*.225,7,s===7.991?[0x428359,0x68a76d,0x69be85]:greens);
-        if((i+j)%4===0){
-          for(let l=0;l<5;l++)leaf(k,at(a,0,.252,.282,0,0,l*TAU/5),.107,.145,s>1?pink:honey,.19);
-          disc(k,a,0,.252,.306,.052,.041,warm,.45,7);
-        }
+        const a=at(f,i*.398,y+.069,.512),seed=4+i+9*j+Math.round(s+13);
+        Flora.pocket(k,a,seed,.587+.104*sin(seed*15),(i+j)%4?0:s>1?pink:honey,j>3,i);
       }
     }
     k.solid(at(f,0,2.338,.68),1.763,2.017,.278);
@@ -1403,18 +1365,20 @@ habitat.garden=k=>{
     F.bar(k,at(f,0,4.475,.859,0,H),3.557,.266,.067,0xffebb2,1.486);
     k.light(at(f,0,3.989,1.306),warm,.593,3.754);
   }
+  // Resume the original sequence at the troughs so the swarm and mist stay in sync.
+  const rnd=random(1586559272);
   // Sunken fern troughs and slatted reading seats.
   for(const s of [-11.138,-3.713,3.713,11.138]){
     const f=k.at(s,2.419,0,PI);
-    block(k,f,0,.32,0,6.248,.638,1.264,wood,true);
+    block(k,f,0,.32,0,6.248,.638,1.264,composite,true);
     for(let j=-4;j<=4;j++)box(k,f,0,.653,j*.127,2.35,.082,.107,maple);
     for(const d of signs)k.seat(at(f,d*.6,.694,.2,PI));
     for(const d of signs){
-      box(k,f,d*2.091,.67,0,1.721,.13,1.059,0x43281c);
+      box(k,f,d*2.091,.67,0,1.721,.13,1.059,0x455729);
       for(let j=-1;j<=1;j++){
         const a=at(f,d*2.086+j*.536,.723,.13*rnd());
-        bush(k,a,rnd,.588,17);
-        if(j===0)fruit(red)(k,at(a,0,.319,.354));
+        Flora.fern(k,at(a,0,.012),Math.round(s+12)+j+1,false,j===0?red:0);
+        for(let l=0;l<68;l++)rnd();
       }
       k.solid(at(f,d*2.082,.857,0),.855,.247,.516);
     }
@@ -2057,20 +2021,20 @@ habitat.atrium=k=>{
       cyl(k,u,0,.424,.141,.434,.848,peacock,0,16,1.096);
       cyl(k,u,0,.84,.141,.491,.129,gold,0,16);
       k.post(at(u,0,.566,.141),.493,.573);
-      bush(k,at(u,0,.891,.204),rnd,.702,22);
+      Flora.substrate(k,at(u,0,.905,.313),.294);
+      Flora.tropical(k,at(u,0,.905,.204),j+3+d);
+      // Keep the original stream offsets for the lengths of the hanging vines.
+      for(let i=0;i<88;i++)rnd();
       for(const y of [3.889,5.579]){
         cyl(k,u,0,y,.141,.357,.491,peacock,0,12,1.44);
-        cyl(k,u,0,y+.254,.141,.552,.131,maple);
+        cyl(k,u,0,y+.254,.141,.552,.131,ceramic);
         k.post(at(u,0,y+.122,.141),.508,.437);
-        bush(k,at(u,0,y+.267,.205),rnd,.772,24);
+        Flora.substrate(k,at(u,0,y+.32,.318),.34);
+        Flora.tropical(k,at(u,0,y+.32,.205),j+3+d,true);
+        for(let i=0;i<96;i++)rnd();
         for(let l=-1;l<=1;l++){
-          const a=at(u,l*.266,y+.307,.626);
-          const length=.669+rnd()*.762;
-          rod(k,a,[0,0,0],[0,-length,0],.017,0x225733);
-          for(let t=0;t<11;t++){
-            const p=at(a,0,-length*t/11,0,0,.242,t%2?2.54:-2.34);
-            leaf(k,p,.17,.274,greens[t%5],.102);
-          }
+          const a=at(u,l*.266,y+.307,.626),length=.669+rnd()*.762;
+          Flora.runner(k,a,length,j*3+l+2);
         }
       }
     }
